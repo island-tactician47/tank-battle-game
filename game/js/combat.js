@@ -1,0 +1,501 @@
+// 戦車戦 - 戦車の動き・砲弾・AI・勝敗。画面の部品には触らない（出来事は on で知らせる）
+window.TK = window.TK || {};
+
+TK.combat = (function () {
+  const V3 = THREE.Vector3, W = TK.world;
+  const G = 9.8, DEG = Math.PI / 180;
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+  const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+  const DIFF = {
+    easy: { err: 2.2, react: 1.5, dmg: 0.6, reload: 1.45 },
+    normal: { err: 1.25, react: 0.9, dmg: 0.97, reload: 1.03 },
+    hard: { err: 0.6, react: 0.4, dmg: 1.0, reload: 1.0 }
+  };
+  const B = {
+    tanks: [], shells: [], player: null, state: 'idle', mode: 'team', wave: 0, time: 0, kills: 0,
+    on: {}, DIFF
+  };
+  let rand = Math.random, diff = DIFF.normal, cfg = null, nextWaveAt = 0;
+  const emit = (name, a, b, c) => { if (B.on[name]) B.on[name](a, b, c); };
+
+  // ------------------------------------------------ 戦車
+  function makeTank(id, team, x, z, heading, isPlayer) {
+    const spec = TK.byId[id], p = TK.models.proto(id);
+    const t = {
+      id, spec, p, team, isPlayer: !!isPlayer, hp: spec.hp, dead: false,
+      pos: new V3(x, W.height(x, z), z), heading, v: 0, quat: new THREE.Quaternion(),
+      ty: 0, pitch: 0, reload: 1.0, reloadMax: spec.reload, recoil: 0,
+      input: { throttle: 0, steer: 0, aim: null, fire: false },
+      radius: Math.max(spec.W * 0.62, spec.L * 0.36),
+      ai: isPlayer ? null : { target: null, think: rand() * 0.5, seen: 0, err: new V3(), goal: new V3(), stuck: 0, back: 0, side: rand() < 0.5 ? -1 : 1, last: new V3(x, 0, z), check: 0, detour: 0, detourDir: 1 }
+    };
+    orient(t);
+    t.input.aim = muzzlePoint(t).pos.clone().addScaledVector(new V3(Math.sin(heading), 0, Math.cos(heading)), 100);
+    B.tanks.push(t);
+    emit('spawn', t);
+    return t;
+  }
+
+  const _n = new V3(), _up = new V3(0, 1, 0), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion();
+  function orient(t) {
+    const fx = Math.sin(t.heading), fz = Math.cos(t.heading), l = t.spec.L * 0.42, w = t.spec.W * 0.45;
+    const x = t.pos.x, z = t.pos.z;
+    const hf = W.height(x + fx * l, z + fz * l), hb = W.height(x - fx * l, z - fz * l);
+    const hl = W.height(x + fz * w, z - fx * w), hr = W.height(x - fz * w, z + fx * w);
+    const df = (hf - hb) / (2 * l), dl = (hl - hr) / (2 * w);
+    _n.set(-(df * fx + dl * fz), 1, -(df * fz - dl * fx)).normalize();
+    t.pos.y = Math.max((hf + hb + hl + hr) / 4, W.height(x, z));
+    _qa.setFromUnitVectors(_up, _n); _qb.setFromAxisAngle(_up, t.heading);
+    t.quat.copy(_qa).multiply(_qb);
+  }
+
+  // 砲口の位置と向き（世界座標）
+  function muzzlePoint(t) {
+    const p = t.p;
+    const dir = new V3(0, Math.sin(t.pitch), Math.cos(t.pitch));
+    const pos = new V3(0, 0, p.muzzle).applyAxisAngle(new V3(1, 0, 0), -t.pitch);
+    pos.y += p.gunY; pos.z += p.gunZ;
+    pos.applyAxisAngle(_up, t.ty).add(new V3(0, p.deck, p.tz));
+    pos.applyQuaternion(t.quat).add(t.pos);
+    dir.applyAxisAngle(_up, t.ty).applyQuaternion(t.quat);
+    return { pos, dir };
+  }
+
+  // 狙点へ砲塔と砲を回す。弾の落下は自動で見込む。戻り値は残りの角度のずれ
+  function layGun(t, dt) {
+    const aim = t.input.aim, p = t.p;
+    const pivot = new V3(0, p.deck + p.gunY, p.tz).applyQuaternion(t.quat).add(t.pos);
+    const d = aim.clone().sub(pivot);
+    const tm = d.length() / t.spec.shell;
+    d.y += 0.5 * G * tm * tm;
+    d.applyQuaternion(_qa.copy(t.quat).invert());
+    const wantY = Math.atan2(d.x, d.z);
+    const wantP = clamp(Math.atan2(d.y, Math.hypot(d.x, d.z)), -9 * DEG, 20 * DEG);
+    const rate = t.spec.trav * DEG;
+    const dy = wrap(wantY - t.ty);
+    t.ty = wrap(t.ty + clamp(dy, -rate * dt, rate * dt));
+    const dp = wantP - t.pitch;
+    t.pitch += clamp(dp, -18 * DEG * dt, 18 * DEG * dt);
+    return Math.hypot(wrap(wantY - t.ty), wantP - t.pitch);
+  }
+
+  function fire(t) {
+    if (t.dead || t.reload > 0) return false;
+    const m = muzzlePoint(t);
+    const sp = t.isPlayer ? 0.0015 : 0.004;
+    m.dir.x += (rand() - 0.5) * sp; m.dir.y += (rand() - 0.5) * sp; m.dir.z += (rand() - 0.5) * sp;
+    B.shells.push({ pos: m.pos.clone(), vel: m.dir.normalize().multiplyScalar(t.spec.shell), from: t, life: B.mode === 'raid' ? 7 : 4 });   // VS大和は沖まで届くように
+    t.reload = t.reloadMax = t.spec.reload * (t.isPlayer || t.team === 0 ? 1 : diff.reload) * (t.skill ? t.skill.reload : 1);
+    t.recoil = 1;
+    // 砲身が建物や地面に食い込んでいるときは、そこで炸裂する
+    const base = new V3(0, t.p.deck + t.p.gunY, t.p.tz).applyQuaternion(t.quat).add(t.pos);
+    let best = W.rayShell(base, m.pos), tank = null, hit = null;
+    for (const o of B.tanks) {
+      if (o === t) continue;
+      const h = hitTank(o, base, m.pos);
+      if (h && h.t < best) { best = h.t; tank = o; hit = h; }
+    }
+    emit('fire', t, m.pos, m.dir);
+    if (best <= 1) {
+      const sh = B.shells.pop(), point = base.clone().lerp(m.pos, best);
+      if (tank && !tank.dead) applyHit(sh, tank, hit, point); else emit('impact', point, tank ? 'armor' : 'ground');
+    }
+    return true;
+  }
+
+  // ------------------------------------------------ 当たり判定
+  // 線分 a→b が戦車の車体か砲塔に当たるか。当たれば {t, face, part, sign, dir}
+  const _a = new V3(), _b = new V3();
+  function slabHit(a, b, min, max) {
+    let t0 = 0, t1 = 1, axis = -1, sign = 0;
+    for (let i = 0; i < 3; i++) {
+      const p = a.getComponent(i), d = b.getComponent(i) - p;
+      if (Math.abs(d) < 1e-9) { if (p < min[i] || p > max[i]) return null; continue; }
+      let u = (min[i] - p) / d, v = (max[i] - p) / d, s = -1;
+      if (u > v) { const w = u; u = v; v = w; s = 1; }
+      if (u > t0) { t0 = u; axis = i; sign = s; }
+      if (v < t1) t1 = v;
+      if (t0 > t1) return null;
+    }
+    if (axis < 0) return null;
+    const dir = b.clone().sub(a).normalize();
+    const face = axis === 2 ? (sign > 0 ? 'front' : 'rear') : axis === 0 ? 'side' : 'top';
+    return { t: t0, face, sign, dir };     // dir は戦車（砲塔）から見た弾の向き
+  }
+  function hitTank(t, a, b) {
+    const s = t.spec, p = t.p;
+    const cx = t.pos.x, cz = t.pos.z;
+    // 遠い線分は先に捨てる
+    const abx = b.x - a.x, abz = b.z - a.z, L2 = abx * abx + abz * abz;
+    const u = L2 > 0 ? clamp(((cx - a.x) * abx + (cz - a.z) * abz) / L2, 0, 1) : 0;
+    if (Math.hypot(a.x + abx * u - cx, a.z + abz * u - cz) > s.L) return null;
+    _qa.copy(t.quat).invert();
+    _a.copy(a).sub(t.pos).applyQuaternion(_qa); _b.copy(b).sub(t.pos).applyQuaternion(_qa);
+    let best = slabHit(_a, _b, [-s.W / 2, 0.1, -s.L / 2], [s.W / 2, p.deck, s.L / 2]);
+    if (best) best.part = 'hull';
+    const off = new V3(0, p.deck, p.tz);
+    const ta = _a.clone().sub(off).applyAxisAngle(_up, -t.ty), tb = _b.clone().sub(off).applyAxisAngle(_up, -t.ty);
+    // 砲塔の箱: Blender 製は形から測った範囲、簡易版は寸法表から
+    const [tl, tw] = s.m.ts;
+    const min = p.box ? [p.box[0][0], 0, p.box[0][2]] : [-tw / 2, 0, -tl / 2], max = p.box ? [p.box[1][0], p.th + 0.15, p.box[1][2]] : [tw / 2, p.th + 0.15, tl / 2];
+    const h = slabHit(ta, tb, min, max);
+    if (h && !t.turretOff && (!best || h.t < best.t)) { best = h; best.part = 'turret'; }   // 吹き飛んだ砲塔には当たらない
+    return best;
+  }
+
+  // 当たった装甲板の外向きの法線（傾きつき）。side は当たった側（sign）で左右が決まる
+  function plateNormal(face, sign, slope) {
+    const c = Math.cos(slope), s = Math.sin(slope);
+    if (face === 'top') return new V3(0, 1, 0);
+    if (face === 'front') return new V3(0, s, c);
+    if (face === 'rear') return new V3(0, s, -c);
+    return new V3(sign > 0 ? c : -c, s, 0);
+  }
+  // 弾が板に当たった結果。cos は弾の向きと板の法線のなす角の cos、roll は 0〜1 の乱数（貫徹のばらつき）
+  //   跳弾: 法線から測った角度が車両の時代の限界（WW2 70°・冷戦 75°・現代 80°）を超え、口径が板の3倍未満
+  //   貫徹: 貫徹×(0.85〜1.15) ÷ (厚さ÷cos) が 1 以上で全ダメージ、0.72 超で4割、それ未満は弾かれる
+  function outcome(s, d, part, face, cos, roll) {
+    const pl = d.plates[part][face];
+    const deg = Math.acos(Math.min(1, cos)) / DEG;
+    const rico = deg > s.rico && s.cal < pl.mm * 3;
+    const armor = pl.mm / Math.max(0.15, cos);
+    const ratio = s.pen * (0.85 + roll * 0.3) / armor;
+    let dmg, kind;
+    if (!rico && ratio >= 1) { kind = 'pen'; dmg = s.dmg * (face === 'rear' ? 1.35 : face === 'side' ? 1.15 : 1); }
+    else if (!rico && ratio > 0.72) { kind = 'partial'; dmg = s.dmg * 0.4; }
+    else { kind = 'bounce'; dmg = s.dmg * 0.1 + d.hp * (face === 'front' ? 0.025 : face === 'side' ? 0.065 : 0.1); }   // どんな相手にも少しは効く（実車どおりでは抜けない組み合わせがあるため、前は旧 1.2% から 2.5% に）
+    return { kind, dmg, rico, armor, deg };
+  }
+  // 水平に飛んできた弾が正面から当たったときの結果（確認用）
+  function expect(s, d, part, face) {
+    const pl = d.plates[part][face];
+    return outcome(s, d, part, face, face === 'top' ? 1 : Math.cos(pl.slope), 0.5);
+  }
+  // 撃破のとき砲塔が吹き飛ぶか（約3回に1回）。見た目用なので乱数は使わない（使うと以後の展開が変わる）
+  const blowsOff = (t, at) => t.id !== 'truck' && Math.abs(Math.round(at.x * 97 + at.z * 53 + B.time * 31)) % 3 === 0;
+  function applyHit(shell, t, hit, point) {
+    const from = shell.from, s = from.spec;
+    if (t.team === from.team) { emit('impact', point, 'armor'); return; }   // 味方撃ちは無効
+    const pl = t.spec.plates[hit.part][hit.face];
+    const cos = Math.abs(hit.dir.dot(plateNormal(hit.face, hit.sign, pl.slope)));
+    const r = outcome(s, t.spec, hit.part, hit.face, cos, rand());
+    const kind = r.kind;
+    let dmg = r.kind === 'pen' ? r.dmg * (0.85 + rand() * 0.3) : r.dmg;
+    if (from.team !== 0) dmg *= diff.dmg;
+    dmg = Math.max(2, Math.round(dmg));
+    t.hp -= dmg;
+    if (t.ai && !t.dead) { t.ai.hitBy = from; t.ai.think = Math.min(t.ai.think, 0.3); }
+    t.lastHitBy = from; t.lastHitAt = B.time;                             // 仲間が隊長を守るのに使う
+    emit('impact', point, kind);
+    emit('hit', t, from, { kind, dmg, face: hit.face, part: hit.part, rico: r.rico, armor: Math.round(r.armor), deg: Math.round(r.deg), point: point.clone(), way: shell.vel.clone().normalize(), cal: s.cal });
+    if (t.hp <= 0) {
+      t.hp = 0; t.dead = true; t.v = 0;
+      if (from.isPlayer) B.kills++;
+      from.kills = (from.kills || 0) + 1;
+      t.turretOff = kind === 'pen' && blowsOff(t, point);
+      emit('kill', t, from);
+    }
+  }
+
+  function updateShells(dt) {
+    for (let i = B.shells.length - 1; i >= 0; i--) {
+      const sh = B.shells[i];
+      const a = sh.pos.clone();
+      sh.vel.y -= G * dt;
+      sh.pos.addScaledVector(sh.vel, dt);
+      sh.life -= dt;
+      let best = W.rayShell(a, sh.pos), tank = null, hit = null;          // 木の家・塀は抜ける（下の pierce）
+      for (const t of B.tanks) {
+        if (t === sh.from) continue;
+        const h = hitTank(t, a, sh.pos);
+        if (h && h.t < best) { best = h.t; tank = t; hit = h; }
+      }
+      const ship = B.mode === 'raid' ? TK.raid.hit(a, sh.pos) : null;      // VS大和: 艦に当たったか
+      const onShip = !!ship && ship.t < best;
+      if (onShip) best = ship.t;
+      for (const w of W.pierce(a, sh.pos, best)) { emit('impact', a.clone().lerp(sh.pos, w.t), 'ground'); if (!w.hurt) emit('wreck', w.o); }
+      if (best <= 1) {
+        const point = a.lerp(sh.pos, best);
+        if (onShip) TK.raid.applyHit(sh, ship, point);
+        else if (tank && !tank.dead) applyHit(sh, tank, hit, point);
+        else emit('impact', point, tank ? 'armor' : 'ground');
+        B.shells.splice(i, 1);
+      } else if (sh.life <= 0) B.shells.splice(i, 1);
+    }
+  }
+
+  // ------------------------------------------------ 移動
+  function drive(t, dt) {
+    const s = t.spec, inp = t.input;
+    const thr = clamp(inp.throttle, -1, 1), str = clamp(inp.steer, -1, 1);
+    const slope = (W.height(t.pos.x + Math.sin(t.heading) * 3, t.pos.z + Math.cos(t.heading) * 3) - W.height(t.pos.x - Math.sin(t.heading) * 3, t.pos.z - Math.cos(t.heading) * 3)) / 6;
+    const top = W.onRoad(t.pos.x, t.pos.z) ? s.speedRoad : s.speed;
+    const want = thr * top * W.slow(t.pos.x, t.pos.z) * (thr < 0 ? 0.55 : 1) * clamp(1 - slope * Math.sign(thr) * 1.3, 0.45, 1.2) * (1 - Math.abs(str) * 0.25);
+    const acc = (Math.abs(want) < Math.abs(t.v) || want * t.v < 0 ? s.brake : s.accel * (Math.abs(t.v) < 2 ? 1.3 : 1)) * dt;
+    t.v += clamp(want - t.v, -acc, acc);
+    // 車体の旋回も少しずつ速くなり、少しずつ止まる
+    t.yaw = (t.yaw || 0) + clamp(str * s.turn - (t.yaw || 0), -s.turnAcc * dt, s.turnAcc * dt);
+    t.heading = wrap(t.heading - t.yaw * dt);               // 右に倒すと右へ回る
+    // 履帯が進んだ距離（左右別。右へ回ると左が速い。その場旋回では逆向き）。表示で履帯を回すのに使う
+    const half = t.spec.W * 0.42;
+    t.trackL = (t.trackL || 0) + (t.v + t.yaw * half) * dt; t.trackR = (t.trackR || 0) + (t.v - t.yaw * half) * dt;
+    const before = t.pos.clone();
+    t.pos.x += Math.sin(t.heading) * t.v * dt; t.pos.z += Math.cos(t.heading) * t.v * dt;
+    if (W.pushOut(t.pos, t.radius)) t.v *= 0.9;
+    for (const o of B.tanks) {
+      if (o === t) continue;
+      const dx = t.pos.x - o.pos.x, dz = t.pos.z - o.pos.z, d = Math.hypot(dx, dz), min = (t.radius + o.radius) * 0.92;
+      if (d < min && d > 1e-4) {
+        const k = (min - d) / d * (o.dead ? 1 : 0.5);
+        t.pos.x += dx * k; t.pos.z += dz * k; t.v *= 0.92;
+      }
+    }
+    W.pushOut(t.pos, t.radius);
+    t.moved = Math.hypot(t.pos.x - before.x, t.pos.z - before.z);
+    if (Math.abs(t.v) > 1) W.crush(t.pos.x, t.pos.z, t.radius, t.heading);
+    orient(t);
+  }
+
+  // ------------------------------------------------ AI
+  function eye(t) { return new V3(t.pos.x, t.pos.y + t.spec.H * 0.92, t.pos.z); }
+  function canSee(a, b) { return W.rayWorld(eye(a), eye(b)) > 1; }
+  function think(t) {
+    const ai = t.ai;
+    let best = null, score = 1e9;
+    for (const o of B.tanks) {
+      if (o.dead || o.team === t.team) continue;
+      const d = t.pos.distanceTo(o.pos), vis = d < 260 && canSee(t, o);
+      const sc = d * (vis ? 1 : 2.6) * (o === ai.target ? 0.75 : 1) * (o === ai.hitBy ? 0.6 : 1) * (0.85 + rand() * 0.3);
+      if (sc < score) { score = sc; best = o; }
+    }
+    if (best !== ai.target) { ai.target = best; ai.seen = 0; }
+    if (!best) return;
+    const d = t.pos.distanceTo(best.pos);
+    // 仲間（キャンペーン）は難しさに関係なく、本人の腕前で狙う
+    const jitter = (t.skill ? DIFF.normal.err * t.skill.aim : diff.err) * (1 + d / 90) * (t.team === 0 ? 1.1 : 1);
+    ai.err.set((rand() - 0.5) * jitter, (rand() - 0.4) * jitter * 0.45, (rand() - 0.5) * jitter);
+    // 行き先：相手から少し離れた横。見えないときは相手の方へ詰める
+    const want = canSee(t, best) ? 55 + t.spec.armor[0] * 0.02 + (ai.side + 1) * 18 : 12;
+    const ang = Math.atan2(t.pos.x - best.pos.x, t.pos.z - best.pos.z) + ai.side * (0.35 + rand() * 0.4);
+    ai.goal.set(best.pos.x + Math.sin(ang) * want, 0, best.pos.z + Math.cos(ang) * want);
+    ai.goal.x = clamp(ai.goal.x, -W.HALF + 8, W.HALF - 8); ai.goal.z = clamp(ai.goal.z, -W.HALF + 8, W.HALF - 8);
+    // 拠点防衛などで攻めてくる敵: 目標が遠いうちは目指す地点（goalPoint）へ向かう
+    if (t.goalPoint && d > 110) ai.goal.set(t.goalPoint.x + ai.side * 12 + (rand() - 0.5) * 10, 0, t.goalPoint.z + (rand() - 0.5) * 10);
+    // キャンペーンの敵は陣地を守る: 撃たれるか、相手が陣地の近くへ来るまでは陣地から 60m 以上出ない
+    if (t.home && !ai.hitBy && best.pos.distanceTo(t.home) > 150) {
+      const g = ai.goal, hx = g.x - t.home.x, hz = g.z - t.home.z, hd = Math.hypot(hx, hz);
+      if (hd > 60) { g.x = t.home.x + hx / hd * 60; g.z = t.home.z + hz / hd * 60; }
+    }
+  }
+  function clearAhead(t, h, len) {
+    for (let d = 4; d <= len; d += 3.5) if (W.blocked(t.pos.x + Math.sin(h) * d, t.pos.z + Math.cos(h) * d, t.radius * 0.8)) return false;
+    return true;
+  }
+  function runAI(t, dt) {
+    const ai = t.ai;
+    ai.think -= dt;
+    if (ai.think <= 0 || (ai.target && ai.target.dead)) {
+      think(t); ai.think = (1.2 + rand() * 1.2) * (t.skill ? t.skill.react : 1);
+      if (B.mission && t.crew === 'player') TK.missions.botGoal(t);       // 確認スクリプトで自分の車両を AI が動かすときだけ
+    }
+    steer(t, dt);
+  }
+  // 目標（ai.target）と行き先（ai.goal）に向けて、照準・移動・引っかかりの処理をする。
+  // ai.free（キャンペーンの仲間）のときは目標がなくても行き先へ進み、着いたら ai.face の向きにそろえる
+  function steer(t, dt) {
+    const ai = t.ai, inp = t.input;
+    const o = ai.target;
+    if (!o && !ai.free) { inp.throttle = 0; inp.steer = 0; inp.fire = false; return; }
+    if (!o) {
+      ai.seen = 0; ai.ready = false;
+      inp.aim.set(t.pos.x + Math.sin(ai.face) * 80, t.pos.y + 2, t.pos.z + Math.cos(ai.face) * 80);
+    } else {
+    ai.check -= dt;
+    if (ai.check <= 0) { ai.vis = canSee(t, o); ai.check = 0.2; }
+    ai.seen = ai.vis ? ai.seen + dt : 0;
+
+    // 照準：車体の中ほどと砲塔の間を狙う
+    inp.aim.set(o.pos.x, o.pos.y + o.p.deck * 0.95, o.pos.z).add(ai.err);
+    const d = t.pos.distanceTo(o.pos);
+    const lead = o.v * (d / t.spec.shell) * 0.8;
+    inp.aim.x += Math.sin(o.heading) * lead; inp.aim.z += Math.cos(o.heading) * lead;
+    }
+
+    // 移動
+    const dx = ai.goal.x - t.pos.x, dz = ai.goal.z - t.pos.z, gd = Math.hypot(dx, dz);
+    let want = Math.atan2(dx, dz), thr = gd > (ai.near || 7) ? (ai.free ? clamp(gd / 18, 0.35, 1) * (ai.pace || 1) : 1) : 0;
+    if (thr) {
+      if (ai.detour > 0) { ai.detour -= dt; want += ai.detourDir * 1.3; }
+      if (!clearAhead(t, want, Math.min(16, gd))) {
+        for (const off of [0.5, -0.5, 1.0, -1.0, 1.6, -1.6, 2.3, -2.3]) {
+          const h = want + off * ai.side;
+          if (clearAhead(t, h, 14)) { want = h; break; }
+        }
+      }
+    } else want = o ? Math.atan2(o.pos.x - t.pos.x, o.pos.z - t.pos.z) : ai.face;   // 止まったら正面を向ける
+    const dh = wrap(want - t.heading);
+    inp.steer = clamp(-dh * 2.2, -1, 1);
+    inp.throttle = thr * (Math.abs(dh) > 1.2 ? 0.15 : 1);
+    // 引っかかったら下がって向きを変える
+    if (ai.back > 0) { ai.back -= dt; inp.throttle = -1; inp.steer = ai.side; }
+    else if (inp.throttle > 0.5) {
+      // 動き出しは加速が遅いので、速さが出ていないうえに進んでいないときだけ数える
+      ai.stuck = t.moved < t.spec.speed * dt * 0.12 && Math.abs(t.v) < 1.2 ? ai.stuck + dt : Math.max(0, ai.stuck - dt);
+      if (ai.stuck > 1.6) { ai.stuck = 0; ai.back = 2.2; ai.side = -ai.side; ai.detour = 3.5; ai.detourDir = rand() < 0.5 ? -1 : 1; }   // 加速が遅いので長めに下がる
+    }
+    ai.ready = !!o && ai.seen > (t.skill ? DIFF.normal.react * t.skill.react : diff.react);
+  }
+  function aiFire(t, off) {
+    const ai = t.ai, o = ai.target;
+    if (!o || !ai.ready || t.reload > 0 || off > 0.05) return;
+    const m = muzzlePoint(t);
+    const d = m.pos.distanceTo(o.pos);
+    if (d > 270) return;
+    const end = m.pos.clone().addScaledVector(m.dir, d);
+    const tm = d / t.spec.shell; end.y -= 0.5 * G * tm * tm;
+    const block = W.rayWorld(m.pos, end);
+    if (block * d < d - 6) return;
+    for (const f of B.tanks) {
+      if (f === t || f.team !== t.team) continue;
+      const h = hitTank(f, m.pos, end);
+      if (h) return;
+    }
+    if (fire(t)) ai.err.multiplyScalar(0.65);
+  }
+
+  // 艦の砲撃などで戦車に効くダメージ（VS大和）
+  function hurt(t, dmg, kind) {
+    if (t.dead || dmg <= 0) return;
+    const from = B.boss.actor;
+    t.hp -= dmg;
+    emit('hit', t, from, { kind: 'pen', dmg, face: 'top', part: 'hull', boss: kind });
+    if (t.hp <= 0) { t.hp = 0; t.dead = true; t.v = 0; t.turretOff = blowsOff(t, t.pos); emit('kill', t, from); }
+  }
+
+  // ------------------------------------------------ 戦いの組み立て
+  function pool(era) { return TK.TANKS.filter(t => t.era === era); }
+  function pick(list) { return list[Math.floor(rand() * list.length)]; }
+  function spawnAt(id, team, x, z, heading, isPlayer) {
+    let px = x, pz = z;
+    for (let i = 0; i < 40 && (W.blocked(px, pz, 4) || B.tanks.some(o => Math.hypot(o.pos.x - px, o.pos.z - pz) < 8)); i++) { px = x + (rand() - 0.5) * 40; pz = z + (rand() - 0.5) * 20; }
+    return makeTank(id, team, px, pz, heading, isPlayer);
+  }
+
+  // opt: {mode:'solo'|'team', stage, tank, size, difficulty, enemyNation, allyNation, seed, bots}
+  function start(opt) {
+    cfg = opt;
+    let s = opt.seed || Math.floor(Math.random() * 1e9) + 1;
+    s = s % 2147483646 + 1;
+    rand = () => { s = (s * 48271) % 2147483647; return (s - 1) / 2147483646; };
+    diff = DIFF[opt.difficulty] || DIFF.normal;
+    B.tanks = []; B.shells = []; B.time = 0; B.wave = 0; B.kills = 0; B.mode = opt.mode; B.state = 'fight'; B.player = null; B.lead = null; B.reason = ''; B.mission = null;
+    W.generate(opt.mode === 'raid' ? 'coast' : opt.stage, Math.floor(rand() * 1e9) + 1);
+    emit('world');
+    const me = TK.byId[opt.tank], era = me.era;
+    const pz = opt.mode === 'team' ? -145 : opt.mode === 'raid' ? 20 : -90;
+    if (!opt.bots) B.player = spawnAt(opt.tank, 0, 0, pz, 0, true);
+    B.boss = null;
+    if (opt.mode === 'raid') {
+      // VS大和: 自分と味方（同じ時代）で浜に並び、沖の艦に挑む
+      const size = opt.size || 5, allies = pool(era);
+      for (let i = opt.bots ? 0 : 1; i < size; i++) spawnAt(pick(allies).id, 0, (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 22, pz, 0);
+      B.boss = TK.raid.start(B, opt, { rand, emit, diff, hurt, fire });
+      emit('boss', B.boss);
+    } else if (opt.mode === 'team' && opt.roster) {
+      // キャンペーン: 味方は自分の仲間（腕前つき）、敵はステージで決まった顔ぶれ
+      const R = opt.roster;
+      if (B.player) B.player.crew = 'player';
+      else { const p = spawnAt(opt.tank, 0, 0, pz, 0); p.crew = 'player'; p.skill = R.botSkill || null; }
+      B.lead = B.tanks.find(t => t.crew === 'player');            // 隊長車（自分）。やられたら隊は撤退して負け
+      R.allies.forEach((a, k) => { const i = k + 1, t = spawnAt(a.id, 0, (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 14, -155, 0); t.crew = a.crew; t.skill = a.skill; t.level = a.level || 1; t.slot = i; });
+      R.foes.forEach((id, i) => { const t = spawnAt(id, 1, (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 18, 145, Math.PI); t.home = t.pos.clone(); });
+      TK.squad.start(B, { rand, canSee, steer, expect, DIFF });
+      B.mission = null;
+      if (opt.mission) TK.missions.start(B, opt, { rand, steer, emit, spawnAt });
+    } else if (opt.mode === 'team') {
+      const size = opt.size || 5;
+      let allies = pool(era).filter(t => !opt.allyNation || t.nation === opt.allyNation);
+      let foes = pool(era).filter(t => opt.enemyNation ? t.nation === opt.enemyNation : t.nation !== me.nation);
+      if (!allies.length) allies = pool(era);
+      if (!foes.length) foes = pool(era);
+      for (let i = opt.bots ? 0 : 1; i < size; i++) spawnAt(pick(allies).id, 0, (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 18, -145, 0);
+      for (let i = 0; i < size; i++) spawnAt(pick(foes).id, 1, (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 18, 145, Math.PI);
+    } else {
+      B.waves = 5;
+      nextWaveAt = 0;
+      wave();
+    }
+  }
+  function wave() {
+    B.wave++;
+    const me = TK.byId[cfg.tank];
+    let foes = pool(me.era).filter(t => cfg.enemyNation ? t.nation === cfg.enemyNation : t.nation !== me.nation);
+    if (!foes.length) foes = pool(me.era);
+    const n = [1, 2, 3, 4, 5][B.wave - 1];
+    foes = foes.slice().sort((a, b) => a.pen + a.armor[3] - b.pen - b.armor[3]);
+    foes = foes.slice(0, Math.max(2, Math.ceil(foes.length * (0.2 + 0.2 * B.wave))));
+    const c = B.player ? B.player.pos : new V3();
+    for (let i = 0; i < n; i++) {
+      const a = rand() * Math.PI * 2, d = 110 + rand() * 40;
+      let x = c.x + Math.sin(a) * d, z = c.z + Math.cos(a) * d;
+      if (Math.abs(x) > W.HALF - 15) x = c.x - Math.sin(a) * d;
+      if (Math.abs(z) > W.HALF - 15) z = c.z - Math.cos(a) * d;
+      x = clamp(x, -W.HALF + 15, W.HALF - 15); z = clamp(z, -W.HALF + 15, W.HALF - 15);
+      spawnAt(pick(foes).id, 1, x, z, Math.atan2(c.x - x, c.z - z));
+    }
+    emit('wave', B.wave, n);
+  }
+  function judge() {
+    if (B.state !== 'fight') return;
+    const alive = [0, 0];
+    for (const t of B.tanks) if (!t.dead) alive[t.team]++;
+    B.alive = alive;
+    if (B.mode === 'raid') {
+      if (!alive[0]) B.state = 'lose'; else if (B.boss.sunk && B.boss.sinkT > 3) B.state = 'win';
+    } else if (B.mode === 'team' && B.mission) {
+      const r = TK.missions.judge(alive);                     // 任務ごとの勝ち負け（mission/missions.js）
+      if (r) { B.state = r.state; B.reason = r.reason || ''; }
+    } else if (B.mode === 'team') {
+      if (!alive[1]) B.state = 'win'; else if (!alive[0]) B.state = 'lose';
+      else if (B.lead && B.lead.dead) { B.state = 'lose'; B.reason = 'lead'; }      // キャンペーン: 隊長車がやられたら撤退
+    } else {
+      if (B.player && B.player.dead) B.state = 'lose';
+      else if (!alive[1]) {
+        if (B.wave >= B.waves) B.state = 'win';
+        else if (!nextWaveAt) { nextWaveAt = B.time + 3.5; emit('cleared', B.wave); }
+        else if (B.time >= nextWaveAt) {
+          nextWaveAt = 0;
+          const p = B.player;
+          if (p) p.hp = Math.min(p.spec.hp, p.hp + Math.round(p.spec.hp * 0.45));
+          for (let i = B.tanks.length - 1; i >= 0; i--) if (B.tanks[i].dead && B.tanks.length > 7) { emit('remove', B.tanks[i]); B.tanks.splice(i, 1); }
+          wave();
+        }
+      }
+    }
+    if (B.state !== 'fight') emit('end', B.state);
+  }
+
+  function update(dt) {
+    if (B.state === 'idle') return;
+    if (B.state === 'fight') B.time += dt;
+    for (const t of B.tanks) {
+      if (t.dead) continue;
+      t.reload = Math.max(0, t.reload - dt);
+      t.recoil = Math.max(0, t.recoil - dt * 3);
+      if (t.ai) { if (B.state === 'fight') (B.mode === 'raid' ? TK.raid.ai(t, dt, B) : t.convoy ? TK.missions.truckAI(t, dt) : t.squad ? TK.squad.ai(t, dt, B) : runAI(t, dt)); else { t.input.throttle = t.input.steer = 0; } }
+      drive(t, dt);
+      const off = layGun(t, dt);
+      t.off = off;
+      if (B.state !== 'fight') continue;
+      if (t.ai && !t.spec.unarmed) (B.mode === 'raid' ? TK.raid.aiFire(t, off, B) : aiFire(t, off));
+      else if (t.input.fire) { fire(t); t.input.fire = false; }
+    }
+    if (B.mode === 'raid') TK.raid.update(dt, B);
+    updateShells(dt);
+    if (B.mission) TK.missions.update(dt);
+    judge();
+  }
+
+  Object.assign(B, { start, update, fire, muzzlePoint, hitTank, canSee, expect });
+  return B;
+})();

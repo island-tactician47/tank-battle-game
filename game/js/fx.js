@@ -1,0 +1,122 @@
+// 戦車戦 - 爆発・煙・砂ぼこり・曳光と効果音（どちらも外部ファイルなし）
+window.TK = window.TK || {};
+
+TK.fx = (function () {
+  let scene = null, puffTex = null;
+  const parts = [], tracers = new Map();
+  let tracerGeo, tracerMat;
+
+  function init(sc) {
+    scene = sc;
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d');
+    const r = g.createRadialGradient(32, 32, 2, 32, 32, 31);
+    r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.45, 'rgba(255,255,255,0.6)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = r; g.fillRect(0, 0, 64, 64);
+    puffTex = new THREE.CanvasTexture(c);
+    tracerGeo = new THREE.CylinderGeometry(0.07, 0.07, 3.2, 5).rotateX(Math.PI / 2);
+    tracerMat = new THREE.MeshBasicMaterial({ color: 0xffd27a, fog: false });
+  }
+  function puff(pos, color, size, life, vel, opt) {
+    if (parts.length > 420) return;
+    const m = new THREE.SpriteMaterial({ map: puffTex, color, transparent: true, depthWrite: false, opacity: opt && opt.opacity || 0.9, blending: opt && opt.add ? THREE.AdditiveBlending : THREE.NormalBlending });
+    const s = new THREE.Sprite(m);
+    s.position.copy(pos); s.scale.setScalar(size);
+    scene.add(s);
+    parts.push({ s, age: 0, life, size, grow: opt && opt.grow !== undefined ? opt.grow : 1.6, v: vel || new THREE.Vector3(), o: m.opacity, g: opt && opt.gravity || 0 });
+  }
+  const R = k => (Math.random() - 0.5) * k;
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+
+  function muzzle(pos, dir, big) {
+    puff(pos.clone().addScaledVector(dir, 0.4), 0xffd070, 3.2 * big, 0.09, null, { add: true });
+    puff(pos.clone().addScaledVector(dir, 1.2), 0xff8a30, 2.2 * big, 0.14, null, { add: true });
+    for (let i = 0; i < 7; i++) puff(pos.clone().addScaledVector(dir, i * 0.35), 0xb9b2a4, 1.2 * big, 1.1 + Math.random(), V(dir.x * (7 - i) + R(2), 0.5 + R(1), dir.z * (7 - i) + R(2)), { opacity: 0.55 });
+  }
+  function impact(pos, kind) {
+    if (kind === 'ground') {
+      for (let i = 0; i < 10; i++) puff(pos, 0x8a7656, 1.2 + Math.random(), 0.9 + Math.random() * 0.6, V(R(7), 2 + Math.random() * 7, R(7)), { gravity: 9, opacity: 0.85 });
+      puff(pos, 0xffa040, 3, 0.12, null, { add: true });
+    } else {
+      puff(pos, 0xfff0b0, kind === 'bounce' || kind === 'armor' ? 1.8 : 3.8, 0.12, null, { add: true });
+      for (let i = 0; i < 14; i++) puff(pos, 0xffc060, 0.3, 0.3 + Math.random() * 0.3, V(R(22), R(16) + 4, R(22)), { add: true, grow: 0, gravity: 18 });
+      if (kind === 'pen') for (let i = 0; i < 6; i++) puff(pos, 0x3b342c, 1.6, 1.2, V(R(3), 1 + Math.random() * 2, R(3)), { opacity: 0.8 });
+    }
+  }
+  function explode(pos) {
+    for (let i = 0; i < 12; i++) puff(pos.clone().add(V(R(2), R(1) + 1.5, R(2))), i % 2 ? 0xff9a30 : 0xffd060, 3 + Math.random() * 3, 0.35 + Math.random() * 0.3, V(R(6), 2 + R(5), R(6)), { add: true });
+    for (let i = 0; i < 16; i++) puff(pos.clone().add(V(R(2), 1.5, R(2))), 0x26221e, 2.5 + Math.random() * 2, 2 + Math.random() * 2, V(R(5), 2 + Math.random() * 5, R(5)), { opacity: 0.75 });
+    for (let i = 0; i < 20; i++) puff(pos.clone().add(V(0, 1.5, 0)), 0xffb040, 0.35, 0.8 + Math.random(), V(R(24), 6 + Math.random() * 14, R(24)), { add: true, grow: 0, gravity: 20 });
+  }
+  function smoke(pos) { puff(pos.clone().add(V(R(1), 0, R(1))), 0x2b2723, 1.5, 3, V(R(0.8), 2.2 + Math.random(), R(0.8)), { opacity: 0.6, grow: 2.4 }); }
+  function dust(pos, color) { puff(pos, color, 1.0, 0.9, V(R(1), 0.7, R(1)), { opacity: 0.35, grow: 2.5 }); }
+
+  function update(dt, shells) {
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const p = parts[i];
+      p.age += dt;
+      if (p.age >= p.life) { scene.remove(p.s); p.s.material.dispose(); parts.splice(i, 1); continue; }
+      const k = p.age / p.life;
+      p.v.y -= p.g * dt; p.v.multiplyScalar(Math.pow(0.35, dt));
+      p.s.position.addScaledVector(p.v, dt);
+      p.s.scale.setScalar(p.size * (1 + p.grow * k));
+      p.s.material.opacity = p.o * (1 - k * k);
+    }
+    const live = new Set(shells);
+    for (const s of shells) {
+      let m = tracers.get(s);
+      if (!m) { m = new THREE.Mesh(tracerGeo, tracerMat); tracers.set(s, m); scene.add(m); }
+      m.position.copy(s.pos); m.lookAt(s.pos.clone().add(s.vel));
+    }
+    for (const [s, m] of tracers) if (!live.has(s)) { scene.remove(m); tracers.delete(s); }
+  }
+  function clear() {
+    for (const p of parts) { scene.remove(p.s); p.s.material.dispose(); }
+    parts.length = 0;
+    for (const m of tracers.values()) scene.remove(m);
+    tracers.clear();
+  }
+  return { init, muzzle, impact, explode, smoke, dust, update, clear, puff, count: () => parts.length };
+})();
+
+TK.audio = (function () {
+  let ctx = null, master = null, noise = null, engine = null, muted = false;
+  function unlock() {
+    if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    ctx = new AC();
+    master = ctx.createDynamicsCompressor(); master.connect(ctx.destination);
+    noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const d = noise.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    // エンジン音
+    const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 42;
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 180;
+    const g = ctx.createGain(); g.gain.value = 0;
+    o.connect(f); f.connect(g); g.connect(master); o.start();
+    engine = { o, g };
+  }
+  function burst(vol, freq, dur, type) {
+    if (!ctx || muted || vol < 0.02) return;
+    const s = ctx.createBufferSource(); s.buffer = noise;
+    const f = ctx.createBiquadFilter(); f.type = type || 'lowpass'; f.frequency.value = freq;
+    const g = ctx.createGain(), t = ctx.currentTime;
+    g.gain.setValueAtTime(Math.min(1, vol), t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    s.connect(f); f.connect(g); g.connect(master); s.start(t, Math.random()); s.stop(t + dur);
+  }
+  return {
+    unlock,
+    cannon: v => { burst(v * 0.9, 700, 0.55); burst(v * 0.6, 160, 1.3); },
+    boom: v => { burst(v, 420, 1.6); burst(v * 0.7, 90, 2.0); },
+    clang: v => { burst(v * 0.7, 2400, 0.22, 'bandpass'); burst(v * 0.4, 500, 0.3); },
+    thud: v => burst(v * 0.5, 300, 0.45),
+    engine(level) {
+      if (!engine) return;
+      const t = ctx.currentTime;
+      engine.o.frequency.setTargetAtTime(38 + level * 40, t, 0.1);
+      engine.g.gain.setTargetAtTime(muted || level < 0 ? 0 : 0.07 + level * 0.08, t, 0.1);
+    },
+    toggle() { muted = !muted; return !muted; }
+  };
+})();

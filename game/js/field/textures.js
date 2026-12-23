@@ -1,0 +1,134 @@
+// 戦車戦 - 戦場の模様（画像ファイルを使わず canvas で描く）。地面の細かい模様・道路・建物の壁と窓・木の家の板
+//  地面の模様は灰色に近い明暗で描き、頂点の色（草・土・雪などの色）に掛け合わせる
+window.TK = window.TK || {};
+
+TK.fieldTex = (function () {
+  const cache = {};
+  let s = 1;
+  const rnd = () => (s = s * 16807 % 2147483647) / 2147483647;
+  function canvas(n) { const c = document.createElement('canvas'); c.width = c.height = n; return [c, c.getContext('2d')]; }
+  // 端でつながるように、はみ出した分を反対側にも描く
+  function wrap(n, draw) { for (const ox of [-n, 0, n]) for (const oy of [-n, 0, n]) draw(ox, oy); }
+  function tex(c, rep) {
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding; t.anisotropy = 4;
+    if (rep) t.repeat.set(rep, rep);
+    return t;
+  }
+  const g255 = v => Math.max(0, Math.min(255, Math.round(v)));
+  const rgba = (r, g, b, a) => 'rgba(' + g255(r) + ',' + g255(g) + ',' + g255(b) + ',' + a + ')';
+
+  // ---- 地面（1枚が約8m四方になるように繰り返す）
+  const GROUND = {
+    grass(g, n) {
+      g.fillStyle = '#d8d8d0'; g.fillRect(0, 0, n, n);
+      for (let i = 0; i < 90; i++) { const x = rnd() * n, y = rnd() * n, r = 10 + rnd() * 30, k = 180 + rnd() * 60; wrap(n, (ox, oy) => { g.fillStyle = rgba(k, k + 8, k - 20, 0.18); g.beginPath(); g.arc(x + ox, y + oy, r, 0, 7); g.fill(); }); }
+      for (let i = 0; i < 2600; i++) {                     // 草の葉
+        const x = rnd() * n, y = rnd() * n, l = 3 + rnd() * 6, a = -Math.PI / 2 + (rnd() - 0.5) * 1.2, k = rnd();
+        g.strokeStyle = k < 0.5 ? rgba(130, 150, 100, 0.5) : rgba(225, 225, 205, 0.3); g.lineWidth = 1;
+        g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
+      }
+      for (let i = 0; i < 160; i++) { g.fillStyle = rgba(140, 120, 90, 0.35); g.fillRect(rnd() * n, rnd() * n, 2, 2); }
+    },
+    forest(g, n) {
+      g.fillStyle = '#c8c0b0'; g.fillRect(0, 0, n, n);
+      for (let i = 0; i < 700; i++) {                       // 落ち葉と苔
+        const x = rnd() * n, y = rnd() * n, r = 2 + rnd() * 5, k = rnd();
+        wrap(n, (ox, oy) => { g.fillStyle = k < 0.4 ? rgba(150, 110, 70, 0.45) : k < 0.75 ? rgba(130, 160, 90, 0.4) : rgba(240, 230, 200, 0.35); g.beginPath(); g.ellipse(x + ox, y + oy, r, r * 0.6, rnd() * 3, 0, 7); g.fill(); });
+      }
+      for (let i = 0; i < 40; i++) { const x = rnd() * n, y = rnd() * n; g.strokeStyle = rgba(90, 70, 50, 0.5); g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - 0.5) * 30, y + (rnd() - 0.5) * 30); g.stroke(); }   // 小枝
+    },
+    mud(g, n) {
+      g.fillStyle = '#bdb6a6'; g.fillRect(0, 0, n, n);
+      for (let i = 0; i < 70; i++) { const x = rnd() * n, y = rnd() * n, r = 8 + rnd() * 26; wrap(n, (ox, oy) => { g.fillStyle = rgba(95, 90, 75, 0.25); g.beginPath(); g.ellipse(x + ox, y + oy, r, r * 0.7, rnd() * 3, 0, 7); g.fill(); }); }
+      for (let i = 0; i < 25; i++) { const x = rnd() * n, y = rnd() * n, r = 4 + rnd() * 10; wrap(n, (ox, oy) => { g.fillStyle = rgba(230, 235, 240, 0.25); g.beginPath(); g.ellipse(x + ox, y + oy, r, r * 0.5, 0, 0, 7); g.fill(); }); }   // 水の光
+      for (let i = 0; i < 900; i++) { const x = rnd() * n, y = rnd() * n; g.strokeStyle = rgba(140, 160, 100, 0.4); g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - 0.5) * 2, y - 3 - rnd() * 4); g.stroke(); }
+    },
+    dirt(g, n) {
+      g.fillStyle = '#b8b2a8'; g.fillRect(0, 0, n, n);
+      for (let i = 0; i < 3000; i++) { const k = 120 + rnd() * 130; g.fillStyle = rgba(k, k - 4, k - 12, 0.5); const r = 1 + rnd() * 2.2; g.fillRect(rnd() * n, rnd() * n, r, r); }   // 砂利
+      for (let i = 0; i < 30; i++) { const x = rnd() * n, y = rnd() * n, r = 10 + rnd() * 24; wrap(n, (ox, oy) => { g.fillStyle = rgba(110, 100, 85, 0.15); g.beginPath(); g.arc(x + ox, y + oy, r, 0, 7); g.fill(); }); }
+    },
+    sand(g, n) {
+      g.fillStyle = '#e6dcc8'; g.fillRect(0, 0, n, n);
+      for (let y = 0; y < n; y += 2) {                      // 風紋
+        const k = Math.sin(y / n * Math.PI * 2 * 9 + Math.sin(y * 0.05) * 0.6);
+        g.fillStyle = rgba(160 + k * 40, 145 + k * 40, 115 + k * 35, 0.22); g.fillRect(0, y, n, 2);
+      }
+      for (let i = 0; i < 2500; i++) { const k = 150 + rnd() * 105; g.fillStyle = rgba(k, k - 10, k - 30, 0.45); g.fillRect(rnd() * n, rnd() * n, 1, 1); }
+    },
+    snow(g, n) {
+      g.fillStyle = '#f0f2f6'; g.fillRect(0, 0, n, n);
+      for (let i = 0; i < 70; i++) { const x = rnd() * n, y = rnd() * n, r = 12 + rnd() * 30; wrap(n, (ox, oy) => { g.fillStyle = rgba(175, 192, 215, 0.3); g.beginPath(); g.ellipse(x + ox, y + oy, r, r * 0.5, rnd() * 3, 0, 7); g.fill(); }); }
+      for (let i = 0; i < 500; i++) { g.fillStyle = 'rgba(255,255,255,0.9)'; g.fillRect(rnd() * n, rnd() * n, 1, 1); }
+      for (let i = 0; i < 80; i++) { g.fillStyle = rgba(120, 120, 120, 0.25); g.fillRect(rnd() * n, rnd() * n, 2, 2); }
+    }
+  };
+  function ground(kind) {
+    const key = 'g_' + kind;
+    if (!cache[key]) { s = 977 + kind.length * 31; const [c, g] = canvas(512); (GROUND[kind] || GROUND.grass)(g, 512); cache[key] = c; }
+    return tex(cache[key]);
+  }
+
+  // ---- 道路（横が道幅、縦に繰り返す）。センターラインと路肩の線、ひび割れ
+  function road() {
+    if (!cache.road) {
+      s = 4242; const [c, g] = canvas(256);
+      g.fillStyle = '#4c4b48'; g.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 4000; i++) { const k = 60 + rnd() * 60; g.fillStyle = rgba(k, k, k - 4, 0.5); g.fillRect(rnd() * 256, rnd() * 256, 1.5, 1.5); }
+      g.fillStyle = 'rgba(195,185,150,0.6)'; for (let y = 0; y < 256; y += 64) g.fillRect(124, y + 8, 8, 34);   // センターライン
+      g.fillStyle = 'rgba(190,190,185,0.42)'; g.fillRect(14, 0, 5, 256); g.fillRect(237, 0, 5, 256);
+      g.strokeStyle = 'rgba(30,30,30,0.5)'; g.lineWidth = 1.2;
+      for (let i = 0; i < 14; i++) { let x = rnd() * 256, y = rnd() * 256; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 5; k++) { x += (rnd() - 0.5) * 24; y += rnd() * 14; g.lineTo(x, y); } g.stroke(); }
+      cache.road = c;
+    }
+    return tex(cache.road);
+  }
+  function sidewalk() {
+    if (!cache.walk) {
+      s = 5151; const [c, g] = canvas(128);
+      g.fillStyle = '#a7a39b'; g.fillRect(0, 0, 128, 128);
+      g.strokeStyle = 'rgba(70,68,62,0.6)'; g.lineWidth = 2;
+      for (let i = 0; i <= 128; i += 32) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 128); g.moveTo(0, i); g.lineTo(128, i); g.stroke(); }
+      for (let i = 0; i < 800; i++) { const k = 120 + rnd() * 80; g.fillStyle = rgba(k, k, k - 6, 0.4); g.fillRect(rnd() * 128, rnd() * 128, 1.5, 1.5); }
+      cache.walk = c;
+    }
+    return tex(cache.walk);
+  }
+
+  // ---- 建物の壁: 1枚が 1階分（約3.2m）・窓1つ分。kind: office（ビル）, flat（集合住宅）, brick（れんが）。
+  function wall(kind) {
+    const key = 'w_' + kind;
+    if (!cache[key]) {
+      s = 300 + kind.length * 17; const [c, g] = canvas(128);
+      const base = { office: '#c4c4c0', flat: '#ccc6ba', brick: '#96705e' }[kind] || '#cccccc';
+      g.fillStyle = base; g.fillRect(0, 0, 128, 128);
+      if (kind === 'brick') {
+        for (let y = 0; y < 128; y += 8) for (let x = (y / 8) % 2 ? -8 : 0; x < 128; x += 16) { const k = rnd() * 30 - 15; g.fillStyle = rgba(138 + k, 98 + k, 80 + k, 1); g.fillRect(x + 1, y + 1, 14, 6); }
+      } else for (let i = 0; i < 900; i++) { g.fillStyle = 'rgba(60,50,40,' + rnd() * 0.15 + ')'; g.fillRect(rnd() * 128, rnd() * 128, 2, 2); }
+      // 窓
+      const win = kind === 'office' ? [14, 22, 100, 64] : [34, 26, 60, 58];
+      g.fillStyle = '#27303a'; g.fillRect(...win);
+      g.fillStyle = 'rgba(150,180,200,0.25)'; g.fillRect(win[0] + 3, win[1] + 3, win[2] * 0.4, win[3] - 6);
+      g.fillStyle = kind === 'office' ? '#9a9a96' : '#8a7a66'; g.fillRect(win[0] - 3, win[1] + win[3], win[2] + 6, 6);
+      if (kind === 'office') { g.fillStyle = '#6c6c68'; g.fillRect(62, win[1], 4, win[3]); }
+      // 雨だれと汚れ
+      for (let i = 0; i < 8; i++) { const x = rnd() * 128; const gr = g.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, 'rgba(40,35,30,0.25)'); gr.addColorStop(1, 'rgba(40,35,30,0)'); g.fillStyle = gr; g.fillRect(x, 0, 3 + rnd() * 5, 128); }
+      cache[key] = c;
+    }
+    return tex(cache[key]);
+  }
+  // ---- 木の家の板壁
+  function planks() {
+    if (!cache.planks) {
+      s = 919; const [c, g] = canvas(128);
+      for (let y = 0; y < 128; y += 16) { const k = rnd() * 30 - 15; g.fillStyle = rgba(128 + k, 102 + k, 78 + k, 1); g.fillRect(0, y, 128, 15); g.fillStyle = 'rgba(40,28,18,0.7)'; g.fillRect(0, y + 15, 128, 1); }
+      for (let i = 0; i < 300; i++) { g.fillStyle = 'rgba(70,50,30,0.3)'; g.fillRect(rnd() * 128, rnd() * 128, 6 + rnd() * 10, 1); }
+      g.fillStyle = '#2a2622'; g.fillRect(44, 30, 40, 44); g.fillStyle = '#7a6040'; g.fillRect(40, 74, 48, 5);
+      cache.planks = c;
+    }
+    return tex(cache.planks);
+  }
+
+  return { ground, road, sidewalk, wall, planks };
+})();

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>戦車戦 - モデル一覧</title>
+<style>body{margin:0;background:#8d9aa4;font-family:system-ui,sans-serif}canvas{display:block}</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script src="lib/three.min.js"></script>
+<!-- 車種ごとの諸元（tanks.js より先に読む） -->
+<script src="js/specs/chiha.js"></script>
+<script src="js/specs/chinu.js"></script>
+<script src="js/specs/chito.js"></script>
+<script src="js/specs/t61.js"></script>
+<script src="js/specs/t74.js"></script>
+<script src="js/specs/t90jp.js"></script>
+<script src="js/specs/t10.js"></script>
+<script src="js/specs/m4.js"></script>
+<script src="js/specs/m26.js"></script>
+<script src="js/specs/m60.js"></script>
+<script src="js/specs/m1a2.js"></script>
+<script src="js/specs/t34.js"></script>
+<script src="js/specs/is2.js"></script>
+<script src="js/specs/t55.js"></script>
+<script src="js/specs/t72.js"></script>
+<script src="js/specs/t90.js"></script>
+<script src="js/specs/tiger.js"></script>
+<script src="js/specs/panther.js"></script>
+<script src="js/specs/tiger2.js"></script>
+<script src="js/specs/maus.js"></script>
+<script src="js/specs/leo1.js"></script>
+<script src="js/specs/leo2.js"></script>
+<script src="js/specs/churchill.js"></script>
+<script src="js/specs/centurion.js"></script>
+<script src="js/specs/chieftain.js"></script>
+<script src="js/specs/cr2.js"></script>
+<script src="js/specs/s35.js"></script>
+<script src="js/specs/amx13.js"></script>
+<script src="js/specs/amx30.js"></script>
+<script src="js/specs/leclerc.js"></script>
+<script src="js/specs/bt7.js"></script>
+<script src="js/tanks.js"></script>
+<script src="models/far.js"></script>
+<script src="js/models.js"></script>
+<script>
+// ?from=0&n=9 で一覧の一部を、?yaw=0.6 で向きを変えて表示する
+const q = new URLSearchParams(location.search);
+const only = q.get('ids'), from = +(q.get('from') || 0), count = +(q.get('n') || 9), cols = +(q.get('cols') || 3);
+const list = only ? only.split(',').map(i => TK.byId[i]) : TK.TANKS.slice(from, from + count), rows = Math.ceil(list.length / cols);
+const W = +(q.get('w') || innerWidth), H = +(q.get('h') || innerHeight);
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true });
+renderer.setSize(W, H); renderer.outputEncoding = THREE.sRGBEncoding; renderer.setScissorTest(true);
+const lab = document.createElement('div'); document.body.appendChild(lab);
+// ?turret=1.57 で砲塔を回し、?el=0.3 で砲を上げる
+Promise.all(list.map(t => TK.models.loadNear(t.id))).then(() => { list.forEach((t, i) => {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(i % 2 ? 0x93a0aa : 0x8a979f);
+  scene.add(new THREE.HemisphereLight(0xdfeaff, 0x6a604c, 1.05));
+  const sun = new THREE.DirectionalLight(0xfff1d6, 1.4); sun.position.set(5, 9, 6); scene.add(sun);
+  const v = TK.models.build(t.id); scene.add(v.root); TK.models.detail(v, q.get('far') !== '1');
+  v.turret.rotation.y = +(q.get('turret') || 0); v.gun.rotation.x = -(q.get('el') || 0);
+  v.root.rotation.y = +(q.get('yaw') || 0.85);
+  const w = W / cols, h = H / rows, cam = new THREE.PerspectiveCamera(24 / +(q.get('zoom') || 1), w / h, 0.1, 200);
+  const k = Math.max(1, 1.55 / (w / h));
+  cam.position.set(0, 7.2 * k, 24 * k); cam.lookAt(0, 1.1, 0.4);
+  const x = (i % cols) * w, y = H - (Math.floor(i / cols) + 1) * h;
+  renderer.setViewport(x, y, w, h); renderer.setScissor(x, y, w, h); renderer.render(scene, cam);
+  const d = document.createElement('div'); d.textContent = TK.NATIONS[t.nation] + ' ' + t.name;
+  d.style.cssText = 'position:absolute;left:' + (x + 6) + 'px;top:' + (Math.floor(i / cols) * h + 4) + 'px;font-size:15px;font-weight:700';
+  lab.appendChild(d);
+}); document.title = 'ready'; });
+</script>
+</body>
+</html>

@@ -1,0 +1,334 @@
+// 戦車戦 - 戦場（地形・建物・岩・木・水たまり）。高さは height(x,z) の1本だけを全部の処理で使う
+window.TK = window.TK || {};
+
+// 戦場の種類は js/field/stages.js、地面などの模様は js/field/textures.js、市街地は js/field/city.js
+
+TK.world = (function () {
+  const HALF = 200;
+  let stage = TK.STAGES.plain, obstacles = [], trees = [], seed = 1, amp = 6, ph = [0, 0, 0, 0], city = null, clearings = [];
+  const WATER = -0.55;                                          // 湿地の水面の高さ
+
+  function rnd() { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }
+
+  // 海岸の波打ち際（z）。海は SEA の高さ
+  const SEA = 0;
+  const shore = x => 112 + Math.sin(x * 0.021 + 1.3) * 7 + Math.sin(x * 0.057) * 2.5;
+  function height(x, z) {
+    if (stage.coast) return coastHeight(x, z);
+    let h = Math.sin(x * 0.031 + ph[0]) * Math.cos(z * 0.027 + ph[1]) * amp * 0.62
+      + Math.sin((x + z) * 0.017 + ph[2]) * amp * 0.45
+      + Math.sin(x * 0.083 - z * 0.061 + ph[3]) * amp * 0.09;
+    if (stage.dunes) {                                          // 砂丘: 風下に長く伸びる尾根
+      const r = 1 - Math.abs(Math.sin(x * 0.034 + Math.sin(z * 0.016 + ph[1]) * 1.8 + ph[2]));
+      h += r * r * amp * 0.75 - amp * 0.25;
+    }
+    if (stage.marsh) {                                          // 湿地: 平らで、低い所に水がたまる
+      h += Math.sin(x * 0.06 + ph[2]) * Math.sin(z * 0.05 + ph[3]) * 1.3 - 0.35;
+      if (Math.abs(z) > 128 && Math.abs(x) < 70) h = Math.max(h, WATER + 0.5);   // 出撃の場所は乾いた地面
+    }
+    const e = Math.max(Math.abs(x), Math.abs(z)) - HALF;        // 戦場の外は山
+    if (e > 0) h += Math.min(e * e * 0.012, 45);
+    return h;
+  }
+
+  // 海岸: 陸は低い砂丘、波打ち際へ下り、海の中は深くなる。海に面していない3方は山
+  function coastHeight(x, z) {
+    const sz = shore(x), d = sz - z;                              // 波打ち際までの距離（陸が正）
+    let h = 1.2 + Math.sin(x * 0.031 + ph[0]) * Math.cos(z * 0.027 + ph[1]) * amp * 0.6 + Math.sin(x * 0.083 - z * 0.061 + ph[3]) * amp * 0.12;
+    h = 0.8 + (h + amp) * Math.min(1, Math.max(0, d / 70));      // 波打ち際へ向けて平らに
+    if (d < 0) h = 0.8 + d * 0.06 - Math.max(0, -d - 40) * 0.03;  // 海の中
+    const e = Math.max(Math.abs(x) - HALF, -z - HALF);
+    if (e > 0 && d > -20) h += Math.min(e * e * 0.012, 45);
+    return h;
+  }
+  const inSea = (x, z, r) => stage.coast && z > shore(x) - 4 - (r || 0);
+  // 湿地の水の中は遅くなる（戦車の速さに掛ける）
+  const slow = (x, z) => stage.marsh && height(x, z) < WATER + 0.12 ? 0.55 : 1;
+  // 道路の上（市街の道・草原と森の土の道）。戦車は路上の速さを出せる
+  const onRoad = (x, z) => pathAt(x, z) || (!!city && city.roads.some(q => Math.abs(q.x - x) < q.hx && Math.abs(q.z - z) < q.hz));
+  // 平原・森の土の道（南北にうねる1本）
+  const pathAt = (x, z) => stage.paths && Math.abs(x - (Math.sin(z * 0.011 + ph[0]) * 60 + Math.sin(z * 0.031) * 12)) < 3.2;
+  // 南北の道の x（車列護衛の道筋）。草原・森は土の道、市街地は大通り、ほかはゆるい曲線
+  const pathX = z => stage.paths ? Math.sin(z * 0.011 + ph[0]) * 60 + Math.sin(z * 0.031) * 12 : stage.town ? 0 : Math.sin(z * 0.012 + ph[0]) * 25;
+
+  // 戦場を決める。表示は作らないので、画面なしの試験でも使える
+  function generate(key, s) {
+    stage = TK.STAGES[key]; seed = (s % 2147483646) + 1; rnd(); rnd();
+    amp = stage.amp; ph = [rnd() * 6, rnd() * 6, rnd() * 6, rnd() * 6];
+    obstacles = []; trees = []; city = null; clearings = [];
+    const spawnClear = (x, z) => Math.abs(z) < 128 || Math.abs(x) > 70;
+    function free(x, z, r) { return obstacles.every(o => Math.abs(o.x - x) > o.hx + r || Math.abs(o.z - z) > o.hz + r); }
+    if (stage.town) { city = TK.city.layout(rnd, HALF); obstacles = city.obstacles; }
+    if (stage.clearings) for (let i = 0; i < 7; i++) clearings.push({ x: (rnd() - 0.5) * 300, z: (rnd() - 0.5) * 220, r: 18 + rnd() * 22 });
+    clearings.push({ x: 0, z: -150, r: 40 }, { x: 0, z: 150, r: 40 });       // 出撃の場所は木を少なく
+    let n = 0, guard = 0;
+    while (n < stage.rocks && guard++ < 2000) {
+      const x = (rnd() - 0.5) * HALF * 1.9, z = (rnd() - 0.5) * HALF * 1.9, r = 1.2 + rnd() * rnd() * 5;
+      if (!spawnClear(x, z) || !free(x, z, r + 6) || inSea(x, z, 10)) continue;
+      obstacles.push({ kind: 'rock', x, z, hx: r, hz: r, h: r * (0.8 + rnd() * 0.5) }); n++;
+    }
+    const inClearing = (x, z) => clearings.some(c => Math.hypot(x - c.x, z - c.z) < c.r * (stage.clearings ? 1 : 0.4));
+    const onRoad = (x, z, r) => city && city.roads.some(q => Math.abs(q.x - x) < q.hx + r && Math.abs(q.z - z) < q.hz + r);
+    for (let i = 0; i < stage.trees; i++) {
+      let x = (rnd() - 0.5) * HALF * 2.5, z = (rnd() - 0.5) * HALF * 2.5;
+      if (city && city.parks.length && rnd() < 0.7) { const p = city.parks[Math.floor(rnd() * city.parks.length)]; x = p.x + (rnd() - 0.5) * p.hx * 1.6; z = p.z + (rnd() - 0.5) * p.hz * 1.6; }
+      const k = 0.7 + rnd() * 0.8;
+      // 種類: 0 針葉樹、1 広葉樹（森・市街の公園）、2 枯れ木（湿地）
+      const type = stage.dead && rnd() < 0.6 ? 2 : (stage.leaf2 || stage.town) && rnd() < 0.45 ? 1 : 0;
+      if (free(x, z, 2) && !inSea(x, z, 25) && !inClearing(x, z) && !pathAt(x, z) && !onRoad(x, z, 2) && !(stage.marsh && height(x, z) < WATER + 0.2)) trees.push({ x, z, k, type, down: 0 });
+    }
+    for (const o of obstacles) o.y = height(o.x, o.z) - (o.kind === 'house' ? 1.0 : o.kind === 'shack' || o.kind === 'wall' ? 0.3 : 0.4);
+  }
+
+  // 線分が建物・岩に当たる位置（0〜1）。当たらなければ 2
+  // hard: 砲弾用（木の家・塀は抜けるので数えない）
+  function rayObstacles(a, b, hard) {
+    let best = 2;
+    const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+    for (const o of obstacles) {
+      let t0 = 0, t1 = 1;
+      const slab = (p, d, lo, hi) => {
+        if (Math.abs(d) < 1e-9) return p >= lo && p <= hi;
+        let u = (lo - p) / d, v = (hi - p) / d; if (u > v) { const w = u; u = v; v = w; }
+        t0 = Math.max(t0, u); t1 = Math.min(t1, v); return t0 <= t1;
+      };
+      if (hard && o.soft) continue;
+      const k = o.kind === 'rock' || o.kind === 'rubble' ? 0.85 : 1;
+      if (slab(a.x, dx, o.x - o.hx * k, o.x + o.hx * k) && slab(a.z, dz, o.z - o.hz * k, o.z + o.hz * k) && slab(a.y, dy, o.y, o.y + o.h) && t0 < best) best = t0;
+    }
+    return best;
+  }
+  // 地面に当たる位置（0〜1）。当たらなければ 2
+  const floor = (x, z) => stage.coast ? Math.max(SEA, height(x, z)) : height(x, z);
+  function rayGround(a, b) {
+    const height = floor;
+    const len = a.distanceTo(b), n = Math.max(1, Math.ceil(len / 2.5));
+    let prev = 0;
+    for (let i = 1; i <= n; i++) {
+      const t = i / n;
+      if (a.y + (b.y - a.y) * t < height(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t)) {
+        let lo = prev, hi = t;
+        for (let k = 0; k < 8; k++) { const m = (lo + hi) / 2; if (a.y + (b.y - a.y) * m < height(a.x + (b.x - a.x) * m, a.z + (b.z - a.z) * m)) hi = m; else lo = m; }
+        return hi;
+      }
+      prev = t;
+    }
+    return 2;
+  }
+  // 深い森では立っている木も視線をさえぎる（砲弾は抜ける）
+  function rayTrees(a, b) {
+    if (!stage.dense) return 2;
+    let best = 2;
+    const dx = b.x - a.x, dz = b.z - a.z, L2 = dx * dx + dz * dz || 1e-9;
+    const mnx = Math.min(a.x, b.x) - 2, mxx = Math.max(a.x, b.x) + 2, mnz = Math.min(a.z, b.z) - 2, mxz = Math.max(a.z, b.z) + 2;
+    for (const t of trees) {
+      if (t.down || t.type === 2 || t.x < mnx || t.x > mxx || t.z < mnz || t.z > mxz) continue;
+      const u = ((t.x - a.x) * dx + (t.z - a.z) * dz) / L2;
+      if (u <= 0 || u >= best) continue;
+      const px = a.x + dx * u - t.x, pz = a.z + dz * u - t.z, r = 1.1 * t.k;
+      if (px * px + pz * pz > r * r) continue;
+      const y = a.y + (b.y - a.y) * u, g = height(t.x, t.z);
+      if (y > g + 0.8 && y < g + 6 * t.k) best = u;
+    }
+    return best;
+  }
+  const rayWorld = (a, b) => Math.min(rayObstacles(a, b), rayGround(a, b), rayTrees(a, b));
+  const rayShell = (a, b) => Math.min(rayObstacles(a, b, true), rayGround(a, b));
+  // 砲弾が通り抜けた木の家・塀を傷める（upto まで）。崩れたら瓦礫にして、通れるようにする。崩れた物を返す
+  function pierce(a, b, upto) {
+    const out = [];
+    for (const o of obstacles.slice()) {
+      if (!o.soft) continue;
+      const t = rayOne(o, a, b);
+      if (t > Math.min(1, upto)) continue;
+      if (--o.hp <= 0) { breakIt(o); out.push({ o, t }); }
+      else out.push({ o, t, hurt: 1 });
+    }
+    return out;
+  }
+  function rayOne(o, a, b) {
+    let t0 = 0, t1 = 1;
+    const slab = (p, d, lo, hi) => {
+      if (Math.abs(d) < 1e-9) return p >= lo && p <= hi;
+      let u = (lo - p) / d, v = (hi - p) / d; if (u > v) { const w = u; u = v; v = w; }
+      t0 = Math.max(t0, u); t1 = Math.min(t1, v); return t0 <= t1;
+    };
+    return slab(a.x, b.x - a.x, o.x - o.hx, o.x + o.hx) && slab(a.z, b.z - a.z, o.z - o.hz, o.z + o.hz) && slab(a.y, b.y - a.y, o.y, o.y + o.h) ? t0 : 2;
+  }
+  function breakIt(o) {
+    const i = obstacles.indexOf(o);
+    if (i >= 0) obstacles.splice(i, 1);
+    o.broken = true;
+    if (group) TK.city.wreck(group, o, height, debrisMat);
+  }
+
+  // 円が建物・岩にめり込んでいたら押し出す。押したら true
+  function pushOut(p, r) {
+    let hit = false;
+    for (const o of obstacles) {
+      if (o.low) continue;                                         // 塀は踏み倒す（crush）
+      const k = o.kind === 'rock' || o.kind === 'rubble' ? 0.8 : 1;
+      const cx = Math.max(o.x - o.hx * k, Math.min(p.x, o.x + o.hx * k)), cz = Math.max(o.z - o.hz * k, Math.min(p.z, o.z + o.hz * k));
+      let dx = p.x - cx, dz = p.z - cz, d = Math.hypot(dx, dz);
+      if (d >= r) continue;
+      hit = true;
+      if (d < 1e-4) { dx = p.x - o.x; dz = p.z - o.z; d = Math.hypot(dx, dz) || 1; p.x += dx / d * (r + o.hx); p.z += dz / d * (r + o.hz); continue; }
+      p.x += dx / d * (r - d); p.z += dz / d * (r - d);
+    }
+    const lim = HALF - 3;
+    if (inSea(p.x, p.z, r)) { p.z = shore(p.x) - 4 - r; hit = true; }
+    if (Math.abs(p.x) > lim) { p.x = Math.sign(p.x) * lim; hit = true; }
+    if (Math.abs(p.z) > lim) { p.z = Math.sign(p.z) * lim; hit = true; }
+    return hit;
+  }
+  function blocked(x, z, r) {
+    if (Math.max(Math.abs(x), Math.abs(z)) > HALF - 4 || inSea(x, z, r)) return true;
+    return obstacles.some(o => !o.low && Math.abs(o.x - x) < o.hx + r && Math.abs(o.z - z) < o.hz + r);
+  }
+
+  // ------------------------------------------------ 表示
+  let group = null, treeMesh = null, debrisMat = null;
+  const lin = h => new THREE.Color(h).convertSRGBToLinear();
+  function build(scene) {
+    if (group) {
+      scene.remove(group);
+      group.traverse(o => {
+        if (o.geometry) o.geometry.dispose();
+        const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+        for (const m of ms) { if (m.map) m.map.dispose(); m.dispose(); }
+        if (o.isInstancedMesh) o.dispose();
+      });
+    }
+    group = new THREE.Group(); scene.add(group); debrisMat = null;
+    scene.background = new THREE.Color(stage.sky);
+    scene.fog = new THREE.Fog(stage.sky, stage.fog[0], stage.fog[1]);
+    const size = HALF * 3.4, seg = 190;
+    const g = new THREE.PlaneGeometry(size, size, seg, seg).rotateX(-Math.PI / 2);
+    const p = g.attributes.position, cols = [];
+    const lo = lin(stage.low), hi = lin(stage.high), c = new THREE.Color(), dirt = lin(stage.rock), track = lin(0x8a7552), wet = lin(0x3b3f2e);
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), z = p.getZ(i), y = height(x, z);
+      p.setY(i, y);
+      // 大きなまだら（明るい所・暗い所）と、高さによる色の移り変わり
+      const n = Math.sin(x * 0.19 + Math.sin(z * 0.13) * 2) * Math.cos(z * 0.23) * 0.5 + 0.5;
+      const m = Math.sin(x * 0.043 + ph[1]) * Math.sin(z * 0.037 + ph[2]) * 0.5 + 0.5;
+      c.copy(lo).lerp(hi, Math.max(0, Math.min(1, y / (amp * 2 + 1) + 0.35 + (n - 0.5) * 0.6)));
+      c.multiplyScalar(0.86 + m * 0.24);
+      if (pathAt(x, z)) c.lerp(track, 0.75);                                     // 土の道
+      if (stage.marsh) { const d = height(x, z) - WATER; if (d < 0.6) c.lerp(wet, Math.max(0, Math.min(0.8, (0.6 - d) * 1.3))); }   // 水辺のぬかるみ
+      if (stage.snowy && n > 0.82) c.lerp(lin(0x9aa2a8), 0.25);                  // 雪の薄い所
+      if (stage.dunes && y > amp * 0.35) c.lerp(lin(0xe2c994), 0.35);           // 砂丘の尾根は明るく
+      if (Math.max(Math.abs(x), Math.abs(z)) > HALF + 12) c.lerp(dirt, 0.35);
+      if (stage.coast && Math.abs(x) < HALF) { const d = shore(x) - z; c.lerp(lin(0xd8c79c), Math.max(0, Math.min(1, (55 - d) / 30))); if (d < 0) c.lerp(lin(0xb8a77c), 0.5); }   // 浜の砂（両脇の山は除く）
+      const k = 0.94 + Math.random() * 0.12;
+      cols.push(c.r * k, c.g * k, c.b * k);
+    }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+    g.computeVertexNormals();
+    const detail = TK.fieldTex.ground(stage.ground || 'grass');
+    detail.repeat.set(size / 8, size / 8);                                         // 地面の細かい模様（約8m四方を繰り返す）
+    const ground = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, map: detail, roughness: 1 }));
+    ground.receiveShadow = true; group.add(ground);
+    if (stage.coast) {                                             // 海面
+      const sea = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: lin(0x2f5a72), roughness: 0.25, metalness: 0.1, transparent: true, opacity: 0.92 }));
+      sea.position.y = SEA; sea.receiveShadow = true; group.add(sea);
+    }
+    if (stage.marsh) {                                             // 湿地の水面
+      const w = new THREE.Mesh(new THREE.PlaneGeometry(HALF * 2.2, HALF * 2.2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: lin(0x46564c), roughness: 0.15, metalness: 0.2, transparent: true, opacity: 0.82 }));
+      w.position.y = WATER; w.receiveShadow = true; group.add(w);
+    }
+    if (city) debrisMat = TK.city.build(group, city, height, lin);
+
+    const rockMat = new THREE.MeshStandardMaterial({ color: lin(stage.rock), roughness: 1, flatShading: true });
+    for (const o of obstacles) {
+      if (o.kind !== 'rock') continue;
+      const rg = new THREE.DodecahedronGeometry(1, 1);
+      const q = rg.attributes.position;
+      for (let i = 0; i < q.count; i++) {
+        const k = 0.82 + 0.36 * Math.abs(Math.sin(q.getX(i) * 12.9 + q.getY(i) * 78.2 + q.getZ(i) * 37.7));
+        q.setXYZ(i, q.getX(i) * k, q.getY(i) * k, q.getZ(i) * k);
+      }
+      rg.computeVertexNormals();
+      const mesh = new THREE.Mesh(rg, rockMat);
+      mesh.scale.set(o.hx, o.h, o.hz); mesh.position.set(o.x, o.y + 0.2, o.z);
+      if (stage.snowy) {                                             // 岩に積もった雪
+        const cap = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2.6), new THREE.MeshStandardMaterial({ color: lin(0xf2f5f8), roughness: 1 }));
+        cap.scale.set(0.9, 0.5, 0.9); cap.position.y = 0.55; mesh.add(cap);
+      }
+      mesh.castShadow = true; mesh.receiveShadow = true; group.add(mesh);
+    }
+    plants();
+    trees3d();
+  }
+
+  // 草むら・葦（当たり判定なし）。細い葉を3枚組にした形を並べる
+  function plants() {
+    const tuft = (h, w) => {
+      const pos = [];
+      for (let k = 0; k < 3; k++) {
+        const a = k * Math.PI / 3, cx = Math.cos(a) * w, cz = Math.sin(a) * w;
+        pos.push(-cx, 0, -cz, cx, 0, cz, cx * 0.2, h, cz * 0.2);
+      }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+      return g;
+    };
+    const place = (count, geo, color, near) => {
+      if (!count) return;
+      const m = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: lin(color), roughness: 1, side: THREE.DoubleSide }), count);
+      let n = 0, guard = 0;
+      while (n < count && guard++ < count * 6) {
+        const x = (Math.random() - 0.5) * HALF * 2, z = (Math.random() - 0.5) * HALF * 2;
+        if (near && !near(x, z)) continue;
+        if (stage.marsh && !near && height(x, z) < WATER + 0.05) continue;
+        if (city && city.roads.some(q => Math.abs(q.x - x) < q.hx + 1 && Math.abs(q.z - z) < q.hz + 1)) continue;
+        if (obstacles.some(o => Math.abs(o.x - x) < o.hx && Math.abs(o.z - z) < o.hz)) continue;
+        const k = 0.6 + Math.random() * 0.8;
+        _m.compose(_p.set(x, height(x, z) - 0.05, z), _q.setFromAxisAngle(_ax.set(0, 1, 0), Math.random() * 6), _s.set(k, k * (0.8 + Math.random() * 0.5), k));
+        m.setMatrixAt(n++, _m);
+      }
+      m.count = n; m.frustumCulled = false; group.add(m);
+    };
+    place(stage.grass || 0, tuft(0.75, 0.32), stage.snowy ? 0x8f9478 : stage.marsh ? 0x6f7a3e : stage.town ? 0x55603a : 0x4c6030);
+    if (stage.reeds) place(stage.reeds, tuft(2.2, 0.25), 0x9a9a58, (x, z) => { const d = height(x, z) - WATER; return d > -0.3 && d < 0.5; });
+  }
+
+  // 木: 種類ごとに幹と葉をまとめて描く（倒れたら向きを変える）
+  function trees3d() {
+    treeMesh = null;
+    if (!trees.length) return;
+    const leafMat = new THREE.MeshStandardMaterial({ color: lin(stage.leaf || 0x3d5a26), roughness: 1, flatShading: true });
+    const leaf2Mat = new THREE.MeshStandardMaterial({ color: lin(stage.leaf2 || 0x4f6a30), roughness: 1, flatShading: true });
+    const trunkMat = new THREE.MeshStandardMaterial({ color: lin(0x4a3526), roughness: 1 });
+    const deadMat = new THREE.MeshStandardMaterial({ color: lin(0x5a5048), roughness: 1, flatShading: true });
+    const parts = [
+      [[new THREE.CylinderGeometry(0.18, 0.28, 2, 6).translate(0, 1, 0), trunkMat], [new THREE.ConeGeometry(1.7, 4.6, 8).translate(0, 3.9, 0), leafMat]],
+      [[new THREE.CylinderGeometry(0.2, 0.32, 2.6, 6).translate(0, 1.3, 0), trunkMat], [new THREE.IcosahedronGeometry(2.1, 0).scale(1, 0.85, 1).translate(0, 3.9, 0), leaf2Mat]],
+      [[new THREE.CylinderGeometry(0.08, 0.3, 4.2, 5).translate(0, 2.1, 0), deadMat], [new THREE.CylinderGeometry(0.04, 0.1, 1.8, 4).rotateZ(0.9).translate(0.6, 3, 0), deadMat]]
+    ];
+    if (stage.snowy) parts[0].push([new THREE.ConeGeometry(1.2, 1.6, 8).translate(0, 5.4, 0), new THREE.MeshStandardMaterial({ color: lin(0xf2f5f8), roughness: 1, flatShading: true })]);
+    const count = [0, 0, 0];
+    for (const t of trees) t.idx = count[t.type || 0]++;
+    treeMesh = parts.map((list, type) => count[type] ? list.map(([geo, mat]) => {
+      const m = new THREE.InstancedMesh(geo, mat, count[type]); m.castShadow = true; m.frustumCulled = false; group.add(m); return m;
+    }) : []);
+    for (let i = 0; i < trees.length; i++) placeTree(i);
+  }
+  const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _ax = new THREE.Vector3();
+  function placeTree(i) {
+    if (!treeMesh) return;
+    const t = trees[i];
+    _q.setFromAxisAngle(_ax.set(Math.cos(t.dir || 0), 0, -Math.sin(t.dir || 0)), t.down * 1.45);
+    _m.compose(_p.set(t.x, height(t.x, t.z) - 0.1, t.z), _q, _s.set(t.k, t.k, t.k));
+    for (const m of treeMesh[t.type || 0]) { m.setMatrixAt(t.idx, _m); m.instanceMatrix.needsUpdate = true; }
+  }
+  // 戦車が当たった木は倒れ、塀は崩れる
+  function crush(x, z, r, dir) {
+    for (let i = 0; i < trees.length; i++) {
+      const t = trees[i];
+      if (!t.down && Math.abs(t.x - x) < r && Math.abs(t.z - z) < r) { t.down = 1; t.dir = dir; placeTree(i); }
+    }
+    for (const o of obstacles.slice()) if (o.low && Math.abs(o.x - x) < o.hx + r * 0.8 && Math.abs(o.z - z) < o.hz + r * 0.8) breakIt(o);
+  }
+
+  return { HALF, SEA, WATER, shore, generate, build, height, slow, onRoad, pathX, rayObstacles, rayGround, rayWorld, rayShell, rayTrees, pierce, pushOut, blocked, crush, get stage() { return stage; }, get obstacles() { return obstacles; } };
+})();

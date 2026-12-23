@@ -1,0 +1,116 @@
+// 戦車戦 - キャンペーン: 進み具合（ブラウザに保存）、買い換え・仲間・出撃の準備と報酬
+//  画面には触らない（画面は campaign_ui.js）。戦闘は combat.js の roster で決まった顔ぶれを出す
+window.TK = window.TK || {};
+
+TK.campaign = (function () {
+  const D = TK.CAMPAIGN, KEY = 'tk-campaign-v2';      // v1（雇う形・13面）の保存は引き継がない
+  let s = null;
+
+  // ---- 保存と読み込み
+  function fresh() {
+    const st = { v: 2, money: D.START.money, merit: 0, cleared: 0, next: 1, garage: [], crew: [], player: null, stats: { battles: 0, wins: 0, kills: 0 } };
+    st.player = add(st, D.START.tank).uid;
+    return st;
+  }
+  function add(st, id) { const g = { uid: 'g' + st.next++, id }; st.garage.push(g); return g; }
+  // クリアした面の数に応じて仲間が加わる。加わった名前を返す
+  function join(st) {
+    const out = [];
+    D.CREW.forEach((m, k) => {
+      if (st.cleared >= m.after && !st.crew.some(c => c.name === m.name)) { st.crew.push({ uid: 'c' + (k + 1), name: m.name, xp: 0, tank: null, kills: 0, battles: 0 }); out.push(m.name); }
+    });
+    return out;
+  }
+  function load() {
+    try { const raw = localStorage.getItem(KEY); s = raw ? JSON.parse(raw) : null; } catch (e) { s = null; }
+    if (!s || s.v !== 2) { s = fresh(); save(); }
+    else if (!s.garage.some(g => g.uid === s.player)) {      // 自分の戦車が無くなった保存を直す（以前の不具合）
+      const g = s.garage.find(g => !s.crew.some(c => c.tank === g.uid)) || s.garage[0] || add(s, D.START.tank);
+      for (const c of s.crew) if (c.tank === g.uid) c.tank = null;
+      s.player = g.uid; save();
+    }
+    return s;
+  }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(s)); return true; } catch (e) { return false; /* 保存できない環境では、そのまま続ける */ } }
+  function replace(next) { s = next; return save(); }        // 引き継ぎコードの読み込み
+  function reset() { s = fresh(); save(); return s; }
+  const state = () => s || load();
+
+  // ---- 階級
+  function rankIndex(merit) { let i = 0; while (i + 1 < D.RANKS.length && merit >= D.RANKS[i + 1].merit) i++; return i; }
+  const rank = () => D.RANKS[rankIndex(state().merit)];
+  const nextRank = () => D.RANKS[rankIndex(state().merit) + 1] || null;
+
+  // ---- 車庫
+  const tankOf = uid => state().garage.find(g => g.uid === uid);
+  function holder(uid) {
+    if (state().player === uid) return 'player';
+    const c = state().crew.find(c => c.tank === uid);
+    return c ? c.uid : null;
+  }
+  function buy(id) {
+    const st = state(), p = D.PRICE[id];
+    if (st.money < p) return '資金が足りません';
+    st.money -= p; const g = add(st, id); save(); return g;
+  }
+  function sell(uid) {
+    const st = state(), g = tankOf(uid);
+    if (!g) return '車両がありません';
+    if (holder(uid) === 'player') return '自分が乗っている車両は売れません';
+    const c = st.crew.find(c => c.tank === uid); if (c) c.tank = null;
+    st.garage = st.garage.filter(x => x !== g);
+    st.money += Math.round(D.PRICE[g.id] * D.SELL / 10) * 10; save(); return true;
+  }
+  // who: 'player' か仲間の uid。乗っていた人がいれば入れ替える
+  function assign(who, uid) {
+    const st = state(), was = holder(uid);
+    const mine = who === 'player' ? st.player : (st.crew.find(c => c.uid === who) || {}).tank || null;
+    if (was === 'player' && who !== 'player' && !mine) return '自分の乗る戦車がなくなるので選べません';
+    if (who === 'player') st.player = uid; else st.crew.find(c => c.uid === who).tank = uid;
+    if (was && was !== who) { if (was === 'player') st.player = mine; else st.crew.find(c => c.uid === was).tank = mine; }
+    save(); return true;
+  }
+
+  const level = c => D.levelOf(c.xp);
+
+  // ---- 出撃: 戦闘の設定を作る。乗る車両のない仲間は留守番
+  function team() { return state().crew.filter(c => c.tank && tankOf(c.tank)); }
+  function battleOpt(i) {
+    const st = state(), stg = D.STAGES[i];
+    return {
+      mode: 'team', stage: stg.stage, difficulty: 'easy', tank: tankOf(st.player).id, size: 1 + team().length,
+      roster: { allies: team().map(c => ({ id: tankOf(c.tank).id, crew: c.uid, level: level(c), skill: D.skill(level(c)) })), foes: stg.foes.slice() },
+      mission: stg.mission, campaign: { stage: i }, seed: Math.floor(Math.random() * 1e9) + 1
+    };
+  }
+  const unlocked = i => i <= state().cleared;
+
+  // ---- 終わったら: 報酬・戦功・経験値。B は TK.combat（t.crew と t.kills を読む）
+  function finish(B, stageIndex) {
+    const st = state(), stg = D.STAGES[stageIndex], win = B.state === 'win';
+    const rk0 = rankIndex(st.merit), bonus = 1 + D.RANKS[rk0].bonus;
+    const mine = B.tanks.filter(t => t.team === 0 && t.crew);
+    const kills = mine.reduce((n, t) => n + (t.kills || 0), 0);
+    const base = Math.round(stg.reward * (win ? 1 : D.LOSE_PAY));
+    const pay = Math.round((base + kills * D.KILL_PAY(stageIndex)) * bonus / 10) * 10;
+    const firstClear = win && stageIndex >= st.cleared;
+    st.money += pay;
+    st.merit += kills * D.MERIT.kill + (win ? D.MERIT.clear : D.MERIT.lose);
+    st.stats.battles++; if (win) st.stats.wins++; st.stats.kills += kills;
+    if (firstClear) st.cleared = Math.min(D.STAGES.length, stageIndex + 1);
+    const crew = [];
+    for (const t of mine) {
+      if (t.crew === 'player') continue;
+      const c = st.crew.find(c => c.uid === t.crew); if (!c) continue;
+      const lv0 = level(c), gain = D.XP.battle + (t.kills || 0) * D.XP.kill + (t.dead ? 0 : D.XP.survive) + (win ? D.XP.win : 0);
+      c.xp += gain; c.kills += t.kills || 0; c.battles++;
+      crew.push({ name: c.name, kills: t.kills || 0, gain, lv0, lv: level(c), dead: t.dead });
+    }
+    const me = mine.find(t => t.crew === 'player');
+    const rk1 = rankIndex(st.merit), joined = join(st);
+    save();
+    return { joined, win, pay, base, kills, myKills: me ? me.kills || 0 : 0, bonus, firstClear, crew, promoted: rk1 > rk0 ? D.RANKS[rk1].name : null, rank: D.RANKS[rk1].name, allClear: st.cleared >= D.STAGES.length };
+  }
+
+  return { load, save, replace, reset, state, rank, nextRank, tankOf, holder, buy, sell, assign, level, team, battleOpt, unlocked, finish, KEY };
+})();

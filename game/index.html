@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>戦車戦</title>
+<meta name="claude:search" content="3Dの戦車戦ゲーム。左下のスティックで戦車を動かし、画面をなぞって照準し、右下のボタンで撃つ。第二次大戦から現代までの日米ソ独英仏などの戦車を選ぶ。まずは仲間を率いて任務をこなすキャンペーンを遊び、進むとチーム戦、ウェーブ戦、史実の戦い、戦艦大和を相手にするレイド戦が開く。">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<div id="hud">
+  <div id="touch"></div>
+  <div id="vignette"></div>
+  <div id="cross"></div>
+  <div id="gunmark"></div>
+  <div id="hurt"><i></i></div>
+  <div id="status">
+    <div id="myName"></div>
+    <div class="hp"><i id="hpBar"></i></div>
+    <div id="hpText"></div>
+  </div>
+  <div id="count"></div>
+  <div id="corner">
+    <canvas id="mini" width="200" height="200"></canvas>
+    <div>
+      <button onclick="TK.game.pause(true)">❚❚</button>
+      <button class="soundBtn" onclick="TK.game.sound()">音 ON</button>
+    </div>
+  </div>
+  <div id="feed"></div>
+  <div id="msg"></div>
+  <div id="banner"></div>
+  <div id="mission" hidden></div>
+  <div id="spectate" hidden>撃破された。味方の戦いを観戦中<button onclick="TK.game.toMenu()">メニューへ</button></div>
+  <div id="stick"><span class="u">前進</span><span class="d">後退</span><span class="l">左</span><span class="r">右</span><i id="knob"></i></div>
+  <div id="orders" hidden><button data-o="follow" class="on">続け<small>1</small></button><button data-o="hold">待て<small>2</small></button><button data-o="charge">突撃<small>3</small></button></div>
+  <button id="scope">照準鏡</button>
+  <button id="fire"><span id="fireText">発射</span></button>
+</div>
+
+<div id="menu">
+  <div class="sheet">
+    <h1>戦車戦</h1>
+    <div class="row" id="rowMode"><label>モード</label><div id="mMode"></div></div>
+    <div class="row" id="rowSize"><label>規模</label><div id="mSize"></div></div>
+    <div class="row" id="rowBoss"><label>相手</label><div id="mBoss"></div></div>
+    <div class="row" id="rowStage"><label>ステージ</label><div id="mStage"></div></div>
+    <div class="row"><label>敵の強さ</label><div id="mDiff"></div></div>
+    <div class="row"><label>時代</label><div id="mEra"></div></div>
+    <div class="row"><label>国</label><div id="mNation"></div></div>
+    <div class="row"><label>戦車</label><div id="mTank"></div></div>
+    <div class="row" id="rowFoe"><label>敵の国</label><div id="mFoe"></div></div>
+    <div id="spec"></div>
+    <p class="how">左下のスティックで移動、画面をなぞって照準、右下で発射。PCは WASDで移動、マウスを動かして照準、左クリックかスペースで発射、Shiftかマウスホイールで照準鏡、Escでカーソルを戻して一時停止。</p>
+  </div>
+  <button id="go" onclick="TK.game.go()">出撃</button>
+</div>
+
+<div id="camp" hidden>
+  <div class="campSheet">
+    <h1>キャンペーン</h1>
+    <div id="campBody"></div>
+    <div class="cFoot"><button data-act="menu">メニューへ</button><button data-act="xfer">引き継ぎコード</button><button data-act="reset">最初からやり直す</button></div>
+  </div>
+</div>
+
+<div id="hist" hidden>
+  <div class="campSheet">
+    <h1>史実モード</h1>
+    <p class="dim">有名な戦車戦を1戦ずつ。車両・地形・任務を史実に近づけています（いない車両は近い車両で代用）。</p>
+    <div id="histBody"></div>
+    <div class="cFoot"><button data-act="menu">メニューへ</button><button data-act="reset">記録を消す</button></div>
+  </div>
+</div>
+
+<div id="pauseBox" class="dialog" hidden>
+  <div>
+    <h2>一時停止</h2>
+    <button onclick="TK.game.pause(false)">再開</button>
+    <button class="soundBtn" onclick="TK.game.sound()">音 ON</button>
+    <button onclick="TK.game.again()">最初から</button>
+    <button onclick="TK.game.toMenu()">メニューへ</button>
+  </div>
+</div>
+<div id="result" class="dialog" hidden>
+  <div>
+    <h2 id="resTitle"></h2>
+    <p id="resText"></p>
+    <button id="againBtn" onclick="TK.game.again()">もう一度</button>
+    <button onclick="TK.game.toMenu(true)">メニューへ</button>
+  </div>
+</div>
+<div id="xfer" class="dialog top" hidden>
+  <div class="xbox">
+    <h3>引き継ぎコード</h3>
+    <p>進み具合（キャンペーンと史実モード）を別の端末へ写せます。コードは出した時点の写しで、自動では同期しません。</p>
+    <label for="xOut">この端末のコード</label>
+    <textarea id="xOut" rows="2" readonly></textarea>
+    <button id="xCopy">コピー</button>
+    <label for="xIn">別の端末のコードを読み込む</label>
+    <textarea id="xIn" rows="2" placeholder="ここに貼り付け" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+    <button id="xLoad">読み込む</button>
+    <p id="xMsg"></p>
+    <button id="xClose">閉じる</button>
+  </div>
+</div>
+<div id="ask" class="dialog top" hidden>
+  <div>
+    <p id="askText"></p>
+    <button id="askYes">はい</button>
+    <button id="askNo">やめる</button>
+  </div>
+</div>
+<div id="rotate">横向きにすると遊びやすくなります</div>
+
+<script src="lib/three.min.js"></script>
+<!-- 車種ごとの諸元（tanks.js より先に読む） -->
+<script src="js/specs/chiha.js"></script>
+<script src="js/specs/chinu.js"></script>
+<script src="js/specs/chito.js"></script>
+<script src="js/specs/t61.js"></script>
+<script src="js/specs/t74.js"></script>
+<script src="js/specs/t90jp.js"></script>
+<script src="js/specs/t10.js"></script>
+<script src="js/specs/m4.js"></script>
+<script src="js/specs/m26.js"></script>
+<script src="js/specs/m60.js"></script>
+<script src="js/specs/m1a2.js"></script>
+<script src="js/specs/t34.js"></script>
+<script src="js/specs/is2.js"></script>
+<script src="js/specs/t55.js"></script>
+<script src="js/specs/t72.js"></script>
+<script src="js/specs/t90.js"></script>
+<script src="js/specs/tiger.js"></script>
+<script src="js/specs/panther.js"></script>
+<script src="js/specs/tiger2.js"></script>
+<script src="js/specs/maus.js"></script>
+<script src="js/specs/leo1.js"></script>
+<script src="js/specs/leo2.js"></script>
+<script src="js/specs/churchill.js"></script>
+<script src="js/specs/centurion.js"></script>
+<script src="js/specs/chieftain.js"></script>
+<script src="js/specs/cr2.js"></script>
+<script src="js/specs/s35.js"></script>
+<script src="js/specs/amx13.js"></script>
+<script src="js/specs/amx30.js"></script>
+<script src="js/specs/leclerc.js"></script>
+<script src="js/specs/bt7.js"></script>
+<script src="js/tanks.js"></script>
+<script src="models/far.js"></script>
+<script src="js/models.js"></script>
+<script src="js/field/stages.js"></script>
+<script src="js/field/textures.js"></script>
+<script src="js/field/city.js"></script>
+<script src="js/world.js"></script>
+<script src="js/mission/truck.js"></script>
+<script src="js/mission/missions.js"></script>
+<!-- VS大和モード（大和型の形を読むのに GLTFLoader と meshopt を使う） -->
+<script src="lib/GLTFLoader.js"></script>
+<script src="lib/meshopt_decoder.js"></script>
+<script src="js/raid/bosses.js"></script>
+<script src="js/raid/ship.js"></script>
+<script src="js/raid/raid.js"></script>
+<script src="js/combat.js"></script>
+<script src="js/campaign/data.js"></script>
+<script src="js/campaign/campaign.js"></script>
+<script src="js/campaign/squad.js"></script>
+<script src="js/fx.js"></script>
+<script src="js/hitfx.js"></script>
+<script src="js/raid/raid_view.js"></script>
+<script src="js/mission/mission_view.js"></script>
+<script src="js/controls.js"></script>
+<script src="js/campaign/ui.js"></script>
+<script src="js/history/battles.js"></script>
+<script src="js/history/history.js"></script>
+<script src="js/campaign/transfer.js"></script>
+<script src="js/campaign/transfer_ui.js"></script>
+<script src="js/history/ui.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>

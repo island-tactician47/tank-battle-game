@@ -1,0 +1,126 @@
+// 戦車戦 - キャンペーンの仲間のAI（アルファ・ブラボー・チャーリー）。チーム戦など他のモードの味方AIは combat.js の runAI のまま
+//  基本は隊長車（自分）について行く。敵がいなければ楔形、敵と向き合えば横隊。命令は 続け／待て／突撃
+//  目標は、隊長を撃っている敵 → 隊長の狙っている敵 → 自分を撃ってきた敵 → 横や後ろを見せている敵・弱った敵 の順に優先する。
+//  弱ったら隊長の後ろへ下がる。突撃では目標の横や後ろ（装甲の薄い所）へ回り込む。Lv が上がるほど、この判断をする割合が増える
+window.TK = window.TK || {};
+
+TK.squad = (function () {
+  const V3 = THREE.Vector3;
+  let api = null, B = null;
+  const ORDERS = { follow: '続け', hold: '待て', charge: '突撃' };
+  // 隊長車から見た持ち場（x: 右が正、z: 前が正、m）。slot 1〜3
+  const WEDGE = { 1: [-14, -12], 2: [14, -12], 3: [0, -25] };        // 楔形（移動中）
+  const LINE = { 1: [-16, -3], 2: [16, -3], 3: [-32, -6] };          // 横隊（敵と向き合っているとき）
+
+  const fwd = h => new V3(Math.sin(h), 0, Math.cos(h));
+  const right = h => new V3(-Math.cos(h), 0, Math.sin(h));          // heading が減ると右へ回る決まりに合わせる
+  const smart = t => 0.35 + (t.level || 1) * 0.065;                 // 賢い判断をする割合（Lv1 4割 → Lv10 10割）
+
+  function start(b, a) {
+    B = b; api = a;
+    B.order = 'follow'; B.contactT = -99;
+    for (const t of B.tanks) if (t.team === 0 && t.slot) {
+      t.squad = true; t.ai.free = true; t.ai.face = 0; t.ai.near = 5;
+      t.hold = null;
+    }
+  }
+  function order(kind) {
+    if (!B || !ORDERS[kind]) return;
+    B.order = kind;
+    for (const t of B.tanks) if (t.squad) { t.hold = kind === 'hold' ? t.pos.clone() : null; t.ai.think = 0; }
+  }
+
+  // 隊長が狙っている敵: 自分が操作するときは照準点に近い敵、AI の隊長（確認スクリプト）は ai.target
+  function leadTarget(lead) {
+    if (lead.ai) return lead.ai.target;
+    let best = null, bd = 25;
+    for (const o of B.tanks) {
+      if (o.dead || o.team === lead.team) continue;
+      const d = o.pos.distanceTo(lead.input.aim);
+      if (d < bd) { bd = d; best = o; }
+    }
+    return best;
+  }
+
+  function think(t) {
+    const ai = t.ai, lead = B.lead, rand = api.rand;
+    if (!lead || lead.dead) return;
+    const wise = rand() < smart(t), lv = t.level || 1;
+    const hpRate = t.hp / t.spec.hp, weak = hpRate < 0.25 + lv * 0.02;        // 弱ったら下がる（Lv が高いほど早めに）
+    // 敵と向き合っているか: 隊のだれかが 220m 以内の敵を見ている、または隊長が最近撃たれた
+    for (const o of B.tanks) {
+      if (o.dead || o.team === 0) continue;
+      if (o.pos.distanceTo(lead.pos) < 220 && (api.canSee(lead, o) || api.canSee(t, o))) { B.contactT = B.time; break; }
+    }
+    if (lead.lastHitAt > B.time - 6) B.contactT = B.time;
+    const contact = B.time - B.contactT < 8;
+
+    // ---- 目標
+    const lt = leadTarget(lead), reach = B.order === 'charge' ? 1e9 : B.order === 'hold' ? 230 : 200;
+    const from = B.order === 'hold' ? t.pos : lead.pos;
+    let best = null, score = 1e9;
+    for (const o of B.tanks) {
+      if (o.dead || o.team === 0) continue;
+      const d = t.pos.distanceTo(o.pos);
+      if (o.pos.distanceTo(from) > reach) continue;
+      const vis = d < 260 && api.canSee(t, o);
+      let sc = d * (vis ? 1 : 2.6) * (o === ai.target ? 0.8 : 1) * (o === ai.hitBy ? 0.6 : 1);
+      if (wise) {
+        if (lead.lastHitBy === o && lead.lastHitAt > B.time - 5) sc *= 0.35;   // 隊長を守る
+        if (o === lt) sc *= 0.5;                                               // 隊長の目標へ集中射撃
+        if (o.hp / o.spec.hp < 0.4) sc *= 0.7;                                 // 弱った敵を仕留める
+        // こちらに横や後ろを見せている敵を狙う。正面が抜けない相手は後回し
+        const to = t.pos.clone().sub(o.pos).setY(0).normalize(), c = to.dot(fwd(o.heading));
+        if (c < 0.6) sc *= 0.75;
+        else if (api.expect(t.spec, o.spec, 'hull', 'front').kind === 'bounce') sc *= 1.8;
+      }
+      sc *= 0.9 + rand() * 0.2;
+      if (sc < score) { score = sc; best = o; }
+    }
+    if (best !== ai.target) { ai.target = best; ai.seen = 0; }
+    if (best) {
+      const d = t.pos.distanceTo(best.pos);
+      const jit = api.DIFF.normal.err * (t.skill ? t.skill.aim : 0.7) * (1 + d / 90) * 1.1;
+      ai.err.set((rand() - 0.5) * jit, (rand() - 0.4) * jit * 0.45, (rand() - 0.5) * jit);
+    }
+
+    // ---- 行き先
+    const h = lead.heading;
+    ai.face = best ? Math.atan2(best.pos.x - t.pos.x, best.pos.z - t.pos.z) : h;
+    ai.pace = 1;
+    let g;
+    if (weak) {
+      // 隊長の後ろ（敵と反対側）へ下がる
+      g = lead.pos.clone().add(fwd(h).multiplyScalar(-30)).add(right(h).multiplyScalar((t.slot % 2 ? -1 : 1) * 10));
+    } else if (B.order === 'hold' && t.hold) {
+      g = t.hold.clone();
+    } else if (B.order === 'charge' && best) {
+      // 突撃: 目標の横か後ろへ回り込む（賢くないときは真っすぐ詰める）
+      const D = 38 + rand() * 14;
+      if (wise) {
+        const side = right(best.heading), s = side.dot(t.pos.clone().sub(best.pos)) >= 0 ? 1 : -1;
+        const dir = side.multiplyScalar(s).add(fwd(best.heading).multiplyScalar(-0.5)).normalize();
+        g = best.pos.clone().add(dir.multiplyScalar(D));
+      } else g = best.pos.clone().add(t.pos.clone().sub(best.pos).setY(0).normalize().multiplyScalar(D + 15));
+    } else {
+      const [sx, sz] = (contact ? LINE : WEDGE)[t.slot] || WEDGE[3];
+      g = lead.pos.clone().add(right(h).multiplyScalar(sx)).add(fwd(h).multiplyScalar(sz));
+      // 隊長が進んでいるときは少し先を目指してついて行く。遅れたら（持ち場から25m以上）もっと先を目指して追いつく
+      const late = t.pos.distanceTo(g) > 25;
+      g.add(fwd(h).multiplyScalar(Math.max(0, lead.v) * (late ? 3 : 1.5)));
+      if (!best) ai.face = h;
+    }
+    const W = TK.world;
+    g.x = Math.max(-W.HALF + 8, Math.min(W.HALF - 8, g.x)); g.z = Math.max(-W.HALF + 8, Math.min(W.HALF - 8, g.z));
+    ai.goal.copy(g);
+  }
+
+  function ai(t, dt) {
+    const a = t.ai;
+    a.think -= dt;
+    if (a.think <= 0 || (a.target && a.target.dead)) { think(t); a.think = (0.8 + api.rand() * 0.8) * (t.skill ? t.skill.react : 1); }
+    api.steer(t, dt);
+  }
+
+  return { start, order, ai, ORDERS };
+})();

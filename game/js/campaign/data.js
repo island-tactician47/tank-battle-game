@@ -1,0 +1,93 @@
+// 戦車戦 - キャンペーン: 値段・階級・仲間の成長・ステージの決まりごと
+//  遊びの流れ: 1人の戦車長として出世し、クリアで貯めたお金で戦車を買い換える。仲間（自分を含めて4人まで）も
+//  戦うほど強くなり、仲間の戦車も自分で買う。プレイヤー側が敵を何両も倒せる難しさ。国の縛りはなし
+window.TK = window.TK || {};
+
+TK.CAMPAIGN = (function () {
+  // ---- 値段: 強さ（貫徹・装甲・耐久・速さ・装填）から「戦力」を出し、下の目安の車両の間を補って値段にする（強い車両ほど急に高くなる）
+  function power(t) {
+    const front = (t.armor[0] + t.armor[3]) / 2, side = (t.armor[1] + t.armor[4]) / 2;
+    return Math.pow(t.pen, 0.8) * 14 + Math.pow(front, 0.8) * 10 + side * 6 + t.hp * 4 + t.kmh * 10 + 60 / t.reload * 60;
+  }
+  const ANCHORS = [['chiha', 800], ['m4', 3000], ['tiger', 9000], ['tiger2', 18000], ['t72', 45000], ['t90jp', 80000], ['leo2', 150000]]
+    .map(([id, yen]) => [power(TK.byId[id]), Math.log(yen)]);
+  function price(t) {                          // 戦力を横軸に、値段を対数で直線補間（両端は端の傾きで伸ばす）
+    const p = power(t);
+    let i = 0; while (i < ANCHORS.length - 2 && p > ANCHORS[i + 1][0]) i++;
+    const [a, u] = ANCHORS[i], [b, v] = ANCHORS[i + 1], yen = Math.exp(u + (v - u) * (p - a) / (b - a));
+    return Math.round(yen / (yen < 10000 ? 50 : 500)) * (yen < 10000 ? 50 : 500);
+  }
+  const PRICE = Object.fromEntries(TK.TANKS.map(t => [t.id, price(t)]));
+  const SELL = 0.5;                            // 売るときは買値の半分
+
+  // ---- 階級: 戦功（撃破とクリアで貯まる）で上がり、報酬が増える
+  const RANKS = [
+    { name: '伍長', merit: 0, bonus: 0 },
+    { name: '軍曹', merit: 80, bonus: 0.04 },
+    { name: '曹長', merit: 200, bonus: 0.08 },
+    { name: '少尉', merit: 380, bonus: 0.12 },
+    { name: '中尉', merit: 620, bonus: 0.16 },
+    { name: '大尉', merit: 920, bonus: 0.2 },
+    { name: '少佐', merit: 1300, bonus: 0.25 },
+    { name: '中佐', merit: 1750, bonus: 0.3 },
+    { name: '大佐', merit: 2300, bonus: 0.4 }
+  ];
+  const MERIT = { kill: 6, clear: 20, lose: 4 };                  // 1両撃破・勝利・敗北で得る戦功
+
+  // ---- 仲間: ステージをクリアすると加わる（アルファは1面、ブラボーは3面、チャーリーは5面のクリアで。自分を含めて4両まで）
+  //  戦うと経験値が貯まり、階位が上がると狙い・装填・判断が良くなる。乗る戦車は自分で買って割り当てる
+  const CREW = [{ name: 'アルファ', after: 1 }, { name: 'ブラボー', after: 3 }, { name: 'チャーリー', after: 5 }];
+  const MAX_LEVEL = 10;
+  const XP = { battle: 40, kill: 35, survive: 25, win: 30 };
+  const levelOf = xp => Math.min(MAX_LEVEL, 1 + Math.floor(Math.sqrt(xp / 60)));
+  const nextXp = lv => lv >= MAX_LEVEL ? Infinity : lv * lv * 60;
+  // 腕前: aim は狙いのずれの倍率（小さいほど正確）、reload は装填時間の倍率、react は考える間隔の倍率
+  const skill = lv => ({ aim: 0.7 - (lv - 1) * 0.04, reload: 1 - (lv - 1) * 0.025, react: 1 - (lv - 1) * 0.05 });
+
+  // ---- ステージ: 40面。1〜16面は第二次大戦、17〜28面は冷戦、29〜40面は現代の戦車が敵。
+  //  時代の中では進むほど強い車両が混ざり、敵の数は2両から8両へ増える。顔ぶれは面ごとに決まっている
+  const NAMES = ['初陣', '丘の向こう', '村の守り', '市街の掃討', '砂漠の進撃', '橋をめぐって', '雪原の偵察', '森の待ち伏せ',
+    '砂嵐の中で', '平原の戦車戦', '重戦車あらわる', '廃墟の決戦', '雪原の重戦車', '鉄の嵐', '巨人の影', '大戦の終わり',
+    '冷戦の幕開け', '国境の丘', '砂漠の演習', '雪原の機甲戦', '峠の攻防', '市街の封鎖', '主力戦車の時代', '平原の突破',
+    '湾岸の嵐', '凍てつく前線', '鉄のカーテン', '冷戦の終わり',
+    '新世代', '砂漠の嵐ふたたび', '都市の戦い', '雪原の新型', '平原の機動戦', '最新鋭の壁', '市街の包囲', '砂漠の大会戦',
+    '凍土の決戦', '丘の上の砦', '最後の包囲網', '決戦'];
+  // 地形: 草原10・市街9・砂漠7・雪原6・森5・湿地3（名前に合わせて割り当て）
+  const LAND = ['plain', 'plain', 'town', 'town', 'desert', 'marsh', 'snow', 'forest', 'desert', 'plain',
+    'forest', 'town', 'snow', 'plain', 'marsh', 'town', 'desert', 'plain', 'desert', 'snow',
+    'forest', 'town', 'marsh', 'plain', 'desert', 'snow', 'forest', 'town', 'plain', 'desert',
+    'town', 'snow', 'plain', 'forest', 'town', 'desert', 'snow', 'plain', 'town', 'plain'];
+  // 任務: 殲滅17・拠点防衛7・偵察6・車列護衛5・撤退戦5（名前と地形に合わせて仮に割り当て。中身は mission/missions.js）
+  const D_ = 'destroy', DF = 'defend', E = 'escort', R = 'recon', WD = 'withdraw';
+  const MISSION = [D_, R, DF, D_, E, DF, R, E, WD, D_,
+    WD, D_, D_, DF, R, D_, R, DF, D_, D_,
+    DF, E, D_, E, D_, WD, R, D_, D_, E,
+    D_, R, WD, D_, DF, D_, D_, DF, WD, D_];
+  const ERA_OF = i => i < 16 ? 'ww2' : i < 28 ? 'cold' : 'modern';
+  const SPAN = { ww2: [0, 16], cold: [16, 28], modern: [28, 40] };
+  // 敵の数。仲間が1両増えるごとに敵も増やし、冷戦の半ばから8両。
+  // 時代が変わる面（17・29面）は1両ごとの砲が強くなるので、少し減らしてから増やし直す
+  const FOES = [2, 3, 3, 4, 5, 5, 5, 6, 6, 6, 7, 7, 7, 7, 7, 7,  6, 7, 7, 7, 8, 7, 8, 8, 8, 8, 8, 8,  6, 6, 7, 7, 7, 7, 7, 7, 7, 8, 8, 8];
+  const foeCount = i => FOES[i];
+  function lineUp(i) {
+    const era = ERA_OF(i), [a, b] = SPAN[era], p = (i - a) / (b - a - 1);
+    const list = TK.TANKS.filter(t => t.era === era).sort((x, y) => power(x) - power(y)).map(t => t.id);
+    let s = i * 7919 + 13; const rnd = () => (s = s * 48271 % 2147483647) / 2147483647;
+    const q = era === 'ww2' ? p : 0.25 + 0.75 * p;        // 冷戦・現代の最初の面から、時代の中ほどの車両も混ぜる
+    const top = Math.round(q * (list.length - 1)), out = [list[top]];
+    // 先頭の1両はその面でいちばん強い車両（隊長車）。残りはそれより2〜5段弱い車両（マウスは隊長車だけ）
+    const rest = list.filter(id => id !== 'maus'), tr = Math.min(top, rest.length - 1);
+    for (let k = 1; k < foeCount(i); k++) out.push(rest[Math.max(0, tr - 2 - Math.floor(rnd() * 4))]);
+    return out;
+  }
+  const STAGES = NAMES.map((name, i) => ({ name, era: ERA_OF(i), stage: LAND[i], mission: MISSION[i], foes: lineUp(i), reward: Math.round(800 * Math.pow(1.12, i) / 50) * 50 }));
+  const KILL_PAY = i => Math.round(STAGES[i].reward * 0.03 / 5) * 5;   // 1両撃破の報酬（その面の基本報酬の3%）
+  const LOSE_PAY = 0.25;                       // 負けても基本報酬の25%と撃破の報酬は出る
+
+  const START = { money: 600, tank: 'chiha' }; // 最初は自分だけ（チハ）
+
+  // ---- ほかのモードが開くのに要るクリア面数（最初はキャンペーンだけ）。チーム戦をいちばん先にする
+  const UNLOCK = { team: 5, solo: 10, history: 16, raid: 28 };
+
+  return { UNLOCK, power, PRICE, SELL, RANKS, MERIT, CREW, MAX_LEVEL, XP, levelOf, nextXp, skill, STAGES, KILL_PAY, LOSE_PAY, START };
+})();

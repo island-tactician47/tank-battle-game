@@ -1,0 +1,123 @@
+// 戦車戦 - 車両データ。寸法・速度・見た目はここ、重量・主砲・装甲は車種ごとの js/specs/<id>.js（実車の諸元の概数）
+window.TK = window.TK || {};
+
+TK.NATIONS = { jp: '日本', us: 'アメリカ', su: 'ソ連／ロシア', de: 'ドイツ', uk: 'イギリス', fr: 'フランス' };
+TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
+
+(function () {
+  const list = [];
+  // m: 見た目  n=片側の転輪数 wr=転輪半径 il=挟み込み転輪 rr=上部転輪 tt=砲塔の形 ts=[長さ,幅,高さ] tz=砲塔の前後位置
+  function T(id, nation, era, year, name, L, W, H, kmh, gunL, trav, m) {
+    list.push({ id, nation, era, year, name, L, W, H, kmh, gunL, trav, m });
+  }
+  const IJA = 0x6b6a3a, JGSDF = 0x46512f, USG = 0x555a32, SOV = 0x46522e, RUS = 0x4f5a36, DGE = 0xa58f56,
+    BRD = 0x575536, BRG = 0x44502f, FRG = 0x5c6338, NATO = 0x4a5533;
+  const CAMO3 = [0x4f5a2e, 0x6e3f27], JCAMO = [0x6e4f2c, 0x6e4f2c], NCAMO = [0x6a4a2e, 0x222420], JWW = [0x8a7040, 0x5a3a24];
+
+  T('chiha', 'jp', 'ww2', 1938, '九七式中戦車 チハ', 5.5, 2.33, 2.23, 38, 1.05, 22,
+    { n: 6, wr: 0.27, rr: 3, tt: 'round', ts: [1.6, 1.45, 0.62], tz: 0.25, rail: 1, rivet: 1, color: IJA, camo: JWW });
+  T('chinu', 'jp', 'ww2', 1944, '三式中戦車 チヌ', 5.73, 2.33, 2.61, 39, 2.9, 20,
+    { n: 6, wr: 0.27, rr: 3, tt: 'hex', ts: [2.2, 1.9, 0.75], tz: 0.0, rivet: 1, color: IJA, camo: JWW });
+  T('chito', 'jp', 'ww2', 1944, '四式中戦車 チト', 6.73, 2.87, 2.87, 45, 4.2, 18,
+    { n: 7, wr: 0.30, rr: 4, tt: 'hex', ts: [2.5, 2.2, 0.8], tz: 0.0, color: IJA, camo: JWW });
+  T('t61', 'jp', 'cold', 1961, '61式戦車', 6.3, 2.95, 3.16, 45, 4.3, 26,
+    { n: 6, wr: 0.34, rr: 3, tt: 'cast', ts: [3.1, 2.1, 0.8], tz: 0.35, muzzle: 'tbrake', bustle: 1, nose: 'step', color: JGSDF });
+  T('t74', 'jp', 'cold', 1975, '74式戦車', 6.85, 3.18, 2.45, 53, 4.9, 32,
+    { n: 5, wr: 0.40, rr: 0, tt: 'turtle', ts: [3.3, 2.5, 0.68], tz: 0.15, muzzle: 'bore', smoke: 1, gl: 2.6, side: 0.3, color: JGSDF, camo: JCAMO });
+  T('t90jp', 'jp', 'modern', 1990, '90式戦車', 7.55, 3.33, 3.05, 70, 5.3, 40,
+    { n: 6, wr: 0.35, rr: 3, tt: 'box', ts: [3.7, 3.0, 0.78], tz: -0.1, muzzle: 'sleeve', skirt: 1, smoke: 1, color: JGSDF, camo: JCAMO });
+  T('t10', 'jp', 'modern', 2012, '10式戦車', 6.9, 3.24, 2.30, 70, 5.3, 46,
+    { n: 5, wr: 0.36, rr: 2, tt: 'wedge', ts: [3.8, 3.0, 0.68], tz: -0.15, muzzle: 'sleeve', skirt: 1, smoke: 1, panel: 1, color: JGSDF, camo: JCAMO });
+
+  T('m4', 'us', 'ww2', 1942, 'M4A3 シャーマン', 5.9, 2.62, 2.74, 42, 2.8, 30,
+    { n: 6, wr: 0.27, rr: 3, bogie: 1, tt: 'cast', ts: [2.2, 1.85, 0.82], tz: 0.25, high: 1, star: 1, color: USG });
+  T('m26', 'us', 'ww2', 1945, 'M26 パーシング', 6.33, 3.51, 2.78, 40, 4.6, 24,
+    { n: 6, wr: 0.33, rr: 5, tt: 'cast', ts: [2.8, 2.2, 0.82], tz: 0.3, muzzle: 'brake', bustle: 1, star: 1, gl: 1.3, color: USG });
+  T('m60', 'us', 'cold', 1960, 'M60A1 パットン', 6.95, 3.63, 3.27, 48, 5.0, 28,
+    { n: 6, wr: 0.34, rr: 3, tt: 'needle', ts: [3.6, 2.4, 0.95], tz: 0.15, muzzle: 'bore', cupolaBig: 1, gl: 2.0, side: 0.12, color: NATO });
+  T('m1a2', 'us', 'modern', 1992, 'M1A2 エイブラムス', 7.9, 3.66, 2.44, 67, 5.3, 40,
+    { n: 7, wr: 0.32, rr: 2, tt: 'abrams', ts: [4.3, 3.4, 0.74], tz: -0.15, muzzle: 'sleeve', skirt: 1, smoke: 1, mg: 1, color: 0xa89668 });
+
+  T('t34', 'su', 'ww2', 1944, 'T-34-85', 6.1, 3.0, 2.72, 53, 4.0, 25,
+    { n: 5, wr: 0.42, rr: 0, tt: 'hex', ts: [2.3, 2.0, 0.78], tz: 0.45, drums: 1, side: 0.55, gl: 1.55, color: SOV });
+  T('is2', 'su', 'ww2', 1944, 'IS-2', 6.77, 3.09, 2.73, 37, 4.9, 18,
+    { n: 6, wr: 0.28, rr: 3, tt: 'cast', ts: [2.7, 2.2, 0.84], tz: 0.5, muzzle: 'dbrake', drums: 1, side: 0.35, nose: 'step', color: SOV });
+  T('t55', 'su', 'cold', 1958, 'T-55', 6.2, 3.27, 2.40, 50, 4.8, 24,
+    { n: 5, wr: 0.41, rr: 0, gap: 1, tt: 'dome', ts: [2.5, 2.35, 0.74], tz: 0.35, muzzle: 'boreEnd', drums: 1, color: SOV });
+  T('t72', 'su', 'cold', 1973, 'T-72', 6.86, 3.59, 2.23, 60, 5.5, 32,
+    { n: 6, wr: 0.38, rr: 3, tt: 'dome', ts: [2.7, 2.6, 0.66], tz: 0.15, muzzle: 'bore', skirt: 1, era: 1, drums: 1, ir: 1, color: RUS });
+  T('t90', 'su', 'modern', 1993, 'T-90', 6.86, 3.78, 2.23, 60, 5.5, 40,
+    { n: 6, wr: 0.38, rr: 3, tt: 'dome', ts: [2.9, 2.8, 0.66], tz: 0.15, muzzle: 'bore', skirt: 1, era: 2, drums: 1, smoke: 1, color: RUS, camo: NCAMO });
+
+  T('tiger', 'de', 'ww2', 1942, 'ティーガーI', 6.3, 3.71, 3.0, 40, 4.6, 16,
+    { n: 8, wr: 0.40, il: 1, rr: 0, tt: 'horseshoe', ts: [2.6, 2.3, 0.82], tz: 0.15, muzzle: 'dbrake', square: 1, color: DGE, camo: CAMO3 });
+  T('panther', 'de', 'ww2', 1943, 'パンター', 6.87, 3.42, 2.99, 46, 5.0, 22,
+    { n: 8, wr: 0.43, il: 1, rr: 0, tt: 'narrow', ts: [2.6, 2.1, 0.8], tz: -0.1, muzzle: 'dbrake', sloped: 1, skirt: 2, side: 0.5, color: DGE, camo: CAMO3 });
+  T('tiger2', 'de', 'ww2', 1944, 'ティーガーII', 7.38, 3.75, 3.09, 41, 6.3, 14,
+    { n: 9, wr: 0.40, il: 1, rr: 0, tt: 'horseshoe', ts: [3.0, 2.5, 0.8], tz: -0.15, muzzle: 'dbrake', sloped: 1, color: DGE, camo: CAMO3 });
+  T('maus', 'de', 'ww2', 1944, 'マウス', 10.08, 3.71, 3.63, 20, 7.0, 10,
+    { n: 12, wr: 0.28, rr: 0, tt: 'round', ts: [4.0, 3.1, 0.95], tz: -0.9, muzzle: 'none', skirt: 1, color: DGE, camo: CAMO3 });
+  T('leo1', 'de', 'cold', 1965, 'レオパルト1', 6.9, 3.37, 2.62, 65, 4.9, 34,
+    { n: 7, wr: 0.34, rr: 4, tt: 'turtle', ts: [3.2, 2.4, 0.72], tz: 0.1, muzzle: 'bore', skirt: 1, bustle: 1, gl: 2.9, side: 0.4, color: NATO });
+  T('leo2', 'de', 'modern', 2001, 'レオパルト2A6', 7.7, 3.76, 3.0, 70, 6.3, 40,
+    { n: 7, wr: 0.33, rr: 4, tt: 'arrow', ts: [4.5, 3.3, 0.82], tz: -0.2, muzzle: 'sleeve', skirt: 1, smoke: 1, color: NATO, camo: NCAMO });
+
+  T('churchill', 'uk', 'ww2', 1942, 'チャーチル Mk.VII', 7.44, 3.25, 2.74, 24, 2.6, 22,
+    { n: 11, wr: 0.17, rr: 0, allround: 1, tt: 'square', ts: [2.3, 2.1, 0.7], tz: 0.1, muzzle: 'brake', color: BRD });
+  T('centurion', 'uk', 'cold', 1959, 'センチュリオン', 7.6, 3.39, 3.01, 35, 4.9, 28,
+    { n: 6, wr: 0.40, rr: 3, tt: 'bins', ts: [3.3, 2.5, 0.8], tz: 0.15, muzzle: 'bore', skirt: 1, bustle: 1, gl: 1.7, side: 0.28, color: BRG });
+  T('chieftain', 'uk', 'cold', 1966, 'チーフテン', 7.5, 3.66, 2.89, 48, 5.3, 28,
+    { n: 6, wr: 0.39, rr: 3, tt: 'needle', ts: [3.8, 2.7, 0.78], tz: 0.2, muzzle: 'bore', skirt: 1, bustle: 1, gl: 4.2, color: BRG });
+  T('cr2', 'uk', 'modern', 1998, 'チャレンジャー2', 8.3, 3.5, 2.49, 59, 6.2, 36,
+    { n: 6, wr: 0.39, rr: 3, tt: 'chally', ts: [4.3, 3.1, 0.82], tz: -0.05, muzzle: 'sleeve', skirt: 1, smoke: 1, color: BRG, camo: NCAMO });
+
+  T('s35', 'fr', 'ww2', 1936, 'ソミュア S35', 5.38, 2.12, 2.62, 40, 1.6, 18,
+    { n: 9, wr: 0.17, rr: 0, tt: 'round', ts: [1.5, 1.4, 0.7], tz: 0.3, high: 1, allround: 0, rivet: 1, skirt: 3, color: FRG, camo: JWW });
+  T('amx13', 'fr', 'cold', 1953, 'AMX-13', 4.88, 2.51, 2.30, 60, 4.6, 34,
+    { n: 5, wr: 0.33, rr: 3, tt: 'oscil', ts: [2.6, 1.6, 0.72], tz: -0.55, muzzle: 'brake', color: NATO });
+  T('amx30', 'fr', 'cold', 1966, 'AMX-30', 6.6, 3.1, 2.86, 65, 5.3, 34,
+    { n: 5, wr: 0.36, rr: 5, tt: 'turtle', ts: [3.1, 2.3, 0.76], tz: 0.1, muzzle: 'none', cupolaBig: 1, bustle: 1, gl: 3.4, side: 0.15, color: NATO });
+  T('leclerc', 'fr', 'modern', 1992, 'ルクレール', 6.88, 3.6, 2.92, 71, 6.2, 44,
+    { n: 6, wr: 0.36, rr: 3, tt: 'slab', ts: [4.0, 3.1, 0.8], tz: -0.2, muzzle: 'sleeve', skirt: 1, smoke: 1, panel: 1, color: NATO, camo: NCAMO });
+
+  // 史実モードだけに出る車両（自由戦・キャンペーン・車両の一覧には出さない）。形は寸法から作る簡易版
+  T('bt7', 'su', 'ww2', 1937, 'BT-7', 5.66, 2.29, 2.42, 52, 2.1, 20,
+    { n: 4, wr: 0.40, rr: 0, tt: 'round', ts: [1.9, 1.75, 0.6], tz: 0.35, rivet: 1, color: SOV });
+  list[list.length - 1].hist = true;
+
+  // ゲーム内の性能は実車の諸元（js/specs/<id>.js）から作る。式はゲームとしての調整
+  const FACES = ['front', 'side', 'rear', 'top'];
+  for (const t of list) {
+    const s = TK.SPECS && TK.SPECS[t.id];
+    if (!s) throw new Error('諸元がありません: js/specs/' + t.id + '.js');
+    t.ton = s.ton; t.gun = s.gun; t.cal = s.gun.cal; t.pen = s.gun.pen;
+    // 装甲板: {hull|turret: {front|side|rear|top: {mm, slope(rad)}}}
+    t.plates = {};
+    for (const part of ['hull', 'turret']) {
+      t.plates[part] = {};
+      for (const f of FACES) { const [mm, deg] = s.armor[part][f]; t.plates[part][f] = { mm, slope: deg * Math.PI / 180 }; }
+    }
+    // 水平に飛んできた弾に対する実質の厚さ [車体前, 車体横, 車体後, 砲塔前, 砲塔横, 砲塔後]（画面・AI・単独戦の並べ順に使う）
+    t.armor = ['hull', 'turret'].flatMap(part => ['front', 'side', 'rear'].map(f => {
+      const pl = t.plates[part][f]; return Math.round(pl.mm / Math.cos(pl.slope));
+    }));
+    t.hp = Math.round(120 + t.ton * 2);
+    t.dmg = Math.round(22 + t.cal * 0.22);
+    t.reload = Math.round(Math.min(9, Math.max(2.5, 1.2 + 60 / s.gun.rof * 0.45)) * 10) / 10;   // 実車の発射間隔を縮めて使う
+    // 機動（2026-12-23 実物寄りに）: 不整地は実車の1.15倍、道路（市街の道・土の道）は路上の0.9倍の最高速。
+    //  加速と車体の旋回は馬力あたりの重さ（hp/t）で決め、重い車両ほどゆっくり。砲塔は実車の2倍を上限に、前の速さより速くしない
+    const mv = s.move, pw = mv.hp / t.ton;
+    t.off = mv.off; t.hpt = Math.round(pw * 10) / 10;
+    t.speedRoad = t.kmh / 3.6 * 0.9;
+    t.speed = Math.min(t.speedRoad, mv.off * 1.15 / 3.6);
+    t.accel = Math.min(2.2, Math.max(0.8, 0.5 + pw * 0.055));                                   // m/s²
+    t.brake = 3.0;
+    t.turn = Math.min(0.75, Math.max(0.3, 0.2 + pw * 0.018));                                   // 車体の旋回 rad/s
+    t.turnAcc = 1.6;
+    t.trav = Math.min(t.trav, 2 * 360 / mv.trav);                                               // 砲塔 度/秒
+    t.shell = Math.round(120 + s.gun.v0 * 0.15);                                                  // 弾速は初速を縮めて使う（見えて、落ちるように）
+    t.rico = t.era === 'ww2' ? 70 : t.era === 'cold' ? 75 : 80;                                    // これより浅い角度（法線から）は跳弾
+  }
+  TK.TANKS = list.filter(t => !t.hist);
+  TK.byId = Object.fromEntries(list.map(t => [t.id, t]));
+})();
