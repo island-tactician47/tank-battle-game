@@ -3,7 +3,7 @@
 ブラウザで遊ぶ3D戦車戦ゲームです。素の HTML / JavaScript と Three.js で、ビルドは要りません。
 
 ## 遊び方
-`game/index.html` をブラウザで開きます（このリポジトリをダウンロードしてから）。
+**https://island-tactician47.github.io/tank-battle-game/** を開くとそのまま遊べます（ダウンロードして `game/index.html` を開いても動きます）。
 
 - PC: WASD で移動、マウスで照準、左クリックかスペースで発射、Shift かホイールで照準鏡
 - スマホ: 左下のスティックで移動、画面をなぞって照準、右下のボタンで発射
