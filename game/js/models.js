@@ -451,12 +451,8 @@ TK.models = (function () {
     return loading[id];
   }
 
-  // 戦車以外の車両（輸送トラックなど）の形を登録する。make は proto と同じ形の物を返す
-  const makers = {};
-  function register(id, make) { makers[id] = make; }
   function proto(id) {
     if (cache[id]) return cache[id];
-    if (makers[id]) return (cache[id] = makers[id]());
     const t = TK.byId[id], made = TK.FAR && TK.FAR[id];
     if (made) return (cache[id] = Object.assign({ far: decodeAll(made.far, made.meta), near: null, mat: material(t.m) }, made.meta));
     const d = dims(t);
@@ -499,5 +495,5 @@ TK.models = (function () {
     v.meshes.forEach((m, i) => { m.geometry = src[PARTS[i]]; });
   }
 
-  return { build, proto, detail, loadNear, register };
+  return { build, proto, detail, loadNear };
 })();

@@ -91,7 +91,7 @@ TK.game = (function () {
   // ------------------------------------------------ 出来事
   // 車両の形と材質は共有なので残し、1両ごとに作った目印と焼けた材質だけ捨てる
   const wreck = new THREE.MeshStandardMaterial({ color: 0x1c1a18, roughness: 1 });
-  function drop(v) { scene.remove(v.root); v.marker.geometry.dispose(); v.marker.material.dispose(); if (v.hullMat) v.hullMat.dispose(); }
+  function drop(v) { scene.remove(v.root); v.marker.geometry.dispose(); v.marker.material.dispose(); if (v.hullMat) v.hullMat.dispose(); if (v.bar) { v.bar.material.map.dispose(); v.bar.material.dispose(); } }
   function events() {
     B.on.world = () => {
       for (const v of views.values()) drop(v);
@@ -104,6 +104,7 @@ TK.game = (function () {
       TK.models.loadNear(t.id);
       v.marker = marker(t);
       v.root.add(v.marker);
+      if (!t.isPlayer) { v.bar = hpBar(); v.root.add(v.bar); }   // 自分の耐久は左上に出ている
       views.set(t, v); scene.add(v.root);
     };
     B.on.remove = t => { const v = views.get(t); if (v) { drop(v); views.delete(t); } };
@@ -129,6 +130,7 @@ TK.game = (function () {
       const hv = views.get(t); if (hv) TK.hitfx.mark(hv, t, r);
       const face = { front: '正面', side: '側面', rear: '背面', top: '上面' }[r.face];
       const word = { pen: '貫通！', partial: '浅い', bounce: '跳弾' }[r.kind];
+      if (from.isPlayer) { t.shotAt = B.time; }
       if (from.isPlayer) say(word + ' ' + face + ' −' + r.dmg, r.kind);
       if (t.isPlayer) {
         hurtTimer = 1.2;
@@ -158,6 +160,41 @@ TK.game = (function () {
     g.renderOrder = 5; g.position.y = t.spec.H + 1.9;
     g.visible = !t.isPlayer;
     return g;
+  }
+  // 敵と味方の頭上の耐久バー（と残りの数値）。画面上の大きさはほぼ一定
+  function hpBar() {
+    const c = document.createElement('canvas'); c.width = 128; c.height = 48;
+    const tex = new THREE.CanvasTexture(c); tex.encoding = THREE.sRGBEncoding; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter;
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, depthWrite: false, transparent: true, fog: false }));
+    s.renderOrder = 6; s.center.set(0.5, 0);                  // 下の端を基準に、目印のすぐ上へ
+    return s;
+  }
+  function paintBar(v, t, num) {
+    const b = v.bar, hp = Math.max(0, Math.ceil(t.hp)), key = hp + (num ? 'n' : '');
+    if (b.userData.key === key) return;
+    b.userData.key = key;
+    const tex = b.material.map, g = tex.image.getContext('2d'), r = Math.min(1, hp / t.spec.hp);
+    g.clearRect(0, 0, 128, 48);
+    g.fillStyle = 'rgba(0,0,0,.7)'; g.fillRect(0, 34, 128, 14);
+    g.fillStyle = r > 0.5 ? '#6fd25a' : r > 0.25 ? '#e8b53a' : '#e5483a'; g.fillRect(3, 37, 122 * r, 8);
+    if (num) {
+      g.font = 'bold 30px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'bottom';
+      g.lineWidth = 6; g.strokeStyle = 'rgba(0,0,0,.85)'; g.lineJoin = 'round';
+      g.strokeText(hp, 64, 33); g.fillStyle = t.team === 1 ? '#fff' : '#8fdcff'; g.fillText(hp, 64, 33);
+    }
+    tex.needsUpdate = true;
+  }
+  // 数値も出すのは、近い戦車・照準を合わせている戦車・直前に自分が当てた戦車だけ（開始直後に並んだ字が重ならないように）
+  function updateBar(v, t) {
+    const b = v.bar;
+    b.visible = !t.dead;
+    if (t.dead) return;
+    const d = camera.position.distanceTo(t.pos);
+    paintBar(v, t, d < 120 || t === aimed || B.time - (t.shotAt || -99) < 4);
+    // 画面の高さに対する割合で大きさを決める（照準鏡の拡大も打ち消す）。遠い敵ほど細くして、隣と重ならないようにする
+    const unit = 2 * d * Math.tan(camera.fov * Math.PI / 360), h = unit * 0.05, w = h * 128 / 48 * Math.max(0.27, Math.min(1, 80 * Math.tan(31 * Math.PI / 180) / (d * Math.tan(camera.fov * Math.PI / 360))));   // 照準鏡では広くする
+    b.scale.set(w, h, 1);
+    b.position.y = v.marker.position.y + 0.45 * v.marker.scale.y + 0.1;
   }
   function say(text, kind) { const el = $('msg'); el.textContent = text; el.className = 'show ' + kind; msgTimer = 1.3; }
   function feed(text, kind) {
@@ -248,15 +285,17 @@ TK.game = (function () {
 
   // ------------------------------------------------ 照準カメラ
   const look = new V3();
+  let aimed = null;                        // 照準の先にある戦車
   function aimPoint(t) {
     const from = camera.position, start = from.distanceTo(t.pos) + 3;
     const a = from.clone().addScaledVector(look, C.state.scope ? 4 : start), b = from.clone().addScaledVector(look, B.mode === 'raid' ? 1000 : 600);
     let k = W.rayWorld(a, b);
     if (B.mode === 'raid') k = Math.min(k, TK.raid.ray(a, b));
+    aimed = null;
     for (const o of B.tanks) {
       if (o === t) continue;
       const h = B.hitTank(o, a, b);
-      if (h && h.t < k) k = h.t;
+      if (h && h.t < k) { k = h.t; aimed = o; }
     }
     return a.lerp(b, Math.min(1, k));
   }
@@ -303,6 +342,7 @@ TK.game = (function () {
   const STEP = 1 / 60;
   function tick(dt) {
     const p = B.player;
+    aimed = null;                            // 撃破されて観戦中は、照準先の数値を残さない
     if (p && !p.dead) {
       const d = C.drive();
       p.input.throttle = d.y; p.input.steer = d.x;
@@ -342,6 +382,7 @@ TK.game = (function () {
       }
       TK.hitfx.update(v, t, dt, emitDust, camera.position.distanceTo(t.pos));    // 弾痕の表示、残骸の炎と煙、飛んだ砲塔
       if (v.marker.visible) v.marker.scale.setScalar(Math.max(1, camera.position.distanceTo(t.pos) / 55));
+      if (v.bar) updateBar(v, t);
     }
   }
   function hud(dt) {
