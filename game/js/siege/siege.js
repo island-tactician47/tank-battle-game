@@ -27,7 +27,7 @@ TK.siege = (function () {
   // ゲージ50ごとの8段階。段階が上がるたびに、いやらしい編成が1つずつ増える
   const TIER_NAME = ['見習い', '一人前', '熟練', '精鋭', '達人', '師範', '名人', '伝説'];
   // 敵は能力を底上げせず、数で押してくる。4両の隊で出てくる数（3波の合計）
-  const countOf = g => 8 + 52 * Math.pow(g / GAUGE.max, TUNE.pow);    // ゲージ0で8両、400で60両（増え方は後半寄り）
+  const countOf = g => 8 + 52 * Math.pow(g / GAUGE.max, TUNE.pow);    // ゲージ0で8両、400で60両（増え方は後半寄り。4両の隊が前提）
   // 1波の敵は少しずつ出る（batch 両ずつ every 秒ごと。全部倒せばすぐ次）。lo・hi は車両の強さの範囲がゲージで上がる幅
 
   // ---- 限定車両: 敵専用の装輪戦車と自走砲。勲章と交換する（資金では買えない・売れない）
@@ -81,7 +81,7 @@ TK.siege = (function () {
   // いまの段階と、その3つ下までの組み合わせから引く（低い段階の組は出なくなっていく）
   const pool = (t, stage) => { const list = Object.keys(COMPS).filter(k => COMPS[k].tier <= t && COMPS[k].tier >= t - 3 && (!COMPS[k].ok || COMPS[k].ok(stage))); return list.length ? list : ['tank']; };
 
-  function makeWaves(g, era, stage, crew, rand) {
+  function makeWaves(g, era, stage, rand) {
     const pick = list => list[Math.floor(rand() * list.length)];
     const tanks = TK.TANKS.filter(t => t.era === era && t.id !== 'maus').sort((a, b) => D.power(a) - D.power(b));
     const q = Math.min(1, g / 250);
@@ -89,7 +89,7 @@ TK.siege = (function () {
     const tank = () => tanks[lo + Math.floor(rand() * (hi - lo + 1))].id;
     const foes = f => TK.FOE_TANKS.filter(t => t.foe === f && t.era === era);
     const sfx = { ww2: '', cold: '_c', modern: '_m' }[era];
-    const total = Math.max(3, Math.round(countOf(g) * crew / 4));
+    const total = Math.round(countOf(g));                    // 出撃する両数に関係なく、4両の隊を前提にした数
     let trains = 0;
     return [0, 1, 2].map(w => {
       const n = Math.max(1, Math.floor(total / 3) + (w >= 3 - total % 3 ? 1 : 0));   // 余りは後の波へ
@@ -126,7 +126,7 @@ TK.siege = (function () {
     const st = K.state(), team = K.team(), me = K.tankOf(st.player), seed = Math.floor(Math.random() * 1e9) + 1;
     let s = seed % 2147483646 + 1; const rand = () => (s = s * 48271 % 2147483647) / 2147483647; rand(); rand();
     const stage = (forced && forced.stage) || STAGES[Math.floor(rand() * STAGES.length)];
-    const waves = makeWaves(st.gauge, teamEra(), stage, 1 + team.length, rand);
+    const waves = makeWaves(st.gauge, teamEra(), stage, rand);
     return {
       mode: 'team', stage, difficulty: 'easy', tank: me.id, size: 1 + team.length, mission: 'siege', seed, siege: { gauge: st.gauge }, waves, waveSec: WAVE_SEC, batch: TUNE.batch, every: TUNE.every, heal: TUNE.heal,
       roster: {
