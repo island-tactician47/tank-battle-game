@@ -90,17 +90,6 @@ TK.game = (function () {
   // ------------------------------------------------ 出来事
   // 車両の形と材質は共有なので残し、1両ごとに作った目印と焼けた材質だけ捨てる
   const wreck = new THREE.MeshStandardMaterial({ color: 0x1c1a18, roughness: 1 });
-  // 部隊長の黄色の輪（どの向きから見ても丸いようにスプライト。絵は全部で1枚）
-  let ringMat = null;
-  function ringSprite() {
-    if (!ringMat) {
-      const c = document.createElement('canvas'); c.width = c.height = 64;
-      const x = c.getContext('2d'); x.strokeStyle = '#ffe000'; x.lineWidth = 9; x.beginPath(); x.arc(32, 32, 26, 0, Math.PI * 2); x.stroke();
-      ringMat = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true, fog: false });
-    }
-    const s = new THREE.Sprite(ringMat); s.scale.setScalar(2.3); s.renderOrder = 5;
-    return s;
-  }
   function drop(v) { scene.remove(v.root); v.marker.geometry.dispose(); v.marker.material.dispose(); if (v.hullMat) v.hullMat.dispose(); if (v.bar) { v.bar.material.map.dispose(); v.bar.material.dispose(); } }
   function events() {
     B.on.world = () => {
@@ -179,10 +168,9 @@ TK.game = (function () {
     B.on.cleared = () => banner('撃退！　修理して次へ', 2.4);
     B.on.end = () => { endTimer = 2.2; };
   }
+  // 頭上の目印: 敵は全部赤の逆三角、味方は青。旗艦と部隊長は大きさだけ変える
   function marker(t) {
-    // 要塞砲は紫の大きいひし形、自走砲は橙の丸
-    const f = t.team === 0 ? null : t.spec.foe, shape = f === 'train' ? (t.spec.role === 'loco' ? new THREE.BoxGeometry(1.1, 1.1, 1.1) : new THREE.OctahedronGeometry(0.85)) : f === 'wheeled' ? new THREE.TetrahedronGeometry(0.9) : f === 'rocket' ? new THREE.ConeGeometry(0.7, 1.4, 4).rotateX(Math.PI) : f === 'fort' ? new THREE.OctahedronGeometry(0.75) : f === 'spg' ? new THREE.SphereGeometry(0.55, 10, 8) : new THREE.ConeGeometry(0.5, 0.8, 4).rotateX(Math.PI);
-    const g = new THREE.Mesh(shape, new THREE.MeshBasicMaterial({ color: f === 'train' ? (t.spec.role === 'loco' ? 0xffe14a : 0xff4fa0) : f === 'fort' ? 0xd65cff : f === 'wheeled' ? 0xa8ff40 : f === 'rocket' ? 0xff3a20 : f === 'spg' ? 0xffa02a : t.team === 0 ? 0x49b6ff : 0xff5540, depthTest: false, transparent: true, fog: false }));
+    const g = new THREE.Mesh(new THREE.ConeGeometry(0.5, 0.8, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: t.team === 0 ? 0x49b6ff : 0xff5540, depthTest: false, transparent: true, fog: false }));
     g.renderOrder = 5; g.position.y = t.spec.H + 1.9;
     g.visible = !t.isPlayer;
     return g;
@@ -426,11 +414,6 @@ TK.game = (function () {
         if (emitDust && t.hp < t.spec.hp * 0.4 && Math.random() < 0.35) FX.smoke(t.pos.clone().setY(t.pos.y + v.p.deck));
       }
       TK.hitfx.update(v, t, dt, emitDust, camera.position.distanceTo(t.pos));    // 弾痕の表示、残骸の炎と煙、飛んだ砲塔
-      if (t.flag) v.marker.material.color.setHex(0xffc83a);      // 敵の旗艦は金色の大きい目印
-      if (t.leader && !v.ringed) {                                // 掃討の部隊長は黄色の輪を足す
-        v.ringed = true;
-        v.marker.add(ringSprite());
-      }
       if (v.marker.visible) v.marker.scale.setScalar(Math.max(1, camera.position.distanceTo(t.pos) / 55) * (t.flag || t.leader ? 2 : 1));
       if (v.bar) updateBar(v, t);
     }
@@ -487,11 +470,12 @@ TK.game = (function () {
     if (B.yamato) TK.landship.mini(mini, X, Y, s);
     for (const t of B.tanks) {
       if (t.dead) continue;
-      mini.fillStyle = t.isPlayer ? '#fff' : t.team === 0 ? '#49b6ff' : t.flag ? '#ffc83a' : t.spec.foe === 'train' ? (t.spec.role === 'loco' ? '#ffe14a' : '#ff4fa0') : t.spec.foe === 'fort' ? '#d65cff' : t.spec.foe === 'rocket' ? '#40e0ff' : t.spec.foe === 'wheeled' ? '#a8ff40' : t.spec.foe === 'spg' ? '#ffa02a' : t.team === 0 ? '#49b6ff' : '#ff5540';
-      if (t.leader) { mini.strokeStyle = '#ffe000'; mini.lineWidth = 2; mini.beginPath(); mini.arc(X(t.pos.x), Y(t.pos.z), 7, 0, Math.PI * 2); mini.stroke(); mini.lineWidth = 1; }
-      mini.save(); mini.translate(X(t.pos.x), Y(t.pos.z)); mini.rotate(-t.heading); if (t.flag) mini.scale(1.8, 1.8);
+      const foe = t.team !== 0;
+      mini.fillStyle = t.isPlayer ? '#fff' : foe ? '#ff5540' : '#49b6ff';
+      mini.save(); mini.translate(X(t.pos.x), Y(t.pos.z)); mini.rotate(foe ? -cam.yaw : -t.heading); if (t.flag || t.leader) mini.scale(1.8, 1.8);
       mini.beginPath();
-      if (t.isPlayer) { mini.moveTo(0, -6); mini.lineTo(4.5, 5); mini.lineTo(-4.5, 5); } else if (t.spec.foe === 'fort' || t.spec.rail) mini.rect(-4, -4, 8, 8); else if (t.spec.foe === 'rocket') { mini.moveTo(-4, -3); mini.lineTo(4, -3); mini.lineTo(0, 5); mini.closePath(); } else if (t.spec.foe === 'spg') mini.arc(0, 0, 4, 0, Math.PI * 2);
+      if (t.isPlayer) { mini.moveTo(0, -6); mini.lineTo(4.5, 5); mini.lineTo(-4.5, 5); }
+      else if (foe) { mini.moveTo(-4, -3.5); mini.lineTo(4, -3.5); mini.lineTo(0, 4.5); mini.closePath(); }      // 敵は逆三角
       else { mini.moveTo(0, -5); mini.lineTo(3.5, 4); mini.lineTo(-3.5, 4); }
       mini.fill(); mini.restore();
     }

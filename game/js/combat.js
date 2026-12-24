@@ -155,6 +155,7 @@ TK.combat = (function () {
     return { t: t0, face, sign, dir };     // dir は戦車（砲塔）から見た弾の向き
   }
   function hitTank(t, a, b) {
+    if (t.gone) return null;                                  // 片付けた残骸は弾も通る
     const s = t.spec, p = t.p;
     const cx = t.pos.x, cz = t.pos.z;
     // 遠い線分は先に捨てる
@@ -279,7 +280,7 @@ TK.combat = (function () {
     t.pos.x += Math.sin(t.heading) * t.v * dt; t.pos.z += Math.cos(t.heading) * t.v * dt;
     if (W.pushOut(t.pos, t.radius)) t.v *= 0.9;
     for (const o of B.tanks) {
-      if (o === t) continue;
+      if (o === t || o.gone) continue;
       const dx = t.pos.x - o.pos.x, dz = t.pos.z - o.pos.z, d = Math.hypot(dx, dz), min = (t.radius + o.radius) * 0.92;
       if (d < min && d > 1e-4) {
         const k = (min - d) / d * (o.dead || o.spec.fixed || o.spec.rail ? 1 : 0.5);   // 要塞砲と列車は押しても動かない
@@ -323,8 +324,16 @@ TK.combat = (function () {
       if (hd > 60) { g.x = t.home.x + hx / hd * 60; g.z = t.home.z + hz / hd * 60; }
     }
   }
-  function clearAhead(t, h, len) {
-    for (let d = 4; d <= len; d += 3.5) if (W.blocked(t.pos.x + Math.sin(h) * d, t.pos.z + Math.cos(h) * d, t.radius * 0.8)) return false;
+  // 進む向きに障害物や残骸がないか。残骸は近づく向きだけを塞がりと見る（接触していても離れる向きには出られる）
+  function clearAhead(t, h, len, wrecks) {
+    for (let d = 4; d <= len; d += 3.5) {
+      const x = t.pos.x + Math.sin(h) * d, z = t.pos.z + Math.cos(h) * d;
+      if (W.blocked(x, z, t.radius * 0.8)) return false;
+      for (const o of wrecks) {
+        const gap = Math.hypot(x - o.pos.x, z - o.pos.z);
+        if (gap < (t.radius + o.radius) * 0.92 + 0.6 && gap < Math.hypot(t.pos.x - o.pos.x, t.pos.z - o.pos.z)) return false;
+      }
+    }
     return true;
   }
   function runAI(t, dt) {
@@ -363,10 +372,12 @@ TK.combat = (function () {
     let want = Math.atan2(dx, dz), thr = gd > (ai.near || 7) ? (ai.free ? clamp(gd / 18, 0.35, 1) * (ai.pace || 1) : 1) : 0;
     if (thr) {
       if (ai.detour > 0) { ai.detour -= dt; want += ai.detourDir * 1.3; }
-      if (!clearAhead(t, want, Math.min(16, gd))) {
+      // 行き先そのものが残骸に重なるときは、近くではそれを避けない（周りを回り続けないように）
+      const wrecks = B.tanks.filter(o => o.dead && !o.gone && o !== t && t.pos.distanceTo(o.pos) < 26 && !(gd < 16 && Math.hypot(ai.goal.x - o.pos.x, ai.goal.z - o.pos.z) < (t.radius + o.radius) * 0.92 + 0.6));
+      if (!clearAhead(t, want, Math.min(16, gd), wrecks)) {
         for (const off of [0.5, -0.5, 1.0, -1.0, 1.6, -1.6, 2.3, -2.3]) {
           const h = want + off * ai.side;
-          if (clearAhead(t, h, 14)) { want = h; break; }
+          if (clearAhead(t, h, 14, wrecks)) { want = h; break; }
         }
       }
     } else want = o ? Math.atan2(o.pos.x - t.pos.x, o.pos.z - t.pos.z) : ai.face;   // 止まったら正面を向ける

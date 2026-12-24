@@ -61,7 +61,8 @@ TK.campaign = (function () {
     if (D.PRICE[g.id] === undefined) return '限定車両は売れません';
     const c = st.crew.find(c => c.tank === uid); if (c) c.tank = null;
     st.garage = st.garage.filter(x => x !== g);
-    st.money += Math.round(D.PRICE[g.id] * D.SELL / 10) * 10; save(); return true;
+    st.money += Math.round(D.PRICE[g.id] * D.SELL / 10) * 10;
+    st.medals += TK.siege.refund(g); save(); return true;      // 改造に使った勲章は半分戻る
   }
   // who: 'player' か仲間の uid。乗っていた人がいれば入れ替える
   function assign(who, uid) {

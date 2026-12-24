@@ -17,11 +17,11 @@ TK.missions = (function () {
     yamato: { name: '陸上戦艦', goal: '15分以内に陸上大和を倒せ' },
     dora: { name: '列車砲', goal: '10分以内に、谷の奥の80cm列車砲ドーラを撃ち壊す（遠くからは抜けない。壁の陰を伝って近づけ。砲の基部が弱い）' },
     siege: { name: '迎撃戦', goal: '3波の敵を凌ぎ切る（1波75秒。敵が多い波は出きってから30秒。全滅させると次の波が早く来る。自分がやられたら負け）' },
-    flagship: { name: '旗艦撃破', goal: '12分以内に、戦場の奥にいる敵の旗艦（金色の目印）を撃破する' },
+    flagship: { name: '旗艦撃破', goal: '12分以内に、戦場の奥にいる敵の旗艦（大きい目印）を撃破する' },
     capture: { name: '占領', goal: '12分以内に3か所の拠点を占領する（敵を追い出して、自分が5秒とどまる）' }
   };
   const DEF = { zone: { x: 0, z: -55, r: 28 }, time: 180, capture: 20, waves: [0, 50, 100], need: 0.5 };
-  const ESC = { gates: [-60, 30], stopEnemy: 70, stopLead: 110, extra: 2 };      // 先頭のトラックが gates を越えると増援
+  const ESC = { gates: [-60, 30], stopEnemy: 70, stopLead: 110, extra: 2, wreck: 10, lane: 9 };      // 先頭のトラックが gates を越えると増援
   const BIG = 320, WAKE = 150;                                                    // 広い戦場の半分の幅と、眠っている敵が気づく距離
   // 広い戦場の配置（半分の幅 320 のときの座標。市街地は 200 に合わせて縮める）
   const START_AT = [0, -285], SITES = [[-150, -90], [150, -20], [-130, 150]], FLAG_AT = [90, 265];
@@ -284,6 +284,11 @@ TK.missions = (function () {
         });
         if (ids.length) api.emit('wave', M.wave, ids.length);
       }
+      // 道の上の残骸は時間がたつと片付く。仲間の結果の集計に使うので B.tanks からは抜かない
+      for (const t of B.tanks) {
+        if (!t.dead || t.gone || t === B.player || t === B.lead || Math.abs(t.pos.x - routeX(t.pos.z)) > ESC.lane) continue;
+        if ((t.wreckT = (t.wreckT || 0) + dt) >= ESC.wreck) { t.gone = true; api.emit('remove', t); }
+      }
       for (const t of M.trucks) if (!t.dead && !t.arrived && t.pos.z > 168) {
         t.arrived = true; M.arrived++; api.emit('objective', 'トラック到着 ' + M.arrived + '/3');
         t.dead = true; t.hidden = true; B.tanks.splice(B.tanks.indexOf(t), 1); api.emit('remove', t);
@@ -359,7 +364,7 @@ TK.missions = (function () {
         const live = foes().filter(t => !t.dead);
         return '掃討　残り ' + clock(M.limit - M.t) + '　敵 ' + live.length + ' 両' + (M.items.length ? '　回復アイテム（緑の＋）を拾える' : '');
       }
-      case 'flagship': return '旗艦撃破　残り ' + clock(M.limit - M.t) + '　旗艦（金色）まで ' + (lead ? Math.round(lead.pos.distanceTo(M.flag.pos)) : 0) + 'm';
+      case 'flagship': return '旗艦撃破　残り ' + clock(M.limit - M.t) + '　旗艦まで ' + (lead ? Math.round(lead.pos.distanceTo(M.flag.pos)) : 0) + 'm';
       case 'capture': return '占領　残り ' + clock(M.limit - M.t) + '　' + M.points.filter(p => p.done).length + '/3' + (M.points.some(p => p.hold > 0 && !p.done) ? '　占領中…' : '　黄色の円の敵を追い出してとどまれ');
       case 'withdraw': return M.t < WD_OPEN ? '撤退戦　撤収の合図まで ' + clock(WD_OPEN - M.t) + '　敵を食い止めろ' : '撤退戦　残り ' + clock(M.limit - M.t) + '　南の味方陣地（緑の円）へ戻れ';
       default: return '殲滅　残り ' + clock(M.limit - M.t) + '　敵を全滅させろ';

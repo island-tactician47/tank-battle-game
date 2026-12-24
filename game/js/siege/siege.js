@@ -174,5 +174,8 @@ TK.siege = (function () {
     return { win, kills, waves, gain, medals: st.medals, before, gauge: st.gauge, crew };
   }
 
-  return { needs, released, GAUGE, UPGRADES, BREAK_AT, pct, LEVEL_LIMIT, maxOf, move, costOf, priceOf, STAGES, COMPS, TIER_NAME, limited, price, gauge, medals, tier, trade, level, upgrade, makeWaves, mixAt, settle, battleOpt, begin, finish };
+  // 改造に使った勲章の合計と、売ったときに戻る数（半分・端数は切り捨て）
+  const spent = g => Object.keys(UPGRADES).reduce((n, k) => n + priceOf(0, level(g, k)), 0);
+  const refund = g => Math.floor(spent(g) / 2);
+  return { spent, refund, needs, released, GAUGE, UPGRADES, BREAK_AT, pct, LEVEL_LIMIT, maxOf, move, costOf, priceOf, STAGES, COMPS, TIER_NAME, limited, price, gauge, medals, tier, trade, level, upgrade, makeWaves, mixAt, settle, battleOpt, begin, finish };
 })();

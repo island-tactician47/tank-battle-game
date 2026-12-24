@@ -109,13 +109,26 @@ TK.campaignUI = (function () {
     const on = document.querySelector('#camp .stg.on'); if (on) on.scrollIntoView({ block: 'nearest' });
   }
 
+  // 改造した戦車は、消えるものと戻る勲章を確かめてから売る
+  function sell(uid) {
+    const g = K.tankOf(uid), used = g ? TK.siege.spent(g) : 0;
+    if (!used) return K.sell(uid);
+    const back = TK.siege.refund(g), pay = Math.round(D.PRICE[g.id] * D.SELL / 10) * 10;
+    TK.ask(tname(g.id) + ' は勲章で改造しています。売ると改造は消えます。使った勲章 ' + used + ' のうち、戻るのは半分の ' + back + ' です。売値は ' + yen(pay) + ' です。', '売る', () => {
+      const r = K.sell(uid);
+      note = typeof r === 'string' ? r : tname(g.id) + ' を売りました。勲章が ' + back + ' 戻りました（持っている数 ' + K.state().medals + '）。';
+      draw();
+    });
+    return true;
+  }
+
   function act(a, v, el) {
     let r = true;
     if (a === 'tab') tab = v;
     else if (a === 'stage') pick = +v;
     else if (a === 'go') { close(); TK.game.start(K.battleOpt(pick)); return; }
     else if (a === 'buy') { r = K.buy(v); if (typeof r !== 'string') note = tname(v) + ' を買いました。出撃画面で乗る人を選べます。'; }
-    else if (a === 'sell') r = K.sell(v);
+    else if (a === 'sell') r = sell(v);
     else if (a === 'seat') {
       if (el.value) r = K.assign(v, el.value);
       else { const c = K.state().crew.find(c => c.uid === v); if (c) { c.tank = null; K.save(); } }
