@@ -50,6 +50,14 @@ TK.FOE_ROSTER = (function () {
       spec: { ton: heavy ? 120 : 8, gun: { name: cal + 'mm 要塞砲', cal, pen, v0: 800, rof: 60 / reload * 0.45 }, move: { off: 1, hp: 1, trav: 360 / trav }, armor: { hull: armor(), turret: armor() }, est: [] },
       fix: { hp, dmg, reload, trav } });
   }
+  // 艦砲塔の砲台（要塞の面）。戦艦の砲塔を陸に据えたもの。形は大和の主砲塔を小さくして使い、当たり判定は重い要塞砲と同じ
+  {
+    const armor = () => ({ front: [650, 0], side: [250, 0], rear: [190, 0], top: [60, 90] });
+    list.push({ id: 'fort_n', model: 'fort_h', foe: 'fort', naval: true, nation: 'de', era: 'modern', year: 1944, name: '艦砲塔の砲台', L: 7.0, W: 6.4, H: 3.3, kmh: 1, gunL: 7.0, trav: 6,
+      m: { n: 4, wr: 0.2, rr: 0, tt: 'round', ts: [4.2, 4.0, 1.4], tz: 0, color: 0x6e7278 },
+      spec: { ton: 400, gun: { name: '40cm 艦砲', cal: 406, pen: 600, v0: 780, rof: 2 }, move: { off: 1, hp: 1, trav: 60 }, armor: { hull: armor(), turret: armor() }, est: [] },
+      fix: { hp: 900, dmg: 150, reload: 12, trav: 6 } });
+  }
   // 装甲列車。機関車1両と砲の車両2両が線路の上を一定の速さで往復する。機関車を壊すと止まる
   const TRAIN = {
     //        口径, 貫徹, 前面mm, 側面, 背面, 砲の車両の耐久, 機関車の耐久, 威力, 装填s

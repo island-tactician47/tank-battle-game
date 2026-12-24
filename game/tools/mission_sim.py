@@ -44,7 +44,7 @@ async def main():
         # 時代が分かれるように、各任務の面を最大 reps 個選ぶ
         stages = await p.js("TK.CAMPAIGN.STAGES.map(g => g.mission)")
         res = []
-        for kind in ("destroy", "defend", "escort", "recon", "withdraw", "flagship", "capture", "horde", "sweep"):
+        for kind in ("destroy", "defend", "escort", "recon", "withdraw", "flagship", "capture", "horde", "sweep", "battery", "fortress"):
             idx = [i for i, m in enumerate(stages) if m == kind]
             pick = [idx[round(k * (len(idx) - 1) / max(1, reps - 1))] for k in range(reps)] if reps > 1 else idx[:1]
             for k, i in enumerate(pick):
@@ -53,7 +53,7 @@ async def main():
             r = await p.js(f"MS.fight({pick[0]}, '{kind}', true, 77)")
             res.append(r); print("idle", json.dumps(r, ensure_ascii=False))
         print("--- summary")
-        for kind in ("destroy", "defend", "escort", "recon", "withdraw", "flagship", "capture", "horde", "sweep"):
+        for kind in ("destroy", "defend", "escort", "recon", "withdraw", "flagship", "capture", "horde", "sweep", "battery", "fortress"):
             g = [r for r in res if r["kind"] == kind and not r["idle"]]
             idle = [r for r in res if r["kind"] == kind and r["idle"]]
             print(f"  {kind:9} bot wins {sum(r['state'] == 'win' for r in g)}/{len(g)}  unfinished {sum(r['state'] == 'fight' for r in g)}"

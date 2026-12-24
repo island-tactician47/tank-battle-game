@@ -27,12 +27,47 @@ TK.missionView = (function () {
     g.add(pole, cloth); g.userData.cloth = cloth; group.add(g);
     return g;
   }
+  // 要塞の壁: コンクリートの区切りと、上の胸壁
+  function walls(list) {
+    const W = TK.world, mat = new THREE.MeshStandardMaterial({ color: lin(0x8d8a7e), roughness: 1 }), cap = new THREE.MeshStandardMaterial({ color: lin(0x6f6c62), roughness: 1 });
+    for (const o of list) {
+      const body = new THREE.Mesh(new THREE.BoxGeometry(o.hx * 2 - 0.15, o.h, o.hz * 2), mat); body.position.set(o.x, o.y + o.h / 2, o.z);
+      body.castShadow = body.receiveShadow = true; group.add(body);
+      for (let x = -o.hx + 1.2; x < o.hx; x += 3.2) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.9, o.hz * 2 - 1), cap); m.position.set(o.x + x, o.y + o.h + 0.45, o.z); m.castShadow = true; group.add(m);
+      }
+    }
+  }
+  // 艦砲塔の砲台: 車両の形を隠して、大和の主砲塔を小さくしたものと、コンクリートの台座を付ける
+  let navalShip = null;
+  function naval(v) {
+    v.wreck = mat => { v.wrecked = mat; for (const m of v.extra) m.material = mat; };
+    for (const m of v.meshes) m.visible = false;
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 4.0, 1.8, 20), new THREE.MeshStandardMaterial({ color: lin(0x8d8a7e), roughness: 1 }));
+    base.position.y = 0.9; base.userData.mat = base.material; v.base = base; base.castShadow = base.receiveShadow = true; v.root.add(base);
+    const holder = new THREE.Group(); holder.position.y = 0.55; v.turret.add(holder);
+    v.extra = [base];                                       // 撃破で焼けた色にする物と、後始末する物
+    const sv = navalShip || (navalShip = TK.ship.create(TK.YAMATO));   // 大和の形は1回だけ読んで使い回す
+    let shown = '', tries = 0;
+    const put = () => {
+      if (sv.quality !== shown && sv.turrets[0]) {
+        shown = sv.quality;
+        const n = sv.turrets[0].clone(); n.position.set(0, 0, 0); n.rotation.set(0, -Math.PI / 2, 0);
+        holder.clear(); holder.add(n); holder.scale.setScalar(0.38);
+        v.extra = [base]; n.traverse(o => { if (o.isMesh) v.extra.push(o); });
+        if (v.wrecked) v.wreck(v.wrecked);
+      }
+      if (shown !== 'full' && ++tries < 120 && (holder.parent && v.root.parent || tries < 4)) setTimeout(put, 500);
+    };
+    put();
+  }
   function attach(sc, m) {
     detach(); scene = sc; M = m; flags = [];
     group = new THREE.Group(); scene.add(group);
     if (M.kind === 'defend') ring(M.zone.x, M.zone.z, M.zone.r, 0xe8b53a);
     if (M.kind === 'recon') { for (const p of M.points) { ring(p.x, p.z, p.r, 0x49b6ff); flags.push(flag(p.x, p.z, 0x49b6ff)); } }
     if (M.kind === 'capture') for (const p of M.points) { ring(p.x, p.z, p.r, 0xe8b53a); flags.push(flag(p.x, p.z, 0xe8b53a)); }
+    if (M.walls) walls(M.walls);
     if (M.kind === 'withdraw') ring(M.exit.x, M.exit.z, M.exit.r, 0x6fe35a);
     if (M.kind === 'escort') {
       ring(TK.world.pathX(178), 178, 16, 0x6fe35a);                            // 到着地点
@@ -63,5 +98,5 @@ TK.missionView = (function () {
     if (group && scene) { scene.remove(group); group.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }
     group = null; M = null; flags = []; items.clear();
   }
-  return { attach, update, detach };
+  return { naval, attach, update, detach };
 })();

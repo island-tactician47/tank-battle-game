@@ -12,6 +12,8 @@ TK.STAGES = {
   // 草原と市街地は 2026-12-23 に暗め・くすんだ色へ
   // 16面（列車砲ドーラ）専用の谷。hidden はメニューのステージに出さない。valley は谷の半分の幅（手前 w0、奥 w1）
   valley: { name: '要塞の谷', hidden: 1, valley: { z0: -190, w0: 95, z1: 70, w1: 44 }, sky: 0x9aa4ae, fog: [240, 900], sun: 0xf2ead8, low: 0x55583c, high: 0x77705a, rock: 0x6c675c, amp: 0.7, rocks: 0, trees: 0, leaf: 0, ground: 'dirt', grass: 700 },
-  // 40面（陸上大和）専用の荒野
+  // 41面（要塞）専用。壁は任務の側で置くので、岩も木も無い平らな地面
+  fortress_field: { name: '要塞地帯', hidden: 1, sky: 0x9aa9b8, fog: [260, 1000], sun: 0xf2ead8, low: 0x5a5c3c, high: 0x7a7250, rock: 0x6c675c, amp: 0.5, rocks: 0, trees: 0, leaf: 0, ground: 'dirt', grass: 900 },
+  // 42面（陸上大和）専用の荒野
   yamato_field: { name: '決戦の荒野', hidden: 1, sky: 0x9db0c2, fog: [320, 1300], sun: 0xf6ead2, low: 0x5b5a36, high: 0x7d7450, rock: 0x6c675c, amp: 0.5, rocks: 0, trees: 0, leaf: 0, ground: 'dirt', grass: 500 },
 };

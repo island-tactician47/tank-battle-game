@@ -14,6 +14,8 @@ TK.missions = (function () {
     withdraw: { name: '撤退戦', goal: '撤収の合図（75秒）まで追ってくる敵を食い止め、4分以内に南の端の味方陣地へ戻る' },
     horde: { name: '大群', goal: '10分以内に、3回に分けて押し寄せる旧式戦車の大群を全滅させる' },
     sweep: { name: '掃討', goal: '15分以内に、広い戦場に散らばる敵の部隊を全滅させる（部隊長を倒すと回復アイテムが落ちる）' },
+    battery: { name: '砲兵陣地', goal: '15分以内に、奥の砲兵陣地の自走砲とロケット砲車をすべて撃破する' },
+    fortress: { name: '要塞攻略', goal: '15分以内に、要塞の奥の艦砲塔の砲台を2基とも撃ち壊す（壁は抜けない。門から入れ）' },
     yamato: { name: '陸上戦艦', goal: '15分以内に陸上大和を倒せ' },
     dora: { name: '列車砲', goal: '10分以内に、谷の奥の80cm列車砲ドーラを撃ち壊す（遠くからは抜けない。壁の陰を伝って近づけ。砲の基部が弱い）' },
     siege: { name: '迎撃戦', goal: '3波の敵を凌ぎ切る（1波75秒。敵が多い波は出きってから30秒。全滅させると次の波が早く来る。自分がやられたら負け）' },
@@ -28,6 +30,12 @@ TK.missions = (function () {
   const WD_OPEN = 75;                                                // 撤退戦: この秒数までは陣地へ戻っても勝ちにならない
   // 掃討: 半分の幅 420 の戦場。部隊どうしは 290m 以上離し、近づくまで眠っている
   const SWEEP = { half: 420, start: [0, -370], sites: [[-230, -90], [230, -110], [0, 90], [-250, 270], [240, 260]], pick: 10, heal: 0.5 };
+  // 砲兵陣地: 半分の幅 420。前衛の戦車の奥に、陣地を3つ。近づくと陣地ごとに撃ち始める
+  const BATTERY = { half: 420, start: [0, -370], line: [[-150, -80], [-50, -60], [50, -60], [150, -80]], sites: [[-240, 130], [0, 250], [240, 130]], wake: 300, cap: 4 };
+  // 要塞: 半分の幅 320。壁2枚（z と門の中心の x）。守りは 外の壁の前・中・奥 の3組
+  const FORT = { half: 320, start: [0, -285], walls: [{ z: -40, gates: [-130, 130] }, { z: 110, gates: [-210, 0, 210] }], gate: 36, wake: 150,
+    light: [[-165, -56], [165, -56], [-75, 45], [75, 45]], heavy: [[-130, 25], [130, 25]], naval: [[-55, 210], [55, 210]],
+    tank: [[-130, 25], [130, 80], [0, 85]], spg: [[-240, 190], [240, 190]] };
   const SIEGE = { at: [0, -30], heal: 0.25, spawn: 150, near: 120, gap: 6, tail: 30 };   // 迎撃戦: 隊の位置・波の合間の修理・敵が現れる距離
   // 迎撃戦の波を出す。戦車は自分を目指し、自走砲とロケット砲車はその場から撃つ。要塞砲は動かない
   // 敵の出る場所: 自分を中心に7列に広げ、奥へ重ねる。端に寄せられて目の前に出る向きは、回して選び直す
@@ -57,7 +65,7 @@ TK.missions = (function () {
   }
   function siegeOrder(t) { t.home = null; if (!t.spec.arty && !t.spec.fixed && !t.spec.rail) t.goalPoint = B.lead.pos; }
   const HORDE = { waves: 3, next: [0, 100, 220], heal: 0.25 };                // 大群: この秒数か、残り2両以下で次の波
-  const LIMIT = { horde: 600, sweep: 900, destroy: 600, escort: 420, recon: 300, withdraw: 240, flagship: 720, capture: 720 };          // これを過ぎたら負け（放置では勝てない）
+  const LIMIT = { horde: 600, sweep: 900, battery: 900, fortress: 900, destroy: 600, escort: 420, recon: 300, withdraw: 240, flagship: 720, capture: 720 };          // これを過ぎたら負け（放置では勝てない）
   let B = null, api = null, M = null;
 
   // 空いている場所を探して置き直す（spawnAt と同じ考え方）
@@ -79,7 +87,7 @@ TK.missions = (function () {
   const inZone = (t, z) => !t.dead && Math.hypot(t.pos.x - z.x, t.pos.z - z.z) < z.r;
   // 道沿いの x（草原・森は土の道、ほかはゆるい曲線）
   const routeX = z => TK.world.pathX(z);
-  const halfFor = kind => kind === 'sweep' ? SWEEP.half : kind === 'flagship' || kind === 'capture' ? BIG : kind === 'dora' ? 240 : kind === 'yamato' ? 400 : 200;
+  const halfFor = kind => kind === 'sweep' ? SWEEP.half : kind === 'battery' ? BATTERY.half : kind === 'fortress' ? FORT.half : kind === 'flagship' || kind === 'capture' ? BIG : kind === 'dora' ? 240 : kind === 'yamato' ? 400 : 200;
   // この面で出る敵の数（base は面の顔ぶれの数。stage はキャンペーンの面の番号、史実モードは undefined）
   function enemyCount(kind, stage, base) {
     if (stage === undefined) return base;                        // 史実モードは史実の顔ぶれのまま
@@ -122,6 +130,36 @@ TK.missions = (function () {
       });
       if (flag) { flag.flag = true; M.flag = flag; }
       else { M.points = sites.map(p => Object.assign({}, p, { r: 32, hold: 0, done: false })); }
+    } else if (kind === 'battery') {
+      const s = BATTERY.start;
+      crew.forEach((t, i) => place(t, s[0] + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 14, s[1] - (t === lead ? 0 : 10), 0));
+      const all = foes(), front = all.filter(t => !t.spec.arty), guns = all.filter(t => t.spec.arty);
+      front.forEach((t, i) => { const p = BATTERY.line[i % BATTERY.line.length]; place(t, p[0], p[1], Math.PI); t.home = t.pos.clone(); });
+      M.groups = BATTERY.sites.map((site, g) => {
+        const list = guns.filter((t, i) => i % BATTERY.sites.length === g);
+        list.forEach((t, i) => { place(t, site[0] + (i - (list.length - 1) / 2) * 22, site[1] + (i % 2) * 18, Math.PI); t.home = t.pos.clone(); t.dorm = true; t.input.aim.set(t.pos.x, t.pos.y + 2, t.pos.z - 100); });
+        return { list, awake: false };
+      });
+      M.guns = guns; M.shellCap = BATTERY.cap; M.nextShot = 0;
+    } else if (kind === 'fortress') {
+      const W = TK.world, H = W.HALF;
+      // 壁: 門の所を空けて、短い区切りを並べる
+      M.walls = [];
+      for (const w of FORT.walls) {
+        const edges = [-H].concat(...w.gates.map(x => [x - FORT.gate / 2, x + FORT.gate / 2]), [H]);
+        for (let e = 0; e < edges.length; e += 2) {
+          const len = edges[e + 1] - edges[e], k = Math.ceil(len / 16);
+          for (let i = 0; i < k; i++) M.walls.push(W.addCover({ x: edges[e] + (i + 0.5) * len / k, z: w.z, hx: len / k / 2, hz: 2.5, h: 5.4 }));
+        }
+      }
+      TK.nav.build();
+      crew.forEach((t, i) => place(t, FORT.start[0] + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 14, FORT.start[1] - (t === lead ? 0 : 10), 0));
+      const all = foes(), take = f => all.filter(f);
+      const sets = [[take(t => t.id === 'fort_l_m'), FORT.light], [take(t => t.id === 'fort_h_m'), FORT.heavy], [take(t => t.spec.naval), FORT.naval], [take(t => t.spec.arty), FORT.spg], [take(t => !t.spec.foe), FORT.tank]];
+      for (const [list, spots] of sets) list.forEach((t, i) => { const p = spots[i % spots.length]; place(t, p[0], p[1], Math.PI); t.home = t.pos.clone(); t.dorm = true; t.input.aim.set(t.pos.x, t.pos.y + 2, t.pos.z - 100); });
+      const group = f => ({ list: all.filter(f), awake: false });
+      M.groups = [group(t => t.pos.z < 0), group(t => t.pos.z >= 0 && t.pos.z < 110), group(t => t.pos.z >= 110)];
+      M.navals = sets[2][0]; M.heavies = sets[1][0]; M.items = [];
     } else if (kind === 'sweep') {
       const xz = p => ({ x: p[0], z: p[1] }), s = xz(SWEEP.start), sites = SWEEP.sites.map(xz), n = sites.length;
       crew.forEach((t, i) => place(t, s.x + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 14, s.z - (t === lead ? 0 : 10), 0));
@@ -239,6 +277,18 @@ TK.missions = (function () {
         p.hold += dt;
         if (p.hold >= 5) { p.done = true; api.emit('objective', '占領 ' + M.points.filter(q => q.done).length + '/3'); }
       }
+    } else if (M.kind === 'battery' || M.kind === 'fortress') {
+      const crew = B.tanks.filter(t => t.team === 0 && !t.dead), wake = M.kind === 'battery' ? BATTERY.wake : FORT.wake;
+      for (const g of M.groups) {
+        if (g.awake || !g.list.some(t => t.lastHitAt !== undefined || crew.some(c => c.pos.distanceTo(t.pos) < wake))) continue;
+        g.awake = true;
+        for (const t of g.list) t.dorm = false;
+        api.emit('objective', M.kind === 'battery' ? '砲兵陣地が撃ち始めた' : '要塞の守りが動き出した');
+      }
+      if (M.kind === 'fortress') {
+        for (const t of M.heavies) if (t.dead && !t.dropped) { t.dropped = true; M.items.push({ x: t.pos.x, z: t.pos.z - 12 }); api.emit('objective', '要塞砲を撃破　回復アイテムが落ちた'); }
+        pickups();
+      }
     } else if (M.kind === 'sweep') {
       const crew = B.tanks.filter(t => t.team === 0 && !t.dead);
       for (const g of M.groups) {
@@ -329,6 +379,10 @@ TK.missions = (function () {
       case 'flagship':
         if (M.flag.dead) return { state: 'win' };
         return M.t > M.limit ? { state: 'lose', reason: 'late' } : null;
+      case 'battery':
+      case 'fortress':
+        if ((M.kind === 'battery' ? M.guns : M.navals).every(t => t.dead)) return { state: 'win' };
+        return M.t > M.limit ? { state: 'lose', reason: 'late' } : null;
       case 'capture':
         if (M.points.every(p => p.done)) return { state: 'win' };
         return M.t > M.limit ? { state: 'lose', reason: 'late' } : null;
@@ -360,6 +414,8 @@ TK.missions = (function () {
       }
       case 'siege': return '迎撃戦　第' + M.wave + '波/' + M.waves.length + '（' + M.waves[M.wave - 1].name + '）　残り ' + (M.queue.length ? '−' : clock(waveEnd() - M.waveT)) + '　敵 ' + foes().filter(t => !t.dead).length + ' 両' + (M.queue.length ? '（あと ' + M.queue.length + ' 両来る）' : '');
       case 'horde': return '大群　残り ' + clock(M.limit - M.t) + '　第' + M.wave + '波/' + HORDE.waves + '　敵を全滅させろ';
+      case 'battery': return '砲兵陣地　残り ' + clock(M.limit - M.t) + '　自走砲・ロケット砲 ' + M.guns.filter(t => !t.dead).length + ' 両';
+      case 'fortress': return '要塞攻略　残り ' + clock(M.limit - M.t) + '　艦砲塔の砲台 ' + M.navals.filter(t => !t.dead).length + ' 基' + (M.items.length ? '　回復アイテム（緑の＋）を拾える' : '');
       case 'sweep': {
         const live = foes().filter(t => !t.dead);
         return '掃討　残り ' + clock(M.limit - M.t) + '　敵 ' + live.length + ' 両' + (M.items.length ? '　回復アイテム（緑の＋）を拾える' : '');
@@ -402,6 +458,13 @@ TK.missions = (function () {
         const live = foes().filter(e => !e.dead && e !== M.flag), o = near(live.filter(e => !e.dorm)) || near(live.filter(e => Math.abs(e.pos.z - t.pos.z) < 500)) || M.flag, d = t.pos.distanceTo(o.pos), k = Math.max(0, (d - 40) / d);
         set(t.pos.x + (o.pos.x - t.pos.x) * k, t.pos.z + (o.pos.z - t.pos.z) * k);
       }
+    }
+    else if (M.kind === 'battery' || M.kind === 'fortress') {
+      const near = list => list.sort((a, b) => t.pos.distanceTo(a.pos) - t.pos.distanceTo(b.pos))[0];
+      const it = M.items && t.hp < t.spec.hp * 0.8 && M.items[0];
+      const live = (M.kind === 'battery' ? M.guns : foes()).filter(e => !e.dead), shown = near(live.filter(e => sees(t, e.pos))), o = shown || near(live);
+      if (it) set(it.x, it.z);
+      else if (o) { const d = t.pos.distanceTo(o.pos), k = shown ? Math.max(0, (d - 110) / d) : 1; set(t.pos.x + (o.pos.x - t.pos.x) * k, t.pos.z + (o.pos.z - t.pos.z) * k); }
     }
     else if (M.kind === 'sweep') {
       const near = list => list.sort((a, b) => t.pos.distanceTo(a.pos) - t.pos.distanceTo(b.pos))[0];

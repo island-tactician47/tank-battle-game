@@ -90,7 +90,7 @@ TK.game = (function () {
   // ------------------------------------------------ 出来事
   // 車両の形と材質は共有なので残し、1両ごとに作った目印と焼けた材質だけ捨てる
   const wreck = new THREE.MeshStandardMaterial({ color: 0x1c1a18, roughness: 1 });
-  function drop(v) { scene.remove(v.root); v.marker.geometry.dispose(); v.marker.material.dispose(); if (v.hullMat) v.hullMat.dispose(); if (v.bar) { v.bar.material.map.dispose(); v.bar.material.dispose(); } }
+  function drop(v) { if (v.base) { v.base.geometry.dispose(); v.base.userData.mat.dispose(); } scene.remove(v.root); v.marker.geometry.dispose(); v.marker.material.dispose(); if (v.hullMat) v.hullMat.dispose(); if (v.bar) { v.bar.material.map.dispose(); v.bar.material.dispose(); } }
   function events() {
     B.on.world = () => {
       for (const v of views.values()) drop(v);
@@ -105,6 +105,7 @@ TK.game = (function () {
       v.root.add(v.marker);
       if (!t.isPlayer) { v.bar = hpBar(); v.root.add(v.bar); }   // 自分の耐久は左上に出ている
       views.set(t, v); scene.add(v.root);
+      if (t.spec.naval) TK.missionView.naval(v);
     };
     B.on.remove = t => { const v = views.get(t); if (v) { drop(v); views.delete(t); } };
     const vol = p => Math.max(0, 1 - camera.position.distanceTo(p) / 320);
@@ -156,6 +157,7 @@ TK.game = (function () {
       const v = views.get(t);
       if (v) {
         for (const m of v.meshes) m.material = wreck;
+        if (v.wreck) v.wreck(wreck);                        // 艦砲塔の砲台は足した形も焼けた色にする
         v.turret.rotation.z = (Math.random() - 0.5) * 0.25; v.turret.position.y += 0.06; v.gun.rotation.x = 0.12;
         v.marker.visible = false;
         TK.hitfx.kill(v, t);

@@ -369,7 +369,8 @@ TK.combat = (function () {
 
     // 移動
     const dx = ai.goal.x - t.pos.x, dz = ai.goal.z - t.pos.z, gd = Math.hypot(dx, dz);
-    let want = Math.atan2(dx, dz), thr = gd > (ai.near || 7) ? (ai.free ? clamp(gd / 18, 0.35, 1) * (ai.pace || 1) : 1) : 0;
+    const via = TK.nav.way(t, ai.goal, B.time);            // 壁がある面: まっすぐ行けないときは道をたどる
+    let want = via ? Math.atan2(via[0] - t.pos.x, via[1] - t.pos.z) : Math.atan2(dx, dz), thr = gd > (ai.near || 7) ? (ai.free ? clamp(gd / 18, 0.35, 1) * (ai.pace || 1) : 1) : 0;
     if (thr) {
       if (ai.detour > 0) { ai.detour -= dt; want += ai.detourDir * 1.3; }
       // 行き先そのものが残骸に重なるときは、近くではそれを避けない（周りを回り続けないように）
@@ -442,7 +443,7 @@ TK.combat = (function () {
     s = s % 2147483646 + 1;
     rand = () => { s = (s * 48271) % 2147483647; return (s - 1) / 2147483646; };
     diff = DIFF[opt.difficulty] || DIFF.normal;
-    B.tanks = []; B.shells = []; B.arty = []; B.train = null; B.dora = null; B.yamato = null; B.time = 0; B.wave = 0; B.kills = 0; B.mode = opt.mode; B.state = 'fight'; B.player = null; B.lead = null; B.reason = ''; B.mission = null;
+    TK.nav.clear(); B.tanks = []; B.shells = []; B.arty = []; B.train = null; B.dora = null; B.yamato = null; B.time = 0; B.wave = 0; B.kills = 0; B.mode = opt.mode; B.state = 'fight'; B.player = null; B.lead = null; B.reason = ''; B.mission = null;
     W.generate(opt.stage, Math.floor(rand() * 1e9) + 1, opt.mission && opt.roster ? TK.missions.halfFor(opt.mission) : 200);
     if (opt.roster && opt.roster.foes.some(id => TK.byId[id].foe === 'train')) W.clearBand(TK.foes.railZ(), 5);
     emit('world');

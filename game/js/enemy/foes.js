@@ -28,6 +28,9 @@ TK.foes = (function () {
     if (!o || o.dead || t.reload > 0 || off > 0.12) return;
     const d = t.pos.distanceTo(o.pos);
     if (d < a.min || d > a.max) return;
+    // 砲兵陣地の面: 一斉に降ってくると避けようがないので、飛んでいる弾の数を抑えて、撃つ間をずらす
+    const M = B.mission;
+    if (M && M.shellCap) { if (new Set(B.arty.filter(q => q.from.team !== 0).map(q => q.from)).size >= M.shellCap || B.time < M.nextShot) return; M.nextShot = B.time + 1.2; }
     // 少し先を狙う（まっすぐ走り続けると当たりやすく、向きを変えれば外れる）
     const lead = o.v * a.dur * 0.5, err = rand() * diff.err * 2.5, ang = rand() * Math.PI * 2;
     const x = o.pos.x + Math.sin(o.heading) * lead + Math.sin(ang) * err, z = o.pos.z + Math.cos(o.heading) * lead + Math.cos(ang) * err;

@@ -8,7 +8,7 @@ TK.campaign = (function () {
 
   // ---- 保存と読み込み
   function fresh() {
-    const st = { v: 2, money: D.START.money, merit: 0, cleared: 0, next: 1, garage: [], crew: [], player: null, stats: { battles: 0, wins: 0, kills: 0 }, medals: 0, gauge: 0, siegeOpen: false };
+    const st = { v: 2, money: D.START.money, merit: 0, cleared: 0, next: 1, garage: [], crew: [], player: null, stats: { battles: 0, wins: 0, kills: 0 }, medals: 0, gauge: 0, siegeOpen: false, n42: 1 };
     st.player = add(st, D.START.tank).uid;
     return st;
   }
@@ -29,6 +29,8 @@ TK.campaign = (function () {
       for (const c of s.crew) if (c.tank === g.uid) c.tank = null;
       s.player = g.uid; save();
     }
+    // 40面までだったときの「全クリア」は、陸上大和に勝ったという意味。新しい40面（砲兵陣地）から遊べるようにする
+    if (!s.n42) { s.n42 = 1; if (s.cleared === 40) s.cleared = 39; save(); }
     if (s.medals === undefined) { s.medals = 0; s.gauge = 0; s.siegeOpen = false; }   // 迎撃戦を足す前の保存
     return s;
   }
