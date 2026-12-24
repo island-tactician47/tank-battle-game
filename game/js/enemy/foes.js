@@ -30,9 +30,23 @@ TK.foes = (function () {
     if (d < a.min || d > a.max) return;
     // 少し先を狙う（まっすぐ走り続けると当たりやすく、向きを変えれば外れる）
     const lead = o.v * a.dur * 0.5, err = rand() * diff.err * 2.5, ang = rand() * Math.PI * 2;
-    const m = B.muzzlePoint(t).pos;
     const x = o.pos.x + Math.sin(o.heading) * lead + Math.sin(ang) * err, z = o.pos.z + Math.cos(o.heading) * lead + Math.cos(ang) * err;
-    t.reload = t.reloadMax = t.spec.reload * diff.reload;
+    shoot(t, x, z, B, rand, emit, t.spec.reload * diff.reload);
+  }
+  // 自分が乗る自走砲: 照準した地点へ撃つ（届く距離に丸める）。車体の向きの都合で砲が向いていなければ撃たない
+  function aimAt(t) {
+    const a = t.spec.arty, p = t.input.aim, d = Math.hypot(p.x - t.pos.x, p.z - t.pos.z) || 1, k = clamp(d, a.min, a.max) / d;
+    return { x: t.pos.x + (p.x - t.pos.x) * k, z: t.pos.z + (p.z - t.pos.z) * k };
+  }
+  function launchAt(t, off, B, rand, emit) {
+    if (t.reload > 0 || off > 0.2) return false;
+    const p = aimAt(t);
+    shoot(t, p.x, p.z, B, rand, emit, t.spec.reload * (t.skill ? t.skill.reload : 1));
+    return true;
+  }
+  function shoot(t, x, z, B, rand, emit, reload) {
+    const a = t.spec.arty, m = B.muzzlePoint(t).pos;
+    t.reload = t.reloadMax = reload;
     t.recoil = 1;
     const base = { r: a.r, dmg: a.dmg, dur: a.dur, from: t, sx: m.x, sy: m.y, sz: m.z };
     if (!a.n) {
@@ -79,9 +93,10 @@ TK.foes = (function () {
   // ---- 装甲列車: 東西の線路の上を一定の速さで往復する。並びは 砲・機関車・砲
   const GAP = 11.6;
   const railZ = () => TK.world.HALF > 200 ? 60 : 40;
-  function trainStart(B) {
+  // from: 途中から出るときの端（-1 は西、1 は東）。指定がなければ中央から
+  function trainStart(B, from) {
     const cars = B.tanks.filter(t => t.spec.rail), loco = cars.find(t => t.spec.role === 'loco'), guns = cars.filter(t => t !== loco);
-    B.train = loco ? { z: railZ(), s: 0, v: 0, dir: 1, loco, guns, cars: [guns[0], loco, guns[1]].filter(Boolean), stopped: false } : null;
+    B.train = loco ? { z: railZ(), s: from ? from * (TK.world.HALF - 50) : 0, v: 0, dir: from ? -from : 1, loco, guns, cars: [guns[0], loco, guns[1]].filter(Boolean), stopped: false } : null;
   }
   function trainUpdate(B, dt, orient, emit) {
     const T = B.train;
@@ -119,5 +134,5 @@ TK.foes = (function () {
     }
     ai.goal.set(ai.hop.x, 0, ai.hop.z);
   }
-  return { wheeledGoal, spgAI, launch, update, dodge, railZ, trainStart, trainUpdate };
+  return { wheeledGoal, spgAI, launch, launchAt, aimAt, update, dodge, railZ, trainStart, trainUpdate };
 })();

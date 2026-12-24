@@ -123,7 +123,7 @@ TK.CAMPAIGN = (function () {
   const START = { money: 600, tank: 'chiha' }; // 最初は自分だけ（チハ）
 
   // ---- ほかのモードが開くのに要るクリア面数（仮）。チーム戦をいちばん先にする
-  const UNLOCK = { team: 5, solo: 10, history: 16, raid: 28 };
+  const UNLOCK = { team: 5, siege: 8, solo: 10, history: 16, raid: 28 };
 
   return { UNLOCK, power, PRICE, SELL, RANKS, MERIT, CREW, MAX_LEVEL, XP, levelOf, nextXp, skill, STAGES, KILL_PAY, LOSE_PAY, START };
 })();

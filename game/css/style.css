@@ -90,7 +90,7 @@ body.playing #rotate.show{display:block;bottom:auto;top:96px}
 body:not(.playing) #bossHud{display:none}
 
 /* キャンペーン */
-#camp,#hist{position:fixed;inset:0;background:rgba(8,11,8,.93);z-index:5;overflow-y:auto;touch-action:pan-y}
+#camp,#hist,#siege{position:fixed;inset:0;background:rgba(8,11,8,.93);z-index:5;overflow-y:auto;touch-action:pan-y}
 .campSheet{max-width:980px;margin:0 auto;padding:calc(12px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left))}
 .campSheet h1{font-size:22px;margin-bottom:6px}
 .campSheet h4{font-size:14px;margin:12px 0 6px}

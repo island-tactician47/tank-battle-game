@@ -14,6 +14,7 @@ TK.missions = (function () {
     withdraw: { name: '撤退戦', goal: '撤収の合図（75秒）まで追ってくる敵を食い止め、4分以内に南の端の味方陣地へ戻る' },
     horde: { name: '大群', goal: '10分以内に、3回に分けて押し寄せる旧式戦車の大群を全滅させる' },
     sweep: { name: '掃討', goal: '15分以内に、広い戦場に散らばる敵の部隊を全滅させる（部隊長を倒すと回復アイテムが落ちる）' },
+    siege: { name: '迎撃戦', goal: '3波の敵を凌ぎ切る（1波75秒。敵が多い波は出きってから30秒。全滅させると次の波が早く来る。自分がやられたら負け）' },
     flagship: { name: '旗艦撃破', goal: '12分以内に、戦場の奥にいる敵の旗艦（金色の目印）を撃破する' },
     capture: { name: '占領', goal: '12分以内に3か所の拠点を占領する（敵を追い出して、自分が5秒とどまる）' }
   };
@@ -25,6 +26,34 @@ TK.missions = (function () {
   const WD_OPEN = 75;                                                // 撤退戦: この秒数までは陣地へ戻っても勝ちにならない
   // 掃討: 半分の幅 420 の戦場。部隊どうしは 290m 以上離し、近づくまで眠っている
   const SWEEP = { half: 420, start: [0, -370], sites: [[-230, -90], [230, -110], [0, 90], [-250, 270], [240, 260]], pick: 10, heal: 0.5 };
+  const SIEGE = { at: [0, -30], heal: 0.25, spawn: 150, near: 120, gap: 6, tail: 30 };   // 迎撃戦: 隊の位置・波の合間の修理・敵が現れる距離
+  // 迎撃戦の波を出す。戦車は自分を目指し、自走砲とロケット砲車はその場から撃つ。要塞砲は動かない
+  // 敵の出る場所: 自分を中心に7列に広げ、奥へ重ねる。端に寄せられて目の前に出る向きは、回して選び直す
+  function siegeSpot(id, i, base) {
+    const lead = B.lead, H = TK.world.HALF - 20, clampH = v => Math.max(-H, Math.min(H, v)), spec = TK.byId[id];
+    const a = base + (i % 7 - 3) * 0.32, d = SIEGE.spawn + (spec.arty || spec.fixed ? 20 : 0) + Math.floor(i / 7) * 14;
+    let x, z, best = -1;
+    for (let k = 0; k < 8 && best < SIEGE.near; k++) {
+      const q = a + k * Math.PI / 4, px = clampH(lead.pos.x + Math.sin(q) * d), pz = clampH(lead.pos.z + Math.cos(q) * d), far = Math.hypot(px - lead.pos.x, pz - lead.pos.z);
+      if (far > best) { best = far; x = px; z = pz; }
+    }
+    return { x, z, heading: Math.atan2(lead.pos.x - x, lead.pos.z - z) };
+  }
+  // 次に出すひと組。列車の車両は分けない
+  function firstBatch(ids) {
+    let n = Math.min(ids.length, M.batch);
+    while (n < ids.length && TK.byId[ids[n]].rail) n++;
+    return ids.slice(0, n);
+  }
+  function release() { const ids = firstBatch(M.queue); M.queue = M.queue.slice(ids.length); siegeSpawn(ids); M.nextAt = M.waveT + M.every; if (!M.queue.length) M.outAt = M.waveT; }
+  // 波が終わる時刻: 75秒。敵が出きるのが遅い波は、出きってから30秒
+  const waveEnd = () => Math.max(M.waveSec, M.outAt + SIEGE.tail);
+  function siegeSpawn(ids) {
+    const base = (api.rand() - 0.5) * 2.4;
+    ids.forEach((id, i) => { const p = siegeSpot(id, i, base); siegeOrder(api.spawnAt(id, 1, p.x, p.z, p.heading)); });
+    if (ids.some(id => TK.byId[id].rail)) TK.foes.trainStart(B, B.lead.pos.x > 0 ? -1 : 1);     // 列車は自分から遠い側の端から来る
+  }
+  function siegeOrder(t) { t.home = null; if (!t.spec.arty && !t.spec.fixed && !t.spec.rail) t.goalPoint = B.lead.pos; }
   const HORDE = { waves: 3, next: [0, 100, 220], heal: 0.25 };                // 大群: この秒数か、残り2両以下で次の波
   const LIMIT = { horde: 600, sweep: 900, destroy: 600, escort: 420, recon: 300, withdraw: 240, flagship: 720, capture: 720 };          // これを過ぎたら負け（放置では勝てない）
   let B = null, api = null, M = null;
@@ -105,6 +134,13 @@ TK.missions = (function () {
         if (list[0]) list[0].leader = true;
         return { list, awake: false, dropped: false };
       });
+    } else if (kind === 'siege') {
+      crew.forEach((t, i) => place(t, SIEGE.at[0] + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 14, SIEGE.at[1] - (t === lead ? 0 : 10), 0));
+      M.waves = opt.waves; M.waveSec = opt.waveSec; M.batch = opt.batch; M.every = opt.every; M.heal = opt.heal; M.wave = 1; M.waveT = 0; M.nextAt = opt.every;
+      // 1波目の敵だけを残し、後の波は出番まで外す（顔ぶれは波の順に並んでいる）
+      // 列車は3両まとめて出すので、小分けの区切りに入れる
+      const first = firstBatch(opt.waves[0].ids), all = foes(), later = all.slice(first.length); M.queue = opt.waves[0].ids.slice(first.length); M.outAt = 0; if (later.length) hold(later);
+      foes().forEach((t, i) => { if (!t.spec.rail) { const p = siegeSpot(t.id, i, 0); place(t, p.x, p.z, p.heading); } siegeOrder(t); });
     } else if (kind === 'horde') {
       const parts = chunks(foes(), HORDE.waves);
       M.later = parts.slice(1).map(hold); M.wave = 1;
@@ -204,6 +240,18 @@ TK.missions = (function () {
         for (const c of crew) c.hp = Math.min(c.spec.hp, c.hp + Math.round(c.spec.hp * SWEEP.heal));
         api.emit('objective', '回復アイテムを拾った　味方の耐久が戻った');
       }
+    } else if (M.kind === 'siege') {
+      M.waveT += dt;
+      if (foes().some(t => t.lastHitBy === B.lead)) M.fought = true;
+      const clear = !foes().some(t => !t.dead);
+      if (M.queue.length && (M.waveT >= M.nextAt || (clear && M.waveT > SIEGE.gap))) release();
+      const over = !M.queue.length && (M.waveT >= waveEnd() || (M.waveT > SIEGE.gap && !foes().some(t => !t.dead)));
+      if (over && M.wave < M.waves.length) {
+        const w = M.waves[M.wave]; M.wave++; M.waveT = 0;
+        for (const c of B.tanks) if (c.team === 0 && !c.dead) c.hp = Math.min(c.spec.hp, c.hp + Math.round(c.spec.hp * M.heal));
+        M.queue = w.ids.slice(); release();
+        api.emit('objective', '第' + M.wave + '波: ' + w.name);
+      } else if (over) M.done = true;
     } else if (M.kind === 'horde') {
       const left = foes().filter(t => !t.dead).length;
       if (foes().some(t => t.lastHitBy === B.lead)) M.fought = true;     // 自分が一度も当てていなければ勝ちにならない（放置対策）
@@ -254,6 +302,9 @@ TK.missions = (function () {
       case 'recon':
         if (M.points.filter(p => p.done).length >= 2) return { state: 'win' };
         return M.t > M.limit ? { state: 'lose', reason: 'late' } : null;
+      case 'siege':
+        if (M.done) return M.fought || foes().some(t => t.lastHitBy === lead) ? { state: 'win' } : { state: 'lose', reason: 'idle' };
+        return null;
       case 'horde':
         if (allDead && M.wave >= HORDE.waves) return M.fought || foes().some(t => t.lastHitBy === lead) ? { state: 'win' } : { state: 'lose', reason: 'idle' };
         return M.t > M.limit ? { state: 'lose', reason: 'late' } : null;
@@ -287,6 +338,7 @@ TK.missions = (function () {
         const n = M.points.filter(p => p.done).length;
         return '偵察　残り ' + clock(M.limit - M.t) + '　' + n + '/2　青い円に入って旗を見ろ';
       }
+      case 'siege': return '迎撃戦　第' + M.wave + '波/' + M.waves.length + '（' + M.waves[M.wave - 1].name + '）　残り ' + (M.queue.length ? '−' : clock(waveEnd() - M.waveT)) + '　敵 ' + foes().filter(t => !t.dead).length + ' 両' + (M.queue.length ? '（あと ' + M.queue.length + ' 両来る）' : '');
       case 'horde': return '大群　残り ' + clock(M.limit - M.t) + '　第' + M.wave + '波/' + HORDE.waves + '　敵を全滅させろ';
       case 'sweep': {
         const live = foes().filter(t => !t.dead);
@@ -336,6 +388,11 @@ TK.missions = (function () {
       const it = t.hp < t.spec.hp * 0.8 && M.items[0];
       if (it) set(it.x, it.z);
       else { const live = foes().filter(e => !e.dead), o = near(live.filter(e => !e.dorm)) || near(live); if (o) { const d = t.pos.distanceTo(o.pos), k = Math.max(0, (d - 40) / d); set(t.pos.x + (o.pos.x - t.pos.x) * k, t.pos.z + (o.pos.z - t.pos.z) * k); } }
+    }
+    else if (M.kind === 'siege') {                              // 近い敵を追い、いなければ中央で待つ
+      const o = foes().filter(e => !e.dead).sort((a, b) => t.pos.distanceTo(a.pos) - t.pos.distanceTo(b.pos))[0];
+      const d = o ? t.pos.distanceTo(o.pos) : 0, k = o && d > 220 ? (d - 150) / d : 0;                 // 群れに突っ込まず、下がって構える
+      if (k) set(t.pos.x + (o.pos.x - t.pos.x) * k, t.pos.z + (o.pos.z - t.pos.z) * k); else set(SIEGE.at[0] + t.ai.side * 8, SIEGE.at[1]);
     }
     else if (M.kind === 'horde') {                              // 南側で待ち構え、最後の数両は探しに行く
       const live = foes().filter(e => !e.dead), o = M.wave >= HORDE.waves && live.length <= 3 && live[0];

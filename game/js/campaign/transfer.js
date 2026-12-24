@@ -3,15 +3,17 @@
 window.TK = window.TK || {};
 
 TK.transfer = (function () {
-  const HEAD = 'TK1';
+  const HEAD = 'TK2', OLD = 'TK1';      // TK2 は迎撃戦（勲章・ゲージ・改造）を足した形。TK1 も読める
   const sum = s => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0; return h.toString(16).padStart(8, '0'); };
 
   function encode() {
+    TK.siege.settle();                                       // 途中で抜けた分を数えてから写す
     const c = TK.campaign.state(), rec = TK.history.state().rec, at = uid => c.garage.findIndex(g => g.uid === uid);
     const d = {
       m: c.money, p: c.merit, c: c.cleared, g: c.garage.map(g => g.id), me: at(c.player),
       w: c.crew.map(x => [+x.uid.slice(1), x.xp, x.tank ? at(x.tank) : -1, x.kills, x.battles]),
       s: [c.stats.battles, c.stats.wins, c.stats.kills],
+      md: c.medals, ga: c.gauge, mo: c.garage.map((g, i) => [i].concat(Object.keys(TK.siege.UPGRADES).map(k => (g.mod && g.mod[k]) || 0))).filter(x => x.slice(1).some(v => v)),
       h: TK.HISTORY.filter(b => rec[b.id]).map(b => [b.id, rec[b.id].tries, rec[b.id].wins, rec[b.id].best])
     };
     const body = btoa(JSON.stringify(d)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -22,14 +24,14 @@ TK.transfer = (function () {
   function decode(code) {
     const D = TK.CAMPAIGN, parts = String(code).replace(/\s+/g, '').split('.');
     if (!parts[0]) return { error: 'コードを入れてください' };
-    if (/^TK\d+$/.test(parts[0]) && parts[0] !== HEAD) return { error: '新しい版のコードです。ゲームを更新してください' };
-    if (parts[0] !== HEAD || parts.length !== 3 || sum(parts[1]) !== parts[2]) return { error: 'コードが途中で切れているか、違っています。全部を写したか確かめてください' };
+    if (/^TK\d+$/.test(parts[0]) && parts[0] !== HEAD && parts[0] !== OLD) return { error: '新しい版のコードです。ゲームを更新してください' };
+    if ((parts[0] !== HEAD && parts[0] !== OLD) || parts.length !== 3 || sum(parts[1]) !== parts[2]) return { error: 'コードが途中で切れているか、違っています。全部を写したか確かめてください' };
     const bad = () => { throw new Error('bad'); };
     const int = (v, max = 1e9, min = 0) => Number.isInteger(v) && v >= min && v <= max ? v : bad();
     const list = (v, max) => Array.isArray(v) && v.length <= max ? v : bad();
     try {
       const d = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
-      const garage = list(d.g, 999).map((id, i) => Object.prototype.hasOwnProperty.call(D.PRICE, id) ? { uid: 'g' + (i + 1), id } : bad());
+      const garage = list(d.g, 999).map((id, i) => Object.prototype.hasOwnProperty.call(D.PRICE, id) || TK.siege.limited().some(t => t.id === id) ? { uid: 'g' + (i + 1), id } : bad());
       const n = garage.length, me = int(d.me, n - 1), cleared = int(d.c, D.STAGES.length), taken = new Set([me]);
       // 仲間はクリアした面の数で決まる
       const crew = D.CREW.map((m, k) => ({ uid: 'c' + (k + 1), name: m.name, xp: 0, tank: null, kills: 0, battles: 0, after: m.after })).filter(x => cleared >= x.after);
@@ -41,6 +43,9 @@ TK.transfer = (function () {
       }
       const [battles, wins, total] = list(d.s, 3);
       const campaign = { v: 2, money: int(d.m), merit: int(d.p), cleared, next: n + 1, garage, crew, player: garage[me].uid, stats: { battles: int(battles), wins: int(wins), kills: int(total) } };
+      campaign.medals = int(d.md || 0); campaign.gauge = int(d.ga || 0, TK.siege.GAUGE.max); campaign.siegeOpen = false;
+      for (const [i, ...lv] of list(d.mo || [], 999)) garage[int(i, n - 1)].mod = Object.fromEntries(Object.keys(TK.siege.UPGRADES).map((k, j) => [k, int(lv[j] || 0, TK.siege.LEVEL_LIMIT)]));
+      if (TK.byId[garage[me].id] === undefined || crew.some(x => x.tank && TK.byId[garage.find(g => g.uid === x.tank).id].arty)) bad();
       const rec = {};
       for (const [id, tries, won, best] of list(d.h, 99))
         if (TK.HISTORY.some(b => b.id === id)) rec[id] = { tries: int(tries), wins: int(won), best: int(best) };

@@ -186,7 +186,7 @@ TK.combat = (function () {
     let dmg, kind;
     if (!rico && ratio >= 1) { kind = 'pen'; dmg = s.dmg * (face === 'rear' ? 1.35 : face === 'side' ? 1.15 : 1); }
     else if (!rico && ratio > 0.72) { kind = 'partial'; dmg = s.dmg * 0.4; }
-    else { kind = 'bounce'; dmg = s.dmg * 0.1 + d.hp * (face === 'front' ? 0.025 : face === 'side' ? 0.065 : 0.1); }   // どんな相手にも少しは効く（実車どおりでは抜けない組み合わせがあるため、前は旧 1.2% から 2.5% に）
+    else { kind = 'bounce'; dmg = s.dmg * 0.1 + (d.baseHp || d.hp) * (face === 'front' ? 0.025 : face === 'side' ? 0.065 : 0.1); }   // どんな相手にも少しは効く（実車どおりでは抜けない組み合わせがあるため、前は旧 1.2% から 2.5% に）
     return { kind, dmg, rico, armor, deg };
   }
   // 水平に飛んできた弾が正面から当たったときの結果（確認用）
@@ -315,7 +315,7 @@ TK.combat = (function () {
       think(t); ai.think = (1.2 + rand() * 1.2) * (t.skill ? t.skill.react : 1);
       if (B.mission && t.crew === 'player') TK.missions.botGoal(t);       // 確認スクリプトで自分の車両を AI が動かすときだけ
     }
-    if (t.spec.foe === 'wheeled') TK.foes.wheeledGoal(t, dt, B);
+    if (t.spec.foe === 'wheeled' && t.team === 1) TK.foes.wheeledGoal(t, dt, B);
     steer(t, dt);
   }
   // 目標（ai.target）と行き先（ai.goal）に向けて、照準・移動・引っかかりの処理をする。
@@ -401,6 +401,19 @@ TK.combat = (function () {
     return makeTank(id, team, px, pz, heading, isPlayer);
   }
 
+  // 改造（車庫の1両ごと）。諸元は同じ車種で共有なので、写しを作ってから変える
+  function modify(t, mod) {
+    if (!t || !mod) return;
+    const S = TK.siege, max = cfg.siege ? S.LEVEL_LIMIT : S.CAMPAIGN_MOD_MAX;
+    const lv = k => S.pct(Math.min(max, mod[k] || 0)) / 100, s = t.spec;       // 段を割合に直す
+    const move = clamp(1 + lv('speed') - lv('armor') / 2, 0.5, 2);              // 防御は機動を下げる（下がりすぎ・上がりすぎは止める）
+    const power = 1 + lv('power');
+    t.spec = Object.assign({}, s, { reload: s.reload / (1 + lv('reload')), dmg: s.dmg * power, pen: s.pen * power,
+      hp: Math.round(s.hp * (1 + lv('armor'))), baseHp: s.hp,                    // 弾かれた弾の削りは、改造前の耐久で計算する
+      speed: s.speed * move, speedRoad: s.speedRoad * move, turn: s.turn * move, turnAcc: s.turnAcc * move });
+    if (s.arty) t.spec.arty = Object.assign({}, s.arty, { dmg: s.arty.dmg * power });
+    t.hp = t.spec.hp;
+  }
   // opt: {mode:'solo'|'team', stage, tank, size, difficulty, enemyNation, allyNation, seed, bots}
   function start(opt) {
     cfg = opt;
@@ -427,8 +440,9 @@ TK.combat = (function () {
       const R = opt.roster;
       if (B.player) B.player.crew = 'player';
       else { const p = spawnAt(opt.tank, 0, 0, pz, 0); p.crew = 'player'; p.skill = R.botSkill || null; }
+      modify(B.tanks.find(t => t.crew === 'player'), R.playerMod);
       B.lead = B.tanks.find(t => t.crew === 'player');            // 隊長車（自分）。やられたら隊は撤退して負け
-      R.allies.forEach((a, k) => { const i = k + 1, t = spawnAt(a.id, 0, (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 14, -155, 0); t.crew = a.crew; t.skill = a.skill; t.level = a.level || 1; t.slot = i; });
+      R.allies.forEach((a, k) => { const i = k + 1, t = spawnAt(a.id, 0, (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 14, -155, 0); t.crew = a.crew; t.skill = a.skill; t.level = a.level || 1; t.slot = i; modify(t, a.mod); });
       R.foes.forEach((id, i) => { const t = spawnAt(id, 1, (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 18, 145, Math.PI); t.home = t.pos.clone(); });
       TK.squad.start(B, { rand, canSee, steer, expect, DIFF });
       B.mission = null;
@@ -517,7 +531,7 @@ TK.combat = (function () {
       if (B.state !== 'fight') continue;
       if (t.spec.arty && t.ai) TK.foes.launch(t, off, B, rand, diff, emit);
       else if (t.ai && !t.spec.unarmed) (B.mode === 'raid' ? TK.raid.aiFire(t, off, B) : aiFire(t, off));
-      else if (t.input.fire) { fire(t); t.input.fire = false; }
+      else if (t.input.fire) { if (t.spec.arty) TK.foes.launchAt(t, off, B, rand, emit); else fire(t); t.input.fire = false; }
     }
     if (B.mode === 'raid') TK.raid.update(dt, B);
     updateShells(dt);

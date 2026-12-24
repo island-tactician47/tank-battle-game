@@ -53,7 +53,7 @@ TK.campaignUI = (function () {
   function seats(s) {
     const row = (key, label, cur, sub) => {
       const opts = (key === 'player' ? '' : '<option value=""' + (cur ? '' : ' selected') + '>乗らない（留守番）</option>') +
-        s.garage.map(g => { const w = who(g.uid); return '<option value="' + g.uid + '"' + (g.uid === cur ? ' selected' : '') + '>' + tname(g.id) + (w && g.uid !== cur ? '（' + esc(w) + 'と入れ替え）' : '') + '</option>'; }).join('');
+        s.garage.filter(g => key === 'player' || !TK.byId[g.id].arty).map(g => { const w = who(g.uid); return '<option value="' + g.uid + '"' + (g.uid === cur ? ' selected' : '') + '>' + tname(g.id) + (w && g.uid !== cur ? '（' + esc(w) + 'と入れ替え）' : '') + '</option>'; }).join('');
       const t = cur && K.tankOf(cur) ? TK.byId[K.tankOf(cur).id] : null;
       return '<div class="seat"><div class="who"><b>' + label + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '</div><div class="pick"><select data-act="seat" data-v="' + key + '">' + opts + '</select>' +
         '<small>' + (t ? stats(t) : '出撃しません') + '</small></div></div>';
@@ -74,7 +74,7 @@ TK.campaignUI = (function () {
     for (const g of s.garage) {
       const t = TK.byId[g.id], hold = K.holder(g.uid) || '';
       h += '<div class="card"><b>' + t.name + '</b><small>' + stats(t) + '</small><div class="cRow"><span class="rider">' + (hold ? '乗る人: ' + esc(who(g.uid)) : '空き（出撃画面で選べます）') + '</span>' +
-        (hold === 'player' ? '' : '<button data-act="sell" data-v="' + g.uid + '">売る ' + yen(Math.round(D.PRICE[g.id] * D.SELL / 10) * 10) + '</button>') + '</div></div>';
+        (hold === 'player' ? '' : D.PRICE[g.id] === undefined ? '<span class="rider">限定車両（売れません）</span>' : '<button data-act="sell" data-v="' + g.uid + '">売る ' + yen(Math.round(D.PRICE[g.id] * D.SELL / 10) * 10) + '</button>') + '</div></div>';
     }
     h += '</div><h4>購入（国の縛りなし・安い順）</h4><div class="cGrid">';
     const list = TK.TANKS.slice().sort((a, b) => D.PRICE[a.id] - D.PRICE[b.id]);
@@ -140,10 +140,10 @@ TK.campaignUI = (function () {
     for (const c of r.crew) L.push(c.name + '　経験 +' + c.gain + (c.lv > c.lv0 ? '　★ Lv' + c.lv + ' に上がった' : '　Lv' + c.lv) + (c.dead ? '（撃破された）' : ''));
     if (r.firstClear && r.allClear) L.push('★ 全ステージ制覇！');
     else if (r.firstClear) L.push('次のステージが開きました');
-    const NAME = { team: 'チーム戦', solo: '単独戦', history: '史実モード', raid: 'VS大和' };
+    const NAME = { team: 'チーム戦', solo: '単独戦', history: '史実モード', raid: 'VS大和', siege: '迎撃戦' };
     if (r.firstClear) for (const [m, n] of Object.entries(D.UNLOCK)) if (n === K.state().cleared) L.push('★ ' + NAME[m] + ' が遊べるようになった（メニューから）');
     return L.map(esc).join('<br>');
   }
 
-  return { open, close, init, result, draw };
+  return { open, close, init, result, draw, seats };
 })();

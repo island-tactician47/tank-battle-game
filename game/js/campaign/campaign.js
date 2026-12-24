@@ -8,7 +8,7 @@ TK.campaign = (function () {
 
   // ---- 保存と読み込み
   function fresh() {
-    const st = { v: 2, money: D.START.money, merit: 0, cleared: 0, next: 1, garage: [], crew: [], player: null, stats: { battles: 0, wins: 0, kills: 0 } };
+    const st = { v: 2, money: D.START.money, merit: 0, cleared: 0, next: 1, garage: [], crew: [], player: null, stats: { battles: 0, wins: 0, kills: 0 }, medals: 0, gauge: 0, siegeOpen: false };
     st.player = add(st, D.START.tank).uid;
     return st;
   }
@@ -29,6 +29,7 @@ TK.campaign = (function () {
       for (const c of s.crew) if (c.tank === g.uid) c.tank = null;
       s.player = g.uid; save();
     }
+    if (s.medals === undefined) { s.medals = 0; s.gauge = 0; s.siegeOpen = false; }   // 迎撃戦を足す前の保存
     return s;
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(s)); return true; } catch (e) { return false; /* 保存できない環境では、そのまま続ける */ } }
@@ -57,6 +58,7 @@ TK.campaign = (function () {
     const st = state(), g = tankOf(uid);
     if (!g) return '車両がありません';
     if (holder(uid) === 'player') return '自分が乗っている車両は売れません';
+    if (D.PRICE[g.id] === undefined) return '限定車両は売れません';
     const c = st.crew.find(c => c.tank === uid); if (c) c.tank = null;
     st.garage = st.garage.filter(x => x !== g);
     st.money += Math.round(D.PRICE[g.id] * D.SELL / 10) * 10; save(); return true;
@@ -66,8 +68,10 @@ TK.campaign = (function () {
     const st = state(), was = holder(uid);
     const mine = who === 'player' ? st.player : (st.crew.find(c => c.uid === who) || {}).tank || null;
     if (was === 'player' && who !== 'player' && !mine) return '自分の乗る戦車がなくなるので選べません';
+    if (who !== 'player' && TK.byId[tankOf(uid).id].arty) return '自走砲に仲間は乗れません';
     if (who === 'player') st.player = uid; else st.crew.find(c => c.uid === who).tank = uid;
-    if (was && was !== who) { if (was === 'player') st.player = mine; else st.crew.find(c => c.uid === was).tank = mine; }
+    if (was && was !== who && was !== 'player' && mine && TK.byId[tankOf(mine).id].arty) st.crew.find(c => c.uid === was).tank = null;   // 入れ替えで仲間が自走砲に乗らないように
+    else if (was && was !== who) { if (was === 'player') st.player = mine; else st.crew.find(c => c.uid === was).tank = mine; }
     save(); return true;
   }
 
@@ -79,7 +83,7 @@ TK.campaign = (function () {
     const st = state(), stg = D.STAGES[i];
     return {
       mode: 'team', stage: stg.stage, difficulty: 'easy', tank: tankOf(st.player).id, size: 1 + team().length,
-      roster: { allies: team().map(c => ({ id: tankOf(c.tank).id, crew: c.uid, level: level(c), skill: D.skill(level(c)) })), foes: stg.foes.slice() },
+      roster: { playerMod: tankOf(st.player).mod, allies: team().map(c => ({ id: tankOf(c.tank).id, mod: tankOf(c.tank).mod, crew: c.uid, level: level(c), skill: D.skill(level(c)) })), foes: stg.foes.slice() },
       mission: stg.mission, campaign: { stage: i }, seed: Math.floor(Math.random() * 1e9) + 1
     };
   }

@@ -1,0 +1,163 @@
+// 戦車戦 - 迎撃戦: 3波の敵を凌ぐモード。達人ゲージ・勲章・限定車両・改造（画面には触らない。画面は siege/ui.js）
+//  保存はキャンペーンと同じ場所（medals・gauge・siegeOpen と、車庫の1両ごとの mod）。勝ち負けで変わるのは勲章とゲージだけ（資金と戦功は増えない）
+window.TK = window.TK || {};
+
+TK.siege = (function () {
+  const K = TK.campaign, D = TK.CAMPAIGN;
+  const ERAS = ['ww2', 'cold', 'modern'];
+  const GAUGE = { win: 12, lose: 6, max: 400 };
+  // 改造（車庫の1両ごと）。迎撃戦は8段まで、キャンペーンは3段目まで効く
+  // 改造（車庫の1両ごと、50段までは1段で1%、限界突破した51段目からは0.5%）。上限はなく、迎撃戦では全段、キャンペーンでは10段まで効く
+  const UPGRADES = { reload: { name: '装填', note: '撃てる回数が増える' }, power: { name: '火力', note: '威力と貫徹が上がる' }, armor: { name: '防御', note: '耐久が上がる。1段ごとに機動が0.5%下がる' }, speed: { name: '機動', note: '速度と旋回が上がる（防御で下がった分を差し引いて+100%まで）' } };
+  const CAMPAIGN_MOD_MAX = 10, BREAK_AT = 50, SPEED_MAX = 100, LEVEL_LIMIT = 100000;
+  const pct = lv => Math.min(lv, BREAK_AT) + Math.max(0, lv - BREAK_AT) * 0.5;      // lv 段で何%上がるか
+  // 機動の合計の増減（%）。防御で下がった分は、機動の段を足せば取り戻せる
+  const move = g => pct(level(g, 'speed')) - pct(level(g, 'armor')) / 2;
+  // その車両がいま上げられる最大の段。機動は合計が+100%になる所まで
+  function maxOf(key, g) {
+    if (key !== 'speed') return LEVEL_LIMIT;
+    const want = SPEED_MAX + pct(level(g, 'armor')) / 2;
+    return Math.min(LEVEL_LIMIT, Math.ceil(want <= BREAK_AT ? want : BREAK_AT + (want - BREAK_AT) * 2));
+  }
+  // lv 段（0から）の次の1段の値段: 10段ごとに倍、31〜50段は16。51段目からは32（上がり幅が半分なので実質4倍）、101段目からは64
+  const costOf = lv => lv < 10 ? 2 : lv < 20 ? 4 : lv < 30 ? 8 : lv < BREAK_AT ? 16 : lv < 100 ? 32 : 64;
+  const MEDAL_RATE = 1.2;
+  const WAVE_SEC = 75;
+  const TUNE = { batch: 3, every: 18, lo: 0.05, hi: 0.1, pow: 1.7, heal: 0.5 };
+  // ゲージ50ごとの8段階。段階が上がるたびに、いやらしい編成が1つずつ増える
+  const TIER_NAME = ['見習い', '一人前', '熟練', '精鋭', '達人', '師範', '名人', '伝説'];
+  // 敵は能力を底上げせず、数で押してくる。4両の隊で出てくる数（3波の合計）
+  const countOf = g => 8 + 52 * Math.pow(g / GAUGE.max, TUNE.pow);    // ゲージ0で8両、400で60両（増え方は後半寄り）
+  // 1波の敵は少しずつ出る（batch 両ずつ every 秒ごと。全部倒せばすぐ次）。lo・hi は車両の強さの範囲がゲージで上がる幅
+
+  // ---- 限定車両: 敵専用の装輪戦車と自走砲。勲章と交換する（資金では買えない・売れない）
+  const COST = { wheeled: { ww2: 30, cold: 45, modern: 60 }, spg: { ww2: 40, cold: 60, modern: 80 } };
+  const limited = () => TK.FOE_TANKS.filter(t => t.foe === 'wheeled' || t.foe === 'spg');
+  const price = id => { const t = TK.byId[id]; return t && COST[t.foe] ? COST[t.foe][t.era] : undefined; };
+
+  // 交換できるのは、キャンペーンでその車両が敵に出る面をクリアしてから
+  const needs = id => D.STAGES.findIndex(s => s.foes.includes(id)) + 1;      // 面の番号（1から）
+  const released = id => needs(id) > 0 && K.state().cleared >= needs(id);
+
+  const gauge = () => K.state().gauge;
+  const medals = () => K.state().medals;
+  const tier = g => Math.min(TIER_NAME.length - 1, Math.floor(g / 50));
+
+  function trade(id) {
+    const st = K.state(), p = price(id);
+    if (p === undefined) return '交換できない車両です';
+    if (!released(id)) return 'キャンペーンの' + needs(id) + '面をクリアすると交換できます';
+    if (st.garage.some(g => g.id === id)) return 'もう持っています';
+    if (st.medals < p) return '勲章が足りません';
+    st.medals -= p; st.garage.push({ uid: 'g' + st.next++, id }); K.save(); return true;
+  }
+  const level = (g, key) => (g.mod && g.mod[key]) || 0;
+  // count 段まで、勲章が足りるだけ上げる
+  function upgrade(uid, key, count) {
+    const st = K.state(), g = K.tankOf(uid);
+    if (!g || !UPGRADES[key]) return '車両がありません';
+    let lv = level(g, key), done = 0;
+    while (done < (count || 1) && lv < maxOf(key, g) && st.medals >= costOf(lv)) { st.medals -= costOf(lv); lv++; done++; }
+    if (!done) return lv >= maxOf(key, g) ? 'これ以上は改造できません' : '勲章が足りません';
+    g.mod = Object.assign({}, g.mod, { [key]: lv }); K.save(); return true;
+  }
+  // count 段ぶんの値段
+  const priceOf = (lv, count) => { let n = 0; for (let i = 0; i < count; i++) n += costOf(lv + i); return n; };
+
+  // ---- 敵の編成。地形を先に決め、その地形に出せる組み合わせだけを引く（装輪戦車は市街と草原、列車は草原と砂漠）
+  const STAGES = ['plain', 'town', 'desert', 'snow', 'forest'];
+  const WHEEL_OK = { plain: 1, town: 1 }, TRAIN_OK = { plain: 1, desert: 1 };
+  const COMPS = {
+    tank: { name: '戦車の群れ', tier: 0 },
+    wheel: { name: '装輪車の群れ', tier: 1, ok: s => WHEEL_OK[s] },
+    spg: { name: '戦車と自走砲', tier: 2 },
+    rocket: { name: 'ロケット砲車の支援', tier: 3 },
+    fort: { name: '要塞砲陣地', tier: 4 },
+    train: { name: '装甲列車', tier: 5, ok: s => TRAIN_OK[s] },
+    bastion: { name: '重要塞と砲兵陣地', tier: 6 },
+    ironline: { name: '装甲列車と砲兵', tier: 7, ok: s => TRAIN_OK[s] }
+  };
+  const isTrain = k => k === 'train' || k === 'ironline';
+  // いまの段階と、その3つ下までの組み合わせから引く（低い段階の組は出なくなっていく）
+  const pool = (t, stage) => { const list = Object.keys(COMPS).filter(k => COMPS[k].tier <= t && COMPS[k].tier >= t - 3 && (!COMPS[k].ok || COMPS[k].ok(stage))); return list.length ? list : ['tank']; };
+
+  function makeWaves(g, era, stage, crew, rand) {
+    const pick = list => list[Math.floor(rand() * list.length)];
+    const tanks = TK.TANKS.filter(t => t.era === era && t.id !== 'maus').sort((a, b) => D.power(a) - D.power(b));
+    const q = Math.min(1, g / 250);
+    const lo = Math.floor((0.05 + TUNE.lo * q) * (tanks.length - 1)), hi = Math.ceil((0.45 + TUNE.hi * q) * (tanks.length - 1));
+    const tank = () => tanks[lo + Math.floor(rand() * (hi - lo + 1))].id;
+    const foes = f => TK.FOE_TANKS.filter(t => t.foe === f && t.era === era);
+    const sfx = { ww2: '', cold: '_c', modern: '_m' }[era];
+    const total = Math.max(3, Math.round(countOf(g) * crew / 4));
+    let trains = 0;
+    return [0, 1, 2].map(w => {
+      const n = Math.max(1, Math.floor(total / 3) + (w >= 3 - total % 3 ? 1 : 0));   // 余りは後の波へ
+      const can = pool(tier(g), stage).filter(k => !isTrain(k) || (!trains && w > 0));
+      const kind = pick(can.length ? can : ['tank']);
+      const ids = [];
+      if (kind === 'wheel') for (let i = 0; i < n; i++) ids.push(pick(foes('wheeled')).id);
+      else {
+        if (isTrain(kind)) { trains++; ids.push('train_gun' + sfx, 'train_loco' + sfx, 'train_gun' + sfx); }
+        if (kind === 'ironline') ids.push(foes('rocket')[0].id);
+        if (kind === 'spg') for (let i = 0; i < (n >= 5 ? 2 : 1); i++) ids.push(pick(foes('spg')).id);
+        if (kind === 'rocket') ids.push(foes('rocket')[0].id);
+        if (kind === 'fort') ids.push('fort_l' + sfx, pick(foes('spg')).id);
+        if (kind === 'bastion') { ids.push('fort_h' + sfx, pick(foes('spg')).id); if (n >= 5) ids.push(pick(foes('spg')).id); }
+        const extra = isTrain(kind) ? Math.max(n, ids.length + 1) : n;          // 列車の3両も数に含める
+        while (ids.length < extra) ids.push(kind === 'rocket' && WHEEL_OK[stage] ? pick(foes('wheeled')).id : tank());
+      }
+      return { kind, name: COMPS[kind].name, ids };
+    });
+  }
+
+  // ---- 出撃。途中で抜けた戦い（メニューへ・最初から・閉じた）は、次に開くときに負けとして数える
+  function settle() {
+    const st = K.state();
+    if (!st.siegeOpen) return false;
+    st.siegeOpen = false; st.gauge = Math.max(0, st.gauge - GAUGE.lose); K.save(); return true;
+  }
+  const lineUp = () => [{ who: 'player', uid: K.state().player }].concat(K.team().map(c => ({ who: c, uid: c.tank })));
+  // 敵の時代は、隊の中でいちばん新しい戦車に合わせる
+  //  ゲージ100からは冷戦以降、200からは現代の敵（隊のほうが新しければそれに合わせる）
+  const teamEra = () => ERAS[Math.max(Math.min(2, Math.floor(K.state().gauge / 100)), ...lineUp().map(m => ERAS.indexOf(TK.byId[K.tankOf(m.uid).id].era)))];
+  function battleOpt(forced) {
+    settle();
+    const st = K.state(), team = K.team(), me = K.tankOf(st.player), seed = Math.floor(Math.random() * 1e9) + 1;
+    let s = seed % 2147483646 + 1; const rand = () => (s = s * 48271 % 2147483647) / 2147483647; rand(); rand();
+    const stage = (forced && forced.stage) || STAGES[Math.floor(rand() * STAGES.length)];
+    const waves = makeWaves(st.gauge, teamEra(), stage, 1 + team.length, rand);
+    return {
+      mode: 'team', stage, difficulty: 'easy', tank: me.id, size: 1 + team.length, mission: 'siege', seed, siege: { gauge: st.gauge }, waves, waveSec: WAVE_SEC, batch: TUNE.batch, every: TUNE.every, heal: TUNE.heal,
+      roster: {
+        playerMod: me.mod,
+        allies: team.map(c => { const g = K.tankOf(c.tank); return { id: g.id, mod: g.mod, crew: c.uid, level: K.level(c), skill: D.skill(K.level(c)) }; }),
+        foes: [].concat(...waves.map(w => w.ids))
+      }
+    };
+  }
+  const begin = () => { K.state().siegeOpen = true; K.save(); };
+
+  // ---- 終わったら: 勲章とゲージ。仲間の経験値はキャンペーンと同じ
+  function finish(B) {
+    const st = K.state(), win = B.state === 'win', before = st.gauge, waves = B.mission.wave;
+    const mine = B.tanks.filter(t => t.team === 0 && t.crew);
+    const kills = mine.reduce((n, t) => n + (t.kills || 0), 0);
+    const gain = B.reason === 'idle' ? 0 : Math.round((win ? 10 + before / 10 + kills / 2 : 5 + waves * 3 + kills / 4) * MEDAL_RATE);    // 当てずに終わったら0
+    st.medals += gain;
+    st.gauge = Math.max(0, Math.min(GAUGE.max, before + (win ? GAUGE.win : -GAUGE.lose)));
+    st.siegeOpen = false;
+    const crew = [];
+    for (const t of mine) {
+      if (t.crew === 'player') continue;
+      const c = st.crew.find(c => c.uid === t.crew); if (!c) continue;
+      const lv0 = K.level(c), xp = D.XP.battle + (t.kills || 0) * D.XP.kill + (t.dead ? 0 : D.XP.survive) + (win ? D.XP.win : 0);
+      c.xp += xp; c.kills += t.kills || 0; c.battles++;
+      crew.push({ name: c.name, gain: xp, lv0, lv: K.level(c) });
+    }
+    K.save();
+    return { win, kills, waves, gain, medals: st.medals, before, gauge: st.gauge, crew };
+  }
+
+  return { needs, released, GAUGE, UPGRADES, CAMPAIGN_MOD_MAX, BREAK_AT, pct, LEVEL_LIMIT, maxOf, move, costOf, priceOf, STAGES, COMPS, TIER_NAME, limited, price, gauge, medals, tier, trade, level, upgrade, makeWaves, settle, teamEra, battleOpt, begin, finish };
+})();
