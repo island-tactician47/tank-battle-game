@@ -14,6 +14,7 @@ TK.missions = (function () {
     withdraw: { name: '撤退戦', goal: '撤収の合図（75秒）まで追ってくる敵を食い止め、4分以内に南の端の味方陣地へ戻る' },
     horde: { name: '大群', goal: '10分以内に、3回に分けて押し寄せる旧式戦車の大群を全滅させる' },
     sweep: { name: '掃討', goal: '15分以内に、広い戦場に散らばる敵の部隊を全滅させる（部隊長を倒すと回復アイテムが落ちる）' },
+    dora: { name: '列車砲', goal: '10分以内に、谷の奥の80cm列車砲ドーラを撃ち壊す（遠くからは抜けない。壁の陰を伝って近づけ。砲の基部が弱い）' },
     siege: { name: '迎撃戦', goal: '3波の敵を凌ぎ切る（1波75秒。敵が多い波は出きってから30秒。全滅させると次の波が早く来る。自分がやられたら負け）' },
     flagship: { name: '旗艦撃破', goal: '12分以内に、戦場の奥にいる敵の旗艦（金色の目印）を撃破する' },
     capture: { name: '占領', goal: '12分以内に3か所の拠点を占領する（敵を追い出して、自分が5秒とどまる）' }
@@ -77,7 +78,7 @@ TK.missions = (function () {
   const inZone = (t, z) => !t.dead && Math.hypot(t.pos.x - z.x, t.pos.z - z.z) < z.r;
   // 道沿いの x（草原・森は土の道、ほかはゆるい曲線）
   const routeX = z => TK.world.pathX(z);
-  const halfFor = kind => kind === 'sweep' ? SWEEP.half : kind === 'flagship' || kind === 'capture' ? BIG : 200;
+  const halfFor = kind => kind === 'sweep' ? SWEEP.half : kind === 'flagship' || kind === 'capture' ? BIG : kind === 'dora' ? 240 : 200;
   // この面で出る敵の数（base は面の顔ぶれの数。stage はキャンペーンの面の番号、史実モードは undefined）
   function enemyCount(kind, stage, base) {
     if (stage === undefined) return base;                        // 史実モードは史実の顔ぶれのまま
@@ -97,6 +98,7 @@ TK.missions = (function () {
     const kind = KINDS[opt.mission] ? opt.mission : 'destroy';
     M = B.mission = { kind, name: KINDS[kind].name, goal: KINDS[kind].goal, t: 0, limit: LIMIT[kind] || 0 };
     const crew = B.tanks.filter(t => t.team === 0), lead = B.lead, rand = api.rand;
+    if (kind === 'dora') { TK.dora.start(B, api, M); return; }
     // 敵を足す（先頭の1両＝いちばん強い車両は増やさない）
     const ids = opt.roster.foes, want = enemyCount(kind, opt.campaign && opt.campaign.stage, ids.length);
     const base = ids.slice(1).filter(id => !TK.byId[id].foe), more = base.length ? base : ids.slice(0, 1);   // 増やすのは普通の戦車だけ
@@ -185,6 +187,7 @@ TK.missions = (function () {
 
   // 毎フレーム: 時間・拠点の取り合い・偵察・トラックの到着
   function update(dt) {
+    if (M.kind === 'dora') { M.t += dt; TK.dora.update(dt); return; }
     if (!M || B.state !== 'fight') return;
     M.t += dt;
     const lead = B.lead;
@@ -288,6 +291,7 @@ TK.missions = (function () {
     if (!alive[0]) return { state: 'lose', reason: '' };
     const allDead = !alive[1];
     switch (M.kind) {
+      case 'dora': return TK.dora.judge();
       case 'defend':
         if (M.capture >= 1) return { state: 'lose', reason: 'captured' };
         if (allDead && M.wave >= DEF.waves.length && inZone(lead, M.zone) && M.inside >= 30) return { state: 'win' };
@@ -329,6 +333,7 @@ TK.missions = (function () {
     if (!M) return '';
     const lead = B.lead;
     switch (M.kind) {
+      case 'dora': return TK.dora.status();
       case 'defend': {
         const inside = lead && inZone(lead, M.zone);
         return '拠点防衛　残り ' + clock(M.time - M.t) + '　拠点にいた ' + Math.floor(M.inside) + '/' + M.time * DEF.need + '秒　奪われ度 ' + Math.round(M.capture * 100) + '%' + (inside ? '' : '　拠点（黄色の円）に入れ！');

@@ -62,12 +62,21 @@ TK.combat = (function () {
   }
   // 自走砲の爆風で受けるダメージ
   function damage(t, from, dmg) {
+    if (t.spec.weak) return;                            // ドーラは曲射の爆風では壊れない（遠くからの曲射で勝てないように）
     if (from.team !== 0) dmg *= diff.dmg;
     dmg = Math.max(2, Math.round(dmg));
     t.hp -= dmg;
     if (t.ai) { t.ai.hitBy = from; t.ai.think = Math.min(t.ai.think, 0.3); }
     t.lastHitBy = from; t.lastHitAt = B.time;
     emit('hit', t, from, { kind: 'pen', dmg, face: 'top', part: 'hull', arty: true });
+    if (t.hp <= 0) killed(t, from, blowsOff(t, t.pos));
+  }
+
+  // 任務の爆発（ドーラ）: 難しさの倍率をかけない
+  function blast(t, from, dmg) {
+    t.hp -= Math.max(2, Math.round(dmg));
+    t.lastHitBy = from; t.lastHitAt = B.time;
+    emit('hit', t, from, { kind: 'pen', dmg: Math.round(dmg), face: 'top', part: 'hull', arty: true });
     if (t.hp <= 0) killed(t, from, blowsOff(t, t.pos));
   }
 
@@ -92,7 +101,7 @@ TK.combat = (function () {
     d.y += 0.5 * G * tm * tm;
     d.applyQuaternion(_qa.copy(t.quat).invert());
     const wantY = Math.atan2(d.x, d.z);
-    const wantP = t.spec.arty ? t.spec.elev * DEG : clamp(Math.atan2(d.y, Math.hypot(d.x, d.z)), -9 * DEG, 20 * DEG);   // 自走砲は高く構える
+    const wantP = t.spec.arty ? t.spec.elev * DEG : clamp(Math.atan2(d.y, Math.hypot(d.x, d.z)), -9 * DEG, (t.spec.maxElev || 20) * DEG);   // 自走砲は高く構える
     const rate = t.spec.trav * DEG;
     const arc = t.spec.arc, yawTo = arc ? clamp(wantY, -arc[1] * DEG, arc[0] * DEG) : wantY;   // 固定式の自走砲は振れる範囲だけ
     const dy = wrap(yawTo - t.ty);
@@ -156,6 +165,10 @@ TK.combat = (function () {
     _a.copy(a).sub(t.pos).applyQuaternion(_qa); _b.copy(b).sub(t.pos).applyQuaternion(_qa);
     let best = slabHit(_a, _b, [-s.W / 2, 0.1, -s.L / 2], [s.W / 2, p.deck, s.L / 2]);
     if (best) best.part = 'hull';
+    if (s.ends) {                                              // ドーラの前後の低い台車（中央の高い車体より長い）
+      const e = slabHit(_a, _b, [-s.W / 2, 0.1, -s.ends[0]], [s.W / 2, s.ends[1], s.ends[0]]);
+      if (e && (!best || e.t < best.t)) { best = e; best.part = 'hull'; }
+    }
     const off = new V3(0, p.deck, p.tz);
     const ta = _a.clone().sub(off).applyAxisAngle(_up, -t.ty), tb = _b.clone().sub(off).applyAxisAngle(_up, -t.ty);
     // 砲塔の箱: Blender 製は形から測った範囲、簡易版は寸法表から
@@ -195,16 +208,22 @@ TK.combat = (function () {
     return outcome(s, d, part, face, face === 'top' ? 1 : Math.cos(pl.slope), 0.5);
   }
   // 撃破のとき砲塔が吹き飛ぶか（約3回に1回）。見た目用なので乱数は使わない（使うと以後の展開が変わる）
-  const blowsOff = (t, at) => t.id !== 'truck' && !t.spec.rail && Math.abs(Math.round(at.x * 97 + at.z * 53 + B.time * 31)) % 3 === 0;
+  const blowsOff = (t, at) => t.id !== 'truck' && !t.spec.rail && !t.spec.weak && Math.abs(Math.round(at.x * 97 + at.z * 53 + B.time * 31)) % 3 === 0;
   function applyHit(shell, t, hit, point) {
     const from = shell.from, s = from.spec;
     if (t.team === from.team) { emit('impact', point, 'armor'); return; }   // 味方撃ちは無効
     const pl = t.spec.plates[hit.part][hit.face];
     const cos = Math.abs(hit.dir.dot(plateNormal(hit.face, hit.sign, pl.slope)));
     const r = outcome(s, t.spec, hit.part, hit.face, cos, rand());
+    // ドーラは、遠くからでは抜けず、弾かれた弾の削りもない
+    if (t.spec.weak && (r.kind === 'bounce' || TK.dora.far(from, t))) { emit('impact', point, 'bounce'); emit('hit', t, from, { kind: 'bounce', dmg: 0, face: hit.face, part: hit.part, armor: Math.round(r.armor), deg: Math.round(r.deg), point: point.clone(), way: shell.vel.clone().normalize(), cal: s.cal }); return; }
     const kind = r.kind;
     let dmg = r.kind === 'pen' ? r.dmg * (0.85 + rand() * 0.3) : r.dmg;
     if (from.team !== 0) dmg *= diff.dmg;
+    if (t.spec.weak && hit.part === 'turret' && hit.face === 'front') {       // 砲の基部に正面から当てると大ダメージ
+      const lp = point.clone().sub(t.pos).applyQuaternion(t.quat.clone().invert()), k = TK.dora.BASE;
+      if (Math.abs(lp.x) < k.x && lp.y < t.p.deck + k.h) dmg *= 2;
+    }
     dmg = Math.max(2, Math.round(dmg));
     t.hp -= dmg;
     if (t.ai && !t.dead) { t.ai.hitBy = from; t.ai.think = Math.min(t.ai.think, 0.3); }
@@ -421,7 +440,7 @@ TK.combat = (function () {
     s = s % 2147483646 + 1;
     rand = () => { s = (s * 48271) % 2147483647; return (s - 1) / 2147483646; };
     diff = DIFF[opt.difficulty] || DIFF.normal;
-    B.tanks = []; B.shells = []; B.arty = []; B.train = null; B.time = 0; B.wave = 0; B.kills = 0; B.mode = opt.mode; B.state = 'fight'; B.player = null; B.lead = null; B.reason = ''; B.mission = null;
+    B.tanks = []; B.shells = []; B.arty = []; B.train = null; B.dora = null; B.time = 0; B.wave = 0; B.kills = 0; B.mode = opt.mode; B.state = 'fight'; B.player = null; B.lead = null; B.reason = ''; B.mission = null;
     W.generate(opt.mode === 'raid' ? 'coast' : opt.stage, Math.floor(rand() * 1e9) + 1, opt.mission && opt.roster ? TK.missions.halfFor(opt.mission) : 200);
     if (opt.roster && opt.roster.foes.some(id => TK.byId[id].foe === 'train')) W.clearBand(TK.foes.railZ(), 5);
     emit('world');
@@ -446,7 +465,7 @@ TK.combat = (function () {
       R.foes.forEach((id, i) => { const t = spawnAt(id, 1, (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 18, 145, Math.PI); t.home = t.pos.clone(); });
       TK.squad.start(B, { rand, canSee, steer, expect, DIFF });
       B.mission = null;
-      if (opt.mission) TK.missions.start(B, opt, { rand, steer, emit, spawnAt });
+      if (opt.mission) TK.missions.start(B, opt, { rand, steer, emit, spawnAt, orient, blast });
       TK.foes.trainStart(B); TK.foes.trainUpdate(B, 0, orient, emit);
     } else if (opt.mode === 'team') {
       const size = opt.size || 5;
@@ -522,7 +541,7 @@ TK.combat = (function () {
       if (t.dead) continue;
       t.reload = Math.max(0, t.reload - dt);
       t.recoil = Math.max(0, t.recoil - dt * 3);
-      if (t.ai) { if (B.state === 'fight' && !t.dorm) (B.mode === 'raid' ? TK.raid.ai(t, dt, B) : t.convoy ? TK.missions.truckAI(t, dt) : t.spec.arty ? TK.foes.spgAI(t, dt, B, steer) : t.squad ? TK.squad.ai(t, dt, B) : runAI(t, dt)); else { t.input.throttle = t.input.steer = 0; } }
+      if (t.ai) { if (B.state === 'fight' && !t.dorm) (B.mode === 'raid' ? TK.raid.ai(t, dt, B) : t.convoy ? TK.missions.truckAI(t, dt) : B.dora && t.team === 0 ? TK.dora.ai(t, dt) : t.spec.arty ? TK.foes.spgAI(t, dt, B, steer) : t.squad ? TK.squad.ai(t, dt, B) : runAI(t, dt)); else { t.input.throttle = t.input.steer = 0; } }
       if (t.spec.fixed) { t.v = 0; t.moved = 0; t.input.throttle = t.input.steer = 0; orient(t); }
       else if (t.spec.rail) t.input.throttle = t.input.steer = 0;       // 列車の位置は trainUpdate が決める
       else drive(t, dt);

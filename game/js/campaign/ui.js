@@ -38,11 +38,11 @@ TK.campaignUI = (function () {
       if (i > s.cleared + 2) return;                                     // 先の面は2つまで見せる
       const lock = !K.unlocked(i), done = i < s.cleared;
       h += '<button class="stg' + (i === pick ? ' on' : '') + (lock ? ' lock' : '') + '" data-act="stage" data-v="' + i + '"' + (lock ? ' disabled' : '') + '>' +
-        '<span>' + (i + 1) + '. ' + g.name + (done ? ' ✓' : '') + '</span><small>' + TK.missions.KINDS[g.mission].name + '・' + TK.ERAS[g.era] + '・' + TK.STAGES[g.stage].name + '・敵 ' + TK.missions.enemyCount(g.mission, i, g.foes.length) + '両・報酬 ' + yen(g.reward) + '</small></button>';
+        '<span>' + (i + 1) + '. ' + g.name + (done ? ' ✓' : '') + '</span><small>' + TK.missions.KINDS[g.mission].name + '・' + TK.ERAS[g.era] + '・' + TK.STAGES[g.stage].name + (g.mission === 'dora' ? '・ドーラと護衛 ' : '・敵 ') + TK.missions.enemyCount(g.mission, i, g.foes.length) + '両・報酬 ' + yen(g.reward) + '</small></button>';
     });
     const g = D.STAGES[pick], team = K.team();
     h += '</div><div class="cSide"><h3>' + (pick + 1) + '. ' + g.name + '</h3><p class="mGoal">任務: ' + TK.missions.KINDS[g.mission].name + '　' + TK.missions.KINDS[g.mission].goal + '</p>' +
-      '<p class="dim">' + TK.ERAS[g.era] + '・' + TK.STAGES[g.stage].name + '・敵 ' + TK.missions.enemyCount(g.mission, pick, g.foes.length) + '両</p><p class="dim">報酬 ' + yen(g.reward) + '（1両撃破ごとに ' + yen(D.KILL_PAY(pick)) + '、階級で ' + Math.round(K.rank().bonus * 100) + '%増し）</p>' +
+      '<p class="dim">' + TK.ERAS[g.era] + '・' + TK.STAGES[g.stage].name + (g.mission === 'dora' ? '・ドーラと護衛 ' : '・敵 ') + TK.missions.enemyCount(g.mission, pick, g.foes.length) + '両</p><p class="dim">報酬 ' + yen(g.reward) + '（1両撃破ごとに ' + yen(D.KILL_PAY(pick)) + '、階級で ' + Math.round(K.rank().bonus * 100) + '%増し）</p>' +
       '<h4>出撃する隊（' + (1 + team.length) + '両）</h4>' + seats(s) +
       '<button class="cGo" data-act="go">出撃</button></div></div>';
     return h;

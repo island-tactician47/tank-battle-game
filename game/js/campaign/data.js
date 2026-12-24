@@ -58,13 +58,13 @@ TK.CAMPAIGN = (function () {
   // 地形: 草原10・市街9・砂漠7・雪原6・森5・湿地3（名前に合わせて割り当て）
   const LAND = ['plain', 'plain', 'town', 'town', 'desert', 'marsh', 'snow', 'forest', 'desert', 'plain',
     'forest', 'town', 'snow', 'plain', 'marsh', 'town', 'desert', 'plain', 'desert', 'snow',
-    'forest', 'town', 'marsh', 'plain', 'desert', 'snow', 'forest', 'town', 'plain', 'desert',
+    'forest', 'town', 'marsh', 'plain', 'desert', 'snow', 'forest', 'valley', 'plain', 'desert',
     'town', 'snow', 'plain', 'forest', 'town', 'desert', 'snow', 'plain', 'town', 'plain'];
   // 任務: 前半は5種類、11面以降は旗艦撃破（F）と占領（C）を混ぜる（名前と地形に合わせて仮に割り当て。中身は mission/missions.js）
   const D_ = 'destroy', DF = 'defend', E = 'escort', R = 'recon', WD = 'withdraw', F = 'flagship', C = 'capture', HD = 'horde', SW = 'sweep';
   const MISSION = [D_, R, DF, D_, E, DF, R, E, WD, D_,
     WD, D_, C, DF, R, D_, R, DF, F, C,
-    DF, E, F, E, C, WD, R, D_, F, HD,
+    DF, E, F, E, C, WD, R, 'dora', F, HD,
     D_, R, SW, C, DF, F, C, DF, WD, F];
   const ERA_OF = i => i < 16 ? 'ww2' : i < 28 ? 'cold' : 'modern';
   const SPAN = { ww2: [0, 16], cold: [16, 28], modern: [28, 40] };
@@ -99,7 +99,11 @@ TK.CAMPAIGN = (function () {
     28: 'HAA', 30: 'HAW', 31: 'LA', 33: 'HA', 34: 'AR', 35: 'TA', 36: 'HA', 37: 'AA', 38: 'R', 39: 'HHAA' };
   const FORTS = { L: { ww2: 'fort_l', cold: 'fort_l_c', modern: 'fort_l_m' }, H: { ww2: 'fort_h', cold: 'fort_h_c', modern: 'fort_h_m' } };
   const NATION_ORDER = ['jp', 'us', 'su', 'de', 'uk', 'fr'], used = { ww2: 0, cold: 0, modern: 0 }, usedW = { ww2: 0, cold: 0, modern: 0 };   // 自走砲は国を順に回して、全車がどこかに出る
+  // 28面（列車砲ドーラ）の顔ぶれは護衛だけ。ドーラ本体と置き場所は mission/dora.js
+  // V-150 は限定車両で、敵に出る面がここだけなので残す
+  const DORA_AT = 27, DORA_GUARDS = ['t72', 'm60', 'fort_l_c', 'aa', 'aa', 'v150'];
   function foesOf(i) {
+    if (i === DORA_AT) return DORA_GUARDS.slice();
     const out = lineUp(i), era = ERA_OF(i);
     let at = out.length;
     [...(SPECIAL[i] || '')].forEach(c => {
@@ -115,7 +119,7 @@ TK.CAMPAIGN = (function () {
     });
     return out;
   }
-  const TIPS = { 29: '旧式でも数が多い。囲まれないように下がりながら戦え', 32: '部隊長（黄色の輪）を倒すと回復アイテムが落ちる。緑の＋に触れて拾え', 2: '装輪戦車：速いが装甲は薄い。撃つために止まった瞬間を狙え', 10: 'ロケット砲車：まとめて撃ってくるが一発で壊せる。撃った後は動けないので一気に近づけ', 9: '装甲列車：線路を往復する。機関車を壊せば止まる。砲の車両を2両とも壊せば撃破', 6: '要塞砲（軽）：動けず装甲も薄い。撃たれる前に壊せ', 7: '自走砲：遠くから山なりに撃つ。煙の尾を引く弾とヒューという音に注意。動き続けて近づき、叩け', 12: '要塞砲（重）：正面は非常に硬い。旋回が遅いので横か後ろへ回り込め' };
+  const TIPS = { 27: '列車砲は直撃で一撃。壁の陰にいれば爆風も届かない。撃った直後に次の壁へ走れ。ドーラは近づかないと抜けない。正面の砲の基部（茶色い箱）が弱い', 29: '旧式でも数が多い。囲まれないように下がりながら戦え', 32: '部隊長（黄色の輪）を倒すと回復アイテムが落ちる。緑の＋に触れて拾え', 2: '装輪戦車：速いが装甲は薄い。撃つために止まった瞬間を狙え', 10: 'ロケット砲車：まとめて撃ってくるが一発で壊せる。撃った後は動けないので一気に近づけ', 9: '装甲列車：線路を往復する。機関車を壊せば止まる。砲の車両を2両とも壊せば撃破', 6: '要塞砲（軽）：動けず装甲も薄い。撃たれる前に壊せ', 7: '自走砲：遠くから山なりに撃つ。煙の尾を引く弾とヒューという音に注意。動き続けて近づき、叩け', 12: '要塞砲（重）：正面は非常に硬い。旋回が遅いので横か後ろへ回り込め' };
   const STAGES = NAMES.map((name, i) => ({ name, era: ERA_OF(i), stage: LAND[i], mission: MISSION[i], foes: foesOf(i), tip: TIPS[i] || '', reward: Math.round(800 * Math.pow(1.12, i) / 50) * 50 }));
   const KILL_PAY = i => Math.round(STAGES[i].reward * (i === HORDE_AT || i === SWEEP_AT ? 0.015 : 0.03) / 5) * 5;   // 敵が多い面は1両の報酬を半分   // 1両撃破の報酬（その面の基本報酬の3%）
   const LOSE_PAY = 0.25;                       // 負けても基本報酬の25%と撃破の報酬は出る

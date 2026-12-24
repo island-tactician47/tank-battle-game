@@ -96,5 +96,18 @@ TK.FOE_ROSTER = (function () {
     list.push({ id, foe: 'wheeled', runGun: !!RUN_GUN[id], arc: arc || undefined, fixHp: WHEEL_HP[era], nation, era, year, name, L, W, H, kmh, gunL, trav: 30, m: { n, wr, rr: 0, tt: 'round', ts: [L * 0.34, W * 0.66, H * 0.3], tz: -L * 0.06, color },
       spec: { ton, gun: { name: cal + 'mm 砲', cal, pen, v0, rof }, move: { off: Math.round(kmh * 0.7), hp: Math.round(ton * 22), trav: 30 }, armor: { hull: armor(), turret: armor() }, est: ['armor'].concat(arc ? ['arc'] : []) } });
   }
+  // 28面の列車砲ドーラ（第二次大戦の兵器だが、冷戦のボスとして出すゲームの作り物）・護衛の対空砲。数値はゲームのための置き方
+  //    id, 名前, 全長, 幅, 高さ, 口径, 貫徹, 砲身m, 前面, 側面, 背面, 耐久, 威力, 装填s, 砲塔 度/秒, 追加の諸元
+  const SIEGE_GUN = [
+    ['dora', '80cm列車砲ドーラ', 'dora', 41, 9.4, 15.7, 800, 0, 32, 180, 150, 150, 2000, 0, 30, 12, { unarmed: true, weak: true, maxElev: 35, ends: [32, 3.9] }],
+    ['aa', '対空砲（57mm）', 'aa', 4.6, 3.4, 2.6, 57, 130, 3.4, 20, 15, 10, 130, 28, 1.2, 45, {}]
+  ];
+  for (const [id, name, foe, L, W, H, cal, pen, gunL, fr, sd, re, hp, dmg, reload, trav, more] of SIEGE_GUN) {
+    const armor = () => ({ front: [fr, 0], side: [sd, 0], rear: [re, 0], top: [30, 90] });
+    list.push({ id, foe, nation: 'de', era: id === 'aa' ? 'cold' : 'ww2', year: id === 'aa' ? 1955 : 1942, name, L, W, H, kmh: 1, gunL, trav,
+      m: { n: 4, wr: 0.3, rr: 0, tt: 'square', ts: [L * 0.5, W * 0.8, H * 0.4], tz: 0, color: id === 'aa' ? 0x6f7052 : 0x55564f },
+      spec: { ton: 100, gun: { name: cal + 'mm 砲', cal, pen, v0: 700, rof: 30 }, move: { off: 1, hp: 1, trav: 360 / trav }, armor: { hull: armor(), turret: armor() }, est: [] },
+      fix: Object.assign({ hp, dmg, reload, trav }, more) });
+  }
   return list;
 })();

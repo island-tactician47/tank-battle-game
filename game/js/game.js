@@ -81,7 +81,7 @@ TK.game = (function () {
     if (raid && sel.size > 8) sel.size = 8;            // 浜に並べられるのは8両まで
     chips('mSize', raid ? [[3, '3両'], [5, '5両'], [8, '8両']] : [[3, '3対3'], [5, '5対5'], [8, '8対8'], [30, '30対30']], 'size');
     $('rowSize').hidden = sel.mode === 'solo';
-    chips('mStage', Object.entries(TK.STAGES).filter(([, v]) => !v.raid).map(([k, v]) => [k, v.name]), 'stage');
+    chips('mStage', Object.entries(TK.STAGES).filter(([, v]) => !v.raid && !v.hidden).map(([k, v]) => [k, v.name]), 'stage');
     chips('mBoss', Object.values(TK.BOSSES).map(b => [b.id, b.name + (b.second ? '（2戦目・強い）' : '')]), 'boss');
     $('rowBoss').hidden = !raid; $('rowStage').hidden = raid; $('rowFoe').hidden = raid;
     chips('mDiff', [['easy', 'やさしい'], ['normal', 'ふつう'], ['hard', 'むずかしい']], 'difficulty');
@@ -132,7 +132,7 @@ TK.game = (function () {
     B.on.remove = t => { const v = views.get(t); if (v) { drop(v); views.delete(t); } };
     const vol = p => Math.max(0, 1 - camera.position.distanceTo(p) / 320);
     B.on.fire = (t, pos, dir) => {
-      const big = t.spec.foe === 'fort' || t.spec.foe === 'train';
+      const big = t.spec.foe === 'fort' || t.spec.foe === 'train' || t.spec.foe === 'dora';
       FX.muzzle(pos, dir, (0.6 + t.spec.cal / 160) * (big ? 1.6 : 1));
       if (big) A.heavy(Math.max(0.3, vol(pos))); else A.cannon(t.isPlayer ? 1 : vol(pos) * 0.8);
     };
@@ -277,7 +277,7 @@ TK.game = (function () {
     const c = camp; camp = null; stop();
     if (c && !main) (c.history ? TK.historyUI.open() : c.siege ? TK.siegeUI.open() : TK.campaignUI.open()); else { menu(); $('menu').hidden = false; }
   }
-  function stop() {
+  function stop() { if (scene) TK.dora.view(scene, { dora: null });
     C.unlock(); TK.foeView.clear();
     running = false; paused = false; B.state = 'idle'; A.engine(-1); TK.raidView.detach(); TK.missionView.detach(); $('mission').hidden = true; aimRing();
     document.body.classList.remove('playing');
@@ -524,7 +524,7 @@ TK.game = (function () {
       syncViews(dt);
       if (B.mode === 'raid') TK.raidView.update(dt, camera);
       if (B.mission) { TK.missionView.update(); missionT -= dt; if (missionT <= 0) { missionT = 0.25; $('mission').textContent = TK.missions.status(); } }
-      TK.foeView.update(scene, B);
+      TK.dora.view(scene, TK.combat); TK.foeView.update(scene, B);
       // 落ちてくる弾の音は、自分の近くに落ちるものほど大きい
       for (const a of B.arty) if (a.t >= 0 && !(a.salvo || a).heard && a.dur - a.t <= 1.8 && B.player && !B.player.dead) {
         const c = a.salvo || a;                                // 斉射は1回だけ鳴らす

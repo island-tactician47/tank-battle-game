@@ -28,10 +28,14 @@ TK.world = (function () {
       const road = Math.abs(x - (Math.sin(z * 0.011 + ph[0]) * 60 + Math.sin(z * 0.031) * 12));
       if (road < 6) h = Math.max(h, WATER + 0.45 - Math.max(0, road - 3.5) * 0.25);      // 道は水の上に盛る
     }
+    if (stage.valley) { const d = Math.abs(x) - valleyHalf(z) - 3; if (d > 0) h += Math.min(d * 1.4, 32); }
     const e = Math.max(Math.abs(x), Math.abs(z)) - HALF;        // 戦場の外は山
     if (e > 0) h += Math.min(e * e * 0.012, 45);
     return h;
   }
+
+  // 谷の半分の幅（奥ほど狭い）
+  const valleyHalf = z => { const v = stage.valley, k = Math.max(0, Math.min(1, (z - v.z0) / (v.z1 - v.z0))); return v.w0 + (v.w1 - v.w0) * k; };
 
   // 海岸: 陸は低い砂丘、波打ち際へ下り、海の中は深くなる。海に面していない3方は山
   function coastHeight(x, z) {
@@ -166,6 +170,10 @@ TK.world = (function () {
     if (group) TK.city.wreck(group, o, height, debrisMat);
   }
 
+  // 壊れる遮蔽物を置く・壊す（任務用。見た目は任務の側で作る）
+  function addCover(o) { Object.assign(o, { kind: 'cover', y: height(o.x, o.z) - 0.4 }); obstacles.push(o); return o; }
+  function removeCover(o) { const i = obstacles.indexOf(o); if (i >= 0) obstacles.splice(i, 1); o.broken = true; }
+
   // 円が建物・岩にめり込んでいたら押し出す。押したら true
   function pushOut(p, r) {
     let hit = false;
@@ -179,6 +187,11 @@ TK.world = (function () {
       if (d < 1e-4) { dx = p.x - o.x; dz = p.z - o.z; d = Math.hypot(dx, dz) || 1; p.x += dx / d * (r + o.hx); p.z += dz / d * (r + o.hz); continue; }
       p.x += dx / d * (r - d); p.z += dz / d * (r - d);
     }
+    if (stage.valley) {
+      const w = valleyHalf(p.z) - r;
+      if (Math.abs(p.x) > w) { p.x = Math.sign(p.x) * w; hit = true; }
+      if (p.z > stage.valley.z1 + 5) { p.z = stage.valley.z1 + 5; hit = true; }
+    }
     const lim = HALF - 3;
     if (inSea(p.x, p.z, r)) { p.z = shore(p.x) - 4 - r; hit = true; }
     if (Math.abs(p.x) > lim) { p.x = Math.sign(p.x) * lim; hit = true; }
@@ -186,7 +199,7 @@ TK.world = (function () {
     return hit;
   }
   function blocked(x, z, r) {
-    if (Math.max(Math.abs(x), Math.abs(z)) > HALF - 4 || inSea(x, z, r)) return true;
+    if (Math.max(Math.abs(x), Math.abs(z)) > HALF - 4 || inSea(x, z, r) || (stage.valley && Math.abs(x) > valleyHalf(z) - r)) return true;
     return obstacles.some(o => !o.low && Math.abs(o.x - x) < o.hx + r && Math.abs(o.z - z) < o.hz + r);
   }
 
@@ -340,5 +353,5 @@ TK.world = (function () {
     trees = trees.filter(t => Math.abs(t.z - z) > w + 1);
   }
 
-  return { clearBand, get HALF() { return HALF; }, SEA, WATER, shore, generate, build, height, slow, onRoad, pathX, rayObstacles, rayGround, rayWorld, rayShell, rayTrees, pierce, pushOut, blocked, crush, get stage() { return stage; }, get obstacles() { return obstacles; } };
+  return { addCover, removeCover, clearBand, get HALF() { return HALF; }, SEA, WATER, shore, generate, build, height, slow, onRoad, pathX, rayObstacles, rayGround, rayWorld, rayShell, rayTrees, pierce, pushOut, blocked, crush, get stage() { return stage; }, get obstacles() { return obstacles; } };
 })();
