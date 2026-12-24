@@ -99,7 +99,7 @@ TK.dora = (function () {
       if (t.dead || t.team !== 0) continue;
       const d = Math.hypot(t.pos.x - s.to.x, t.pos.z - s.to.z);
       if (d > BLAST_R || W.rayShell(p, chest(t)) <= 1) continue;
-      api.blast(t, D.body, d <= KILL_R ? t.hp + 1 : t.spec.hp * NEAR * (1 - (d - KILL_R) / (BLAST_R - KILL_R + 1)));
+      api.blast(t, D.body, d <= KILL_R ? t.hp + 1 : (t.spec.baseHp || t.spec.hp) * NEAR * (1 - (d - KILL_R) / (BLAST_R - KILL_R + 1)));
     }
     if (s.cover) W.removeCover(s.cover);
     api.emit('artyBoom', { x: s.to.x, z: s.to.z, r: BLAST_R, from: D.body });
@@ -225,28 +225,34 @@ TK.dora = (function () {
   // ------------------------------------------------ 表示（遮蔽物の壁と、飛んでくる大きな弾）
   let group = null, walls = null, ball = null, puff = 0, shown = null;
   const lin = h => new THREE.Color(h).convertSRGBToLinear();
+  // 防壁の表示。戻り値は 壁 → { wall: 立っている形, bits: がれき }
+  function wallViews(group, covers) {
+    const walls = new Map();
+    const mat = new THREE.MeshStandardMaterial({ color: lin(0x8b877c), roughness: 1, flatShading: true });
+    const rubble = new THREE.MeshStandardMaterial({ color: lin(0x66635b), roughness: 1, flatShading: true });
+    for (const o of covers) {
+      const g = new THREE.Group(); g.position.set(o.x, o.y, o.z);
+      // コンクリートの防壁: 裾の広い土台、本体、上の張り出し
+      const wall = new THREE.Group(), slab = (w, h, d, y) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.y = y; m.castShadow = m.receiveShadow = true; wall.add(m); };
+      slab(o.hx * 2 + 0.6, 1.2, o.hz * 2 + 1.4, 0.6); slab(o.hx * 2, o.h - 1.2, o.hz * 1.4, 1.2 + (o.h - 1.2) / 2); slab(o.hx * 2 + 0.3, 0.45, o.hz * 2, o.h - 0.2);
+      for (let k = -1; k <= 1; k++) { const rib = new THREE.Mesh(new THREE.BoxGeometry(0.5, o.h - 0.6, o.hz * 2), mat); rib.position.set(k * (o.hx - 0.5), (o.h - 0.6) / 2, 0); wall.add(rib); }
+      const bits = new THREE.Group(); bits.visible = false;
+      for (let k = 0; k < 9; k++) {
+        const s = 0.8 + (k * 7 % 5) * 0.25, m = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), rubble);
+        m.position.set((k / 8 - 0.5) * o.hx * 1.9, s * 0.4, ((k * 5) % 7 - 3) * 0.5); m.rotation.set(k, k * 2, k * 3); bits.add(m);
+      }
+      g.add(wall, bits); group.add(g); walls.set(o, { wall, bits });
+    }
+    return walls;
+  }
   function view(scene, b) {
     const d = b.dora;
     if (shown !== d) {
       if (group) { scene.remove(group); group.traverse(o => { if (o.isInstancedMesh) o.dispose(); if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); group = null; }
       shown = d;
       if (!d) return;
-      group = new THREE.Group(); scene.add(group); walls = new Map();
-      const mat = new THREE.MeshStandardMaterial({ color: lin(0x8b877c), roughness: 1, flatShading: true });
-      const rubble = new THREE.MeshStandardMaterial({ color: lin(0x66635b), roughness: 1, flatShading: true });
-      for (const o of d.covers) {
-        const g = new THREE.Group(); g.position.set(o.x, o.y, o.z);
-        // コンクリートの防壁: 裾の広い土台、本体、上の張り出し
-        const wall = new THREE.Group(), slab = (w, h, d, y) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.y = y; m.castShadow = m.receiveShadow = true; wall.add(m); };
-        slab(o.hx * 2 + 0.6, 1.2, o.hz * 2 + 1.4, 0.6); slab(o.hx * 2, o.h - 1.2, o.hz * 1.4, 1.2 + (o.h - 1.2) / 2); slab(o.hx * 2 + 0.3, 0.45, o.hz * 2, o.h - 0.2);
-        for (let k = -1; k <= 1; k++) { const rib = new THREE.Mesh(new THREE.BoxGeometry(0.5, o.h - 0.6, o.hz * 2), mat); rib.position.set(k * (o.hx - 0.5), (o.h - 0.6) / 2, 0); wall.add(rib); }
-        const bits = new THREE.Group(); bits.visible = false;
-        for (let k = 0; k < 9; k++) {
-          const s = 0.8 + (k * 7 % 5) * 0.25, m = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), rubble);
-          m.position.set((k / 8 - 0.5) * o.hx * 1.9, s * 0.4, ((k * 5) % 7 - 3) * 0.5); m.rotation.set(k, k * 2, k * 3); bits.add(m);
-        }
-        g.add(wall, bits); group.add(g); walls.set(o, { wall, bits });
-      }
+      group = new THREE.Group(); scene.add(group);
+      walls = wallViews(group, d.covers);
       group.add(track());
       ball = new THREE.Mesh(new THREE.SphereGeometry(1.3, 10, 8), new THREE.MeshBasicMaterial({ color: lin(0xffb040), fog: false }));
       ball.visible = false; group.add(ball);
@@ -282,5 +288,5 @@ TK.dora = (function () {
     return g;
   }
 
-  return { RANGE, BASE, far, start, update, ai, judge, status, view, get current() { return D; } };
+  return { RANGE, BASE, far, walls: wallViews, start, update, ai, judge, status, view, get current() { return D; } };
 })();

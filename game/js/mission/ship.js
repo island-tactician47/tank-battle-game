@@ -1,8 +1,13 @@
-// 戦車戦 - VS大和モード: 大和型の形の読み込みと表示（艦隊戦の書き出しをそのまま使う）
-//  軽い版 models/ships/light/<id>.js（GLB、約1.6万三角形）をまず出し、高品質版 models/ships/full/<id>.js（約43万三角形）が
-//  読めたら差し替える。どちらも読めないとき（1ファイル版など）は箱で組んだ仮の形にする
+// 戦車戦 - 40面の大和の形の読み込みと表示（艦隊戦の書き出しをそのまま使う）
+//  軽い版 models/ships/light/yamato.js（GLB、約1.6万三角形）をまず出し、高品質版 models/ships/full/yamato.js（約43万三角形）が
+//  読めたら差し替える。どちらも読めないときは箱で組んだ仮の形にする
 //  艦の座標は 前方 +X、上 +Y、右舷 +Z、原点は艦の中央の喫水線、単位 m
 window.TK = window.TK || {};
+
+// 寸法と主砲塔の位置（公開資料の概数。一部は推定）
+TK.YAMATO = { id: 'yamato', L: 263, B: 38.9,
+  turrets: [{ node: 'turret_1', pos: [50, 8.333], rot: -0.10472 }, { node: 'turret_2', pos: [27.5, 11.8], rot: -0.10472 }, { node: 'turret_3', pos: [-62.5, 9.1], rot: 3.28122 }] };
+
 
 TK.ship = (function () {
   const cache = {};                 // 艦ID → { light: Group|null, full: [{name, geo, pos, rot}]|null }
@@ -134,5 +139,6 @@ TK.ship = (function () {
     return view;
   }
 
-  return { create };
+  // material: 高品質版と同じ塗装・汚れ・さびの材質（車台にも使う）
+  return { create, material: fullMaterial };
 })();

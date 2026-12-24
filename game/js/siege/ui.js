@@ -24,7 +24,7 @@ TK.siegeUI = (function () {
   }
   function sortie() {
     return '<p class="mGoal">' + TK.missions.KINDS.siege.goal + '</p>' +
-      '<p class="dim">勝つとゲージが上がり、敵の数と質が増えて、もらえる勲章も増えます。負けたり途中で抜けたりすると少し下がります。敵の時代は、隊でいちばん新しい戦車に合わせます。ゲージ100からは冷戦以降、200からは現代の敵が出ます（今は' + TK.ERAS[S.teamEra()] + '）。</p>' +
+      '<p class="dim">勝つとゲージが上がり、敵の数と質が増えて、もらえる勲章も増えます。負けたり途中で抜けたりすると少し下がります。敵の時代はゲージで決まり（自分の戦車は関係ありません）、上がるほど新しく強い戦車が混じります。</p>' +
       '<h4>出撃する隊（' + (1 + K.team().length) + '両）</h4>' + TK.campaignUI.seats(K.state()) +
       '<button class="cGo" data-act="go">出撃</button>';
   }
@@ -39,7 +39,7 @@ TK.siegeUI = (function () {
     return h + '</div>';
   }
   function mod() {
-    let h = '<p class="dim">車庫の1両ごとの改造です。' + S.BREAK_AT + '段までは1段で1%、そこから先（限界突破）は0.5%です。迎撃戦では全段、キャンペーンでは' + S.CAMPAIGN_MOD_MAX + '段目まで効きます。</p><p class="dim">' + Object.values(S.UPGRADES).map(u => u.name + ': ' + u.note).join('　／　') + '</p><div class="cGrid">';
+    let h = '<p class="dim">車庫の1両ごとの改造です。' + S.BREAK_AT + '段までは1段で1%、そこから先（限界突破）は0.5%です。迎撃戦でもキャンペーンでも全段効きます。</p><p class="dim">' + Object.values(S.UPGRADES).map(u => u.name + ': ' + u.note).join('　／　') + '</p><div class="cGrid">';
     for (const g of K.state().garage) {
       const t = TK.byId[g.id];
       h += '<div class="card"><b>' + t.name + '</b><small>' + stats(t) + '</small>';

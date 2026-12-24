@@ -9,7 +9,7 @@ TK.siege = (function () {
   // 改造（車庫の1両ごと）。迎撃戦は8段まで、キャンペーンは3段目まで効く
   // 改造（車庫の1両ごと、50段までは1段で1%、限界突破した51段目からは0.5%）。上限はなく、迎撃戦では全段、キャンペーンでは10段まで効く
   const UPGRADES = { reload: { name: '装填', note: '撃てる回数が増える' }, power: { name: '火力', note: '威力と貫徹が上がる' }, armor: { name: '防御', note: '耐久が上がる。1段ごとに機動が0.5%下がる' }, speed: { name: '機動', note: '速度と旋回が上がる（防御で下がった分を差し引いて+100%まで）' } };
-  const CAMPAIGN_MOD_MAX = 10, BREAK_AT = 50, SPEED_MAX = 100, LEVEL_LIMIT = 100000;
+  const BREAK_AT = 50, SPEED_MAX = 100, LEVEL_LIMIT = 100000;
   const pct = lv => Math.min(lv, BREAK_AT) + Math.max(0, lv - BREAK_AT) * 0.5;      // lv 段で何%上がるか
   // 機動の合計の増減（%）。防御で下がった分は、機動の段を足せば取り戻せる
   const move = g => pct(level(g, 'speed')) - pct(level(g, 'armor')) / 2;
@@ -23,7 +23,7 @@ TK.siege = (function () {
   const costOf = lv => lv < 10 ? 2 : lv < 20 ? 4 : lv < 30 ? 8 : lv < BREAK_AT ? 16 : lv < 100 ? 32 : 64;
   const MEDAL_RATE = 1.2;
   const WAVE_SEC = 75;
-  const TUNE = { batch: 3, every: 18, lo: 0.05, hi: 0.1, pow: 1.7, heal: 0.5 };
+  const TUNE = { batch: 3, every: 18, lo: 0.05, pow: 1.7, heal: 0.5 };
   // ゲージ50ごとの8段階。段階が上がるたびに、いやらしい編成が1つずつ増える
   const TIER_NAME = ['見習い', '一人前', '熟練', '精鋭', '達人', '師範', '名人', '伝説'];
   // 敵は能力を底上げせず、数で押してくる。4両の隊で出てくる数（3波の合計）
@@ -81,17 +81,35 @@ TK.siege = (function () {
   // いまの段階と、その3つ下までの組み合わせから引く（低い段階の組は出なくなっていく）
   const pool = (t, stage) => { const list = Object.keys(COMPS).filter(k => COMPS[k].tier <= t && COMPS[k].tier >= t - 3 && (!COMPS[k].ok || COMPS[k].ok(stage))); return list.length ? list : ['tank']; };
 
-  function makeWaves(g, era, stage, rand) {
+  // 敵の時代の割合（自分の戦車に関係なく、ゲージで決める）。[ゲージ, 第二次大戦, 冷戦, 現代]
+  const MIX = [[0, 1, 0, 0], [50, 0.8, 0.2, 0], [100, 0.5, 0.5, 0], [150, 0.2, 0.7, 0.1], [200, 0, 0.6, 0.4], [250, 0, 0.4, 0.6], [300, 0, 0.2, 0.8], [350, 0, 0, 1], [400, 0, 0, 1]];
+  const MAUS = 0.05;                                       // 冷戦を引いた1両がマウスになる割合
+  const ERA_LIST = ['ww2', 'cold', 'modern'];
+  function mixAt(g) {
+    let i = 0; while (i < MIX.length - 2 && g > MIX[i + 1][0]) i++;
+    const a = MIX[i], b = MIX[i + 1], u = Math.max(0, Math.min(1, (g - a[0]) / (b[0] - a[0])));
+    return [1, 2, 3].map(n => a[n] + (b[n] - a[n]) * u);
+  }
+  function drawEra(g, rand) { const m = mixAt(g); let r = rand(); for (let i = 0; i < 3; i++) if ((r -= m[i]) < 0) return ERA_LIST[i]; return ERA_LIST[m[2] > 0 ? 2 : m[1] > 0 ? 1 : 0]; }
+
+  function makeWaves(g, stage, rand) {
     const pick = list => list[Math.floor(rand() * list.length)];
-    const tanks = TK.TANKS.filter(t => t.era === era && t.id !== 'maus').sort((a, b) => D.power(a) - D.power(b));
+    // 戦車は1両ごとに時代を引く。同じ時代の中では、ゲージが上がるほど強い車両まで出る（400で一番強い車両まで）
+    const pools = {};
+    for (const e of ERA_LIST) pools[e] = TK.TANKS.filter(t => t.era === e && t.id !== 'maus').sort((a, b) => D.power(a) - D.power(b));
     const q = Math.min(1, g / 250);
-    const lo = Math.floor((0.05 + TUNE.lo * q) * (tanks.length - 1)), hi = Math.ceil((0.45 + TUNE.hi * q) * (tanks.length - 1));
-    const tank = () => tanks[lo + Math.floor(rand() * (hi - lo + 1))].id;
-    const foes = f => TK.FOE_TANKS.filter(t => t.foe === f && t.era === era);
-    const sfx = { ww2: '', cold: '_c', modern: '_m' }[era];
+    const tank = () => {
+      const e = drawEra(g, rand), list = pools[e];
+      if (e === 'cold' && rand() < MAUS) return 'maus';
+      const lo = Math.floor((0.05 + TUNE.lo * q) * (list.length - 1)), hi = Math.ceil((0.45 + 0.55 * Math.min(1, g / GAUGE.max)) * (list.length - 1));
+      return list[lo + Math.floor(rand() * (hi - lo + 1))].id;
+    };
     const total = Math.round(countOf(g));                    // 出撃する両数に関係なく、4両の隊を前提にした数
     let trains = 0;
     return [0, 1, 2].map(w => {
+      // 装輪車・自走砲・要塞砲・列車は、波ごとに時代を1つ引く
+      const era = drawEra(g, rand), sfx = { ww2: '', cold: '_c', modern: '_m' }[era];
+      const foes = f => TK.FOE_TANKS.filter(t => t.foe === f && t.era === era);
       const n = Math.max(1, Math.floor(total / 3) + (w >= 3 - total % 3 ? 1 : 0));   // 余りは後の波へ
       const can = pool(tier(g), stage).filter(k => !isTrain(k) || (!trains && w > 0));
       const kind = pick(can.length ? can : ['tank']);
@@ -118,15 +136,12 @@ TK.siege = (function () {
     st.siegeOpen = false; st.gauge = Math.max(0, st.gauge - GAUGE.lose); K.save(); return true;
   }
   const lineUp = () => [{ who: 'player', uid: K.state().player }].concat(K.team().map(c => ({ who: c, uid: c.tank })));
-  // 敵の時代は、隊の中でいちばん新しい戦車に合わせる
-  //  ゲージ100からは冷戦以降、200からは現代の敵（隊のほうが新しければそれに合わせる）
-  const teamEra = () => ERAS[Math.max(Math.min(2, Math.floor(K.state().gauge / 100)), ...lineUp().map(m => ERAS.indexOf(TK.byId[K.tankOf(m.uid).id].era)))];
   function battleOpt(forced) {
     settle();
     const st = K.state(), team = K.team(), me = K.tankOf(st.player), seed = Math.floor(Math.random() * 1e9) + 1;
     let s = seed % 2147483646 + 1; const rand = () => (s = s * 48271 % 2147483647) / 2147483647; rand(); rand();
     const stage = (forced && forced.stage) || STAGES[Math.floor(rand() * STAGES.length)];
-    const waves = makeWaves(st.gauge, teamEra(), stage, rand);
+    const waves = makeWaves(st.gauge, stage, rand);
     return {
       mode: 'team', stage, difficulty: 'easy', tank: me.id, size: 1 + team.length, mission: 'siege', seed, siege: { gauge: st.gauge }, waves, waveSec: WAVE_SEC, batch: TUNE.batch, every: TUNE.every, heal: TUNE.heal,
       roster: {
@@ -159,5 +174,5 @@ TK.siege = (function () {
     return { win, kills, waves, gain, medals: st.medals, before, gauge: st.gauge, crew };
   }
 
-  return { needs, released, GAUGE, UPGRADES, CAMPAIGN_MOD_MAX, BREAK_AT, pct, LEVEL_LIMIT, maxOf, move, costOf, priceOf, STAGES, COMPS, TIER_NAME, limited, price, gauge, medals, tier, trade, level, upgrade, makeWaves, settle, teamEra, battleOpt, begin, finish };
+  return { needs, released, GAUGE, UPGRADES, BREAK_AT, pct, LEVEL_LIMIT, maxOf, move, costOf, priceOf, STAGES, COMPS, TIER_NAME, limited, price, gauge, medals, tier, trade, level, upgrade, makeWaves, mixAt, settle, battleOpt, begin, finish };
 })();

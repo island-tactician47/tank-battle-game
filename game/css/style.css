@@ -80,14 +80,6 @@ h1{font-size:26px;letter-spacing:.3em;margin-bottom:8px}
 @media (orientation:portrait){.sheet{width:100%}}
 #rotate{display:none;position:fixed;left:50%;bottom:45%;transform:translateX(-50%);background:rgba(0,0,0,.75);padding:8px 14px;border-radius:8px;font-size:13px;white-space:nowrap;pointer-events:none}
 body.playing #rotate.show{display:block;bottom:auto;top:96px}
-/* VS大和モード: 艦の耐久と部位 */
-#bossHud{position:fixed;left:50%;top:calc(40px + env(safe-area-inset-top));transform:translateX(-50%);width:min(420px,56vw);pointer-events:none;text-align:center;font-size:12px}
-#bossHud .name{font-weight:800;font-size:14px;letter-spacing:.2em;text-shadow:0 1px 2px #000}
-#bossHud .hp{height:9px;background:rgba(0,0,0,.5);border-radius:5px;overflow:hidden;margin:3px 0}
-#bossHud .hp i{display:block;height:100%;background:linear-gradient(90deg,#c9372c,#ff7a4a);transition:width .2s}
-#bossHud .parts span{display:inline-block;margin:0 4px;padding:1px 6px;border-radius:4px;background:rgba(0,0,0,.45)}
-#bossHud .parts span.dead{color:#8a8a8a;text-decoration:line-through}
-body:not(.playing) #bossHud{display:none}
 
 /* キャンペーン */
 #camp,#hist,#siege{position:fixed;inset:0;background:rgba(8,11,8,.93);z-index:5;overflow-y:auto;touch-action:pan-y}

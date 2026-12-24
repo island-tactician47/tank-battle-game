@@ -53,8 +53,8 @@ TK.missionView = (function () {
   function drop(g) { group.remove(g); g.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }
   function update() {
     if (!M || !group) return;
-    if (M.kind === 'sweep') {
-      for (const it of M.items) { let g = items.get(it); if (!g) items.set(it, g = itemMesh(it)); g.userData.body.rotation.y = performance.now() / 600; }
+    if (M.items) {                                             // 掃討と40面
+      for (const it of M.items) { let g = items.get(it); if (!g) items.set(it, g = itemMesh(it)); g.userData.body.rotation.y = performance.now() / 600; g.position.set(it.x, TK.world.height(it.x, it.z), it.z); }
       for (const [it, g] of items) if (!M.items.includes(it)) { drop(g); items.delete(it); }
     }
     if (M.kind === 'recon' || M.kind === 'capture') M.points.forEach((p, i) => { if (p.done && flags[i]) flags[i].userData.cloth.material.color.copy(lin(0x6fe35a)); });

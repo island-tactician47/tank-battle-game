@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>戦車戦</title>
-<meta name="claude:search" content="3Dの戦車戦ゲーム。左下のスティックで戦車を動かし、画面をなぞって照準し、右下のボタンで撃つ。第二次大戦から現代までの日米ソ独英仏などの戦車を選ぶ。まずは仲間を率いて任務をこなすキャンペーンを遊び、進むとチーム戦、ウェーブ戦、史実の戦い、戦艦大和を相手にするレイド戦が開く。">
+<meta name="claude:search" content="3Dの戦車戦ゲーム。左下のスティックで戦車を動かし、画面をなぞって照準し、右下のボタンで撃つ。第二次大戦から現代までの日米ソ独英仏などの戦車を選ぶ。まずは仲間を率いて任務をこなすキャンペーンを遊び、進むとチーム戦、ウェーブ戦、史実の戦いが開く。">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -45,11 +45,8 @@
     <h1>戦車戦</h1>
     <div class="row" id="rowMode"><label>モード</label><div id="mMode"></div></div>
     <div class="row" id="rowSize"><label>規模</label><div id="mSize"></div></div>
-    <div class="row" id="rowBoss"><label>相手</label><div id="mBoss"></div></div>
     <div class="row" id="rowStage"><label>ステージ</label><div id="mStage"></div></div>
     <div class="row"><label>敵の強さ</label><div id="mDiff"></div></div>
-    <div class="row" id="rowEra"><label>時代</label><div id="mEra"></div></div>
-    <div class="row" id="rowNation"><label>国</label><div id="mNation"></div></div>
     <div class="row"><label>戦車</label><div id="mTank"></div></div>
     <p id="ownNote" class="how">キャンペーンの車庫にある戦車で出撃できます</p>
     <div class="row" id="rowFoe"><label>敵の国</label><div id="mFoe"></div></div>
@@ -167,13 +164,13 @@
 <script src="js/world.js"></script>
 <script src="js/mission/truck.js"></script>
 <script src="js/mission/dora.js"></script>
+<script src="js/mission/ship.js"></script>
+<script src="js/mission/chassis.js"></script>
+<script src="js/mission/yamato.js"></script>
 <script src="js/mission/missions.js"></script>
-<!-- VS大和モード（大和型の形を読むのに GLTFLoader と meshopt を使う） -->
+<!-- 40面の大和の形を読むのに GLTFLoader と meshopt を使う -->
 <script src="lib/GLTFLoader.js"></script>
 <script src="lib/meshopt_decoder.js"></script>
-<script src="js/raid/bosses.js"></script>
-<script src="js/raid/ship.js"></script>
-<script src="js/raid/raid.js"></script>
 <script src="js/enemy/foes.js"></script>
 <script src="js/combat.js"></script>
 <script src="js/campaign/data.js"></script>
@@ -181,7 +178,6 @@
 <script src="js/campaign/squad.js"></script>
 <script src="js/fx.js"></script>
 <script src="js/hitfx.js"></script>
-<script src="js/raid/raid_view.js"></script>
 <script src="js/mission/mission_view.js"></script>
 <script src="js/enemy/foe_view.js"></script>
 <script src="js/controls.js"></script>

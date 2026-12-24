@@ -78,6 +78,7 @@ TK.foes = (function () {
         const d = Math.hypot(t.pos.x - s.x, t.pos.z - s.z);
         if (d <= s.r) damage(t, s.from, s.dmg * (1 - 0.4 * d / s.r));
       }
+      if (B.yamato && s.from.team === 0) TK.landship.splash(s);      // 40面: 自走砲は大和の部位も削る
       emit('artyBoom', s);
     }
   }

@@ -73,10 +73,10 @@ TK.combat = (function () {
   }
 
   // 任務の爆発（ドーラ）: 難しさの倍率をかけない
-  function blast(t, from, dmg) {
+  function blast(t, from, dmg, ram) {
     t.hp -= Math.max(2, Math.round(dmg));
     t.lastHitBy = from; t.lastHitAt = B.time;
-    emit('hit', t, from, { kind: 'pen', dmg: Math.round(dmg), face: 'top', part: 'hull', arty: true });
+    emit('hit', t, from, { kind: 'pen', dmg: Math.round(dmg), face: 'top', part: 'hull', arty: true, ram });
     if (t.hp <= 0) killed(t, from, blowsOff(t, t.pos));
   }
 
@@ -116,7 +116,7 @@ TK.combat = (function () {
     const m = muzzlePoint(t);
     const sp = t.isPlayer ? 0.0015 : 0.004;
     m.dir.x += (rand() - 0.5) * sp; m.dir.y += (rand() - 0.5) * sp; m.dir.z += (rand() - 0.5) * sp;
-    B.shells.push({ pos: m.pos.clone(), vel: m.dir.normalize().multiplyScalar(t.spec.shell), from: t, life: B.mode === 'raid' ? 7 : 4 });   // VS大和は沖まで届くように
+    B.shells.push({ pos: m.pos.clone(), vel: m.dir.normalize().multiplyScalar(t.spec.shell), from: t, life: B.yamato ? 7 : 4 });   // 大和の戦いは遠くまで届くように
     t.reload = t.reloadMax = t.spec.reload * (t.isPlayer || t.team === 0 ? 1 : diff.reload) * (t.skill ? t.skill.reload : 1);
     t.recoil = 1;
     // 砲身が建物や地面に食い込んでいるときは、そこで炸裂する
@@ -246,13 +246,13 @@ TK.combat = (function () {
         const h = hitTank(t, a, sh.pos);
         if (h && h.t < best) { best = h.t; tank = t; hit = h; }
       }
-      const ship = B.mode === 'raid' ? TK.raid.hit(a, sh.pos) : null;      // VS大和: 艦に当たったか
+      const ship = B.yamato ? TK.landship.hit(a, sh.pos) : null;      // 陸上大和: 艦に当たったか
       const onShip = !!ship && ship.t < best;
       if (onShip) best = ship.t;
       for (const w of W.pierce(a, sh.pos, best)) { emit('impact', a.clone().lerp(sh.pos, w.t), 'ground'); if (!w.hurt) emit('wreck', w.o); }
       if (best <= 1) {
         const point = a.lerp(sh.pos, best);
-        if (onShip) TK.raid.applyHit(sh, ship, point);
+        if (onShip) TK.landship.applyHit(sh, ship, point);
         else if (tank && !tank.dead) applyHit(sh, tank, hit, point);
         else emit('impact', point, tank ? 'armor' : 'ground');
         B.shells.splice(i, 1);
@@ -402,15 +402,6 @@ TK.combat = (function () {
     if (fire(t)) ai.err.multiplyScalar(0.65);
   }
 
-  // 艦の砲撃などで戦車に効くダメージ（VS大和）
-  function hurt(t, dmg, kind) {
-    if (t.dead || dmg <= 0) return;
-    const from = B.boss.actor;
-    t.hp -= dmg; t.lastHitBy = from; t.lastHitAt = B.time;
-    emit('hit', t, from, { kind: 'pen', dmg, face: 'top', part: 'hull', boss: kind });
-    if (t.hp <= 0) { t.hp = 0; t.dead = true; t.v = 0; t.turretOff = blowsOff(t, t.pos); emit('kill', t, from); }
-  }
-
   // ------------------------------------------------ 戦いの組み立て
   function pool(era) { return TK.TANKS.filter(t => t.era === era); }
   function pick(list) { return list[Math.floor(rand() * list.length)]; }
@@ -423,7 +414,7 @@ TK.combat = (function () {
   // 改造（車庫の1両ごと）。諸元は同じ車種で共有なので、写しを作ってから変える
   function modify(t, mod) {
     if (!t || !mod) return;
-    const S = TK.siege, max = cfg.siege ? S.LEVEL_LIMIT : S.CAMPAIGN_MOD_MAX;
+    const S = TK.siege, max = S.LEVEL_LIMIT;                    // 改造はキャンペーンでも全段効く
     const lv = k => S.pct(Math.min(max, mod[k] || 0)) / 100, s = t.spec;       // 段を割合に直す
     const move = clamp(1 + lv('speed') - lv('armor') / 2, 0.5, 2);              // 防御は機動を下げる（下がりすぎ・上がりすぎは止める）
     const power = 1 + lv('power');
@@ -440,21 +431,14 @@ TK.combat = (function () {
     s = s % 2147483646 + 1;
     rand = () => { s = (s * 48271) % 2147483647; return (s - 1) / 2147483646; };
     diff = DIFF[opt.difficulty] || DIFF.normal;
-    B.tanks = []; B.shells = []; B.arty = []; B.train = null; B.dora = null; B.time = 0; B.wave = 0; B.kills = 0; B.mode = opt.mode; B.state = 'fight'; B.player = null; B.lead = null; B.reason = ''; B.mission = null;
-    W.generate(opt.mode === 'raid' ? 'coast' : opt.stage, Math.floor(rand() * 1e9) + 1, opt.mission && opt.roster ? TK.missions.halfFor(opt.mission) : 200);
+    B.tanks = []; B.shells = []; B.arty = []; B.train = null; B.dora = null; B.yamato = null; B.time = 0; B.wave = 0; B.kills = 0; B.mode = opt.mode; B.state = 'fight'; B.player = null; B.lead = null; B.reason = ''; B.mission = null;
+    W.generate(opt.stage, Math.floor(rand() * 1e9) + 1, opt.mission && opt.roster ? TK.missions.halfFor(opt.mission) : 200);
     if (opt.roster && opt.roster.foes.some(id => TK.byId[id].foe === 'train')) W.clearBand(TK.foes.railZ(), 5);
     emit('world');
     const me = TK.byId[opt.tank], era = me.era;
-    const pz = opt.mode === 'team' ? -145 : opt.mode === 'raid' ? 20 : -90;
+    const pz = opt.mode === 'team' ? -145 : -90;
     if (!opt.bots) B.player = spawnAt(opt.tank, 0, 0, pz, 0, true);
-    B.boss = null;
-    if (opt.mode === 'raid') {
-      // VS大和: 自分と味方（同じ時代）で浜に並び、沖の艦に挑む
-      const size = opt.size || 5, allies = pool(era);
-      for (let i = opt.bots ? 0 : 1; i < size; i++) spawnAt(pick(allies).id, 0, (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 22, pz, 0);
-      B.boss = TK.raid.start(B, opt, { rand, emit, diff, hurt, fire });
-      emit('boss', B.boss);
-    } else if (opt.mode === 'team' && opt.roster) {
+    if (opt.mode === 'team' && opt.roster) {
       // キャンペーン: 味方は自分の仲間（腕前つき）、敵はステージで決まった顔ぶれ
       const R = opt.roster;
       if (B.player) B.player.crew = 'player';
@@ -462,10 +446,10 @@ TK.combat = (function () {
       modify(B.tanks.find(t => t.crew === 'player'), R.playerMod);
       B.lead = B.tanks.find(t => t.crew === 'player');            // 隊長車（自分）。やられたら隊は撤退して負け
       R.allies.forEach((a, k) => { const i = k + 1, t = spawnAt(a.id, 0, (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 14, -155, 0); t.crew = a.crew; t.skill = a.skill; t.level = a.level || 1; t.slot = i; modify(t, a.mod); });
-      R.foes.forEach((id, i) => { const t = spawnAt(id, 1, (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 18, 145, Math.PI); t.home = t.pos.clone(); });
+      (opt.mission === 'yamato' ? [] : R.foes).forEach((id, i) => { const t = spawnAt(id, 1, (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 18, 145, Math.PI); t.home = t.pos.clone(); });
       TK.squad.start(B, { rand, canSee, steer, expect, DIFF });
       B.mission = null;
-      if (opt.mission) TK.missions.start(B, opt, { rand, steer, emit, spawnAt, orient, blast });
+      if (opt.mission) TK.missions.start(B, opt, { rand, steer, emit, spawnAt, orient, blast, fire });
       TK.foes.trainStart(B); TK.foes.trainUpdate(B, 0, orient, emit);
     } else if (opt.mode === 'team') {
       const size = opt.size || 5;
@@ -508,9 +492,7 @@ TK.combat = (function () {
     const alive = [0, 0];
     for (const t of B.tanks) if (!t.dead) alive[t.team]++;
     B.alive = alive;
-    if (B.mode === 'raid') {
-      if (!alive[0]) B.state = 'lose'; else if (B.boss.sunk && B.boss.sinkT > 3) B.state = 'win';
-    } else if (B.mode === 'team' && B.mission) {
+    if (B.mode === 'team' && B.mission) {
       const r = TK.missions.judge(alive);                     // 任務ごとの勝ち負け（mission/missions.js）
       if (r) { B.state = r.state; B.reason = r.reason || ''; }
     } else if (B.mode === 'team') {
@@ -541,7 +523,7 @@ TK.combat = (function () {
       if (t.dead) continue;
       t.reload = Math.max(0, t.reload - dt);
       t.recoil = Math.max(0, t.recoil - dt * 3);
-      if (t.ai) { if (B.state === 'fight' && !t.dorm) (B.mode === 'raid' ? TK.raid.ai(t, dt, B) : t.convoy ? TK.missions.truckAI(t, dt) : B.dora && t.team === 0 ? TK.dora.ai(t, dt) : t.spec.arty ? TK.foes.spgAI(t, dt, B, steer) : t.squad ? TK.squad.ai(t, dt, B) : runAI(t, dt)); else { t.input.throttle = t.input.steer = 0; } }
+      if (t.ai) { if (B.state === 'fight' && !t.dorm) (t.convoy ? TK.missions.truckAI(t, dt) : B.dora && t.team === 0 ? TK.dora.ai(t, dt) : B.yamato && t.team === 0 ? TK.landship.ai(t, dt) : t.spec.arty ? TK.foes.spgAI(t, dt, B, steer) : t.squad ? TK.squad.ai(t, dt, B) : runAI(t, dt)); else { t.input.throttle = t.input.steer = 0; } }
       if (t.spec.fixed) { t.v = 0; t.moved = 0; t.input.throttle = t.input.steer = 0; orient(t); }
       else if (t.spec.rail) t.input.throttle = t.input.steer = 0;       // 列車の位置は trainUpdate が決める
       else drive(t, dt);
@@ -549,10 +531,9 @@ TK.combat = (function () {
       t.off = off;
       if (B.state !== 'fight') continue;
       if (t.spec.arty && t.ai) TK.foes.launch(t, off, B, rand, diff, emit);
-      else if (t.ai && !t.spec.unarmed) (B.mode === 'raid' ? TK.raid.aiFire(t, off, B) : aiFire(t, off));
+      else if (t.ai && !t.spec.unarmed && !(B.yamato && t.team === 0 && TK.landship.aiFire(t, off))) aiFire(t, off);
       else if (t.input.fire) { if (t.spec.arty) TK.foes.launchAt(t, off, B, rand, emit); else fire(t); t.input.fire = false; }
     }
-    if (B.mode === 'raid') TK.raid.update(dt, B);
     updateShells(dt);
     TK.foes.update(dt, B, damage, emit);
     if (B.mission) TK.missions.update(dt);

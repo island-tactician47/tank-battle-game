@@ -10,11 +10,7 @@ TK.world = (function () {
 
   function rnd() { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }
 
-  // 海岸の波打ち際（z）。海は SEA の高さ
-  const SEA = 0;
-  const shore = x => 112 + Math.sin(x * 0.021 + 1.3) * 7 + Math.sin(x * 0.057) * 2.5;
   function height(x, z) {
-    if (stage.coast) return coastHeight(x, z);
     let h = Math.sin(x * 0.031 + ph[0]) * Math.cos(z * 0.027 + ph[1]) * amp * 0.62
       + Math.sin((x + z) * 0.017 + ph[2]) * amp * 0.45
       + Math.sin(x * 0.083 - z * 0.061 + ph[3]) * amp * 0.09;
@@ -37,17 +33,6 @@ TK.world = (function () {
   // 谷の半分の幅（奥ほど狭い）
   const valleyHalf = z => { const v = stage.valley, k = Math.max(0, Math.min(1, (z - v.z0) / (v.z1 - v.z0))); return v.w0 + (v.w1 - v.w0) * k; };
 
-  // 海岸: 陸は低い砂丘、波打ち際へ下り、海の中は深くなる。海に面していない3方は山
-  function coastHeight(x, z) {
-    const sz = shore(x), d = sz - z;                              // 波打ち際までの距離（陸が正）
-    let h = 1.2 + Math.sin(x * 0.031 + ph[0]) * Math.cos(z * 0.027 + ph[1]) * amp * 0.6 + Math.sin(x * 0.083 - z * 0.061 + ph[3]) * amp * 0.12;
-    h = 0.8 + (h + amp) * Math.min(1, Math.max(0, d / 70));      // 波打ち際へ向けて平らに
-    if (d < 0) h = 0.8 + d * 0.06 - Math.max(0, -d - 40) * 0.03;  // 海の中
-    const e = Math.max(Math.abs(x) - HALF, -z - HALF);
-    if (e > 0 && d > -20) h += Math.min(e * e * 0.012, 45);
-    return h;
-  }
-  const inSea = (x, z, r) => stage.coast && z > shore(x) - 4 - (r || 0);
   // 湿地の水の中は遅くなる（戦車の速さに掛ける）。雪原・砂漠・湿地では、装輪車は道を外れるとさらに遅い
   const slow = (x, z, wheels) => (stage.marsh && height(x, z) < WATER + 0.12 ? 0.55 : 1) * (wheels && stage.soft && !onRoad(x, z) ? 0.55 : 1);
   // 道路の上（市街の道・草原と森の土の道）。戦車は路上の速さを出せる
@@ -71,7 +56,7 @@ TK.world = (function () {
     let n = 0, guard = 0;
     while (n < Math.round(stage.rocks * area) && guard++ < 2000 * area) {
       const x = (rnd() - 0.5) * HALF * 1.9, z = (rnd() - 0.5) * HALF * 1.9, r = 1.2 + rnd() * rnd() * 5;
-      if (!spawnClear(x, z) || !free(x, z, r + 6) || inSea(x, z, 10)) continue;
+      if (!spawnClear(x, z) || !free(x, z, r + 6)) continue;
       if (stage.soft && Math.abs(x - pathX(z)) < r + 5) continue;              // 雪原・砂漠・湿地の道は岩で塞がない
       obstacles.push({ kind: 'rock', x, z, hx: r, hz: r, h: r * (0.8 + rnd() * 0.5) }); n++;
     }
@@ -83,7 +68,7 @@ TK.world = (function () {
       const k = 0.7 + rnd() * 0.8;
       // 種類: 0 針葉樹、1 広葉樹（森・市街の公園）、2 枯れ木（湿地）
       const type = stage.dead && rnd() < 0.6 ? 2 : (stage.leaf2 || stage.town) && rnd() < 0.45 ? 1 : 0;
-      if (free(x, z, 2) && !inSea(x, z, 25) && !inClearing(x, z) && !pathAt(x, z) && !onRoad(x, z, 2) && !(stage.marsh && height(x, z) < WATER + 0.2)) trees.push({ x, z, k, type, down: 0 });
+      if (free(x, z, 2) && !inClearing(x, z) && !pathAt(x, z) && !onRoad(x, z, 2) && !(stage.marsh && height(x, z) < WATER + 0.2)) trees.push({ x, z, k, type, down: 0 });
     }
     for (const o of obstacles) o.y = height(o.x, o.z) - (o.kind === 'house' ? 1.0 : o.kind === 'shack' || o.kind === 'wall' ? 0.3 : 0.4);
   }
@@ -107,9 +92,7 @@ TK.world = (function () {
     return best;
   }
   // 地面に当たる位置（0〜1）。当たらなければ 2
-  const floor = (x, z) => stage.coast ? Math.max(SEA, height(x, z)) : height(x, z);
   function rayGround(a, b) {
-    const height = floor;
     const len = a.distanceTo(b), n = Math.max(1, Math.ceil(len / 2.5));
     let prev = 0;
     for (let i = 1; i <= n; i++) {
@@ -193,13 +176,12 @@ TK.world = (function () {
       if (p.z > stage.valley.z1 + 5) { p.z = stage.valley.z1 + 5; hit = true; }
     }
     const lim = HALF - 3;
-    if (inSea(p.x, p.z, r)) { p.z = shore(p.x) - 4 - r; hit = true; }
     if (Math.abs(p.x) > lim) { p.x = Math.sign(p.x) * lim; hit = true; }
     if (Math.abs(p.z) > lim) { p.z = Math.sign(p.z) * lim; hit = true; }
     return hit;
   }
   function blocked(x, z, r) {
-    if (Math.max(Math.abs(x), Math.abs(z)) > HALF - 4 || inSea(x, z, r) || (stage.valley && Math.abs(x) > valleyHalf(z) - r)) return true;
+    if (Math.max(Math.abs(x), Math.abs(z)) > HALF - 4 || (stage.valley && Math.abs(x) > valleyHalf(z) - r)) return true;
     return obstacles.some(o => !o.low && Math.abs(o.x - x) < o.hx + r && Math.abs(o.z - z) < o.hz + r);
   }
 
@@ -236,7 +218,6 @@ TK.world = (function () {
       if (stage.snowy && n > 0.82) c.lerp(lin(0x9aa2a8), 0.25);                  // 雪の薄い所
       if (stage.dunes && y > amp * 0.35) c.lerp(lin(0xe2c994), 0.35);           // 砂丘の尾根は明るく
       if (Math.max(Math.abs(x), Math.abs(z)) > HALF + 12) c.lerp(dirt, 0.35);
-      if (stage.coast && Math.abs(x) < HALF) { const d = shore(x) - z; c.lerp(lin(0xd8c79c), Math.max(0, Math.min(1, (55 - d) / 30))); if (d < 0) c.lerp(lin(0xb8a77c), 0.5); }   // 浜の砂（両脇の山は除く）
       const k = 0.94 + Math.random() * 0.12;
       cols.push(c.r * k, c.g * k, c.b * k);
     }
@@ -246,10 +227,6 @@ TK.world = (function () {
     detail.repeat.set(size / 8, size / 8);                                         // 地面の細かい模様（約8m四方を繰り返す）
     const ground = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, map: detail, roughness: 1 }));
     ground.receiveShadow = true; group.add(ground);
-    if (stage.coast) {                                             // 海面
-      const sea = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: lin(0x2f5a72), roughness: 0.25, metalness: 0.1, transparent: true, opacity: 0.92 }));
-      sea.position.y = SEA; sea.receiveShadow = true; group.add(sea);
-    }
     if (stage.marsh) {                                             // 湿地の水面
       const w = new THREE.Mesh(new THREE.PlaneGeometry(HALF * 2.2, HALF * 2.2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: lin(0x46564c), roughness: 0.15, metalness: 0.2, transparent: true, opacity: 0.82 }));
       w.position.y = WATER; w.receiveShadow = true; group.add(w);
@@ -353,5 +330,5 @@ TK.world = (function () {
     trees = trees.filter(t => Math.abs(t.z - z) > w + 1);
   }
 
-  return { addCover, removeCover, clearBand, get HALF() { return HALF; }, SEA, WATER, shore, generate, build, height, slow, onRoad, pathX, rayObstacles, rayGround, rayWorld, rayShell, rayTrees, pierce, pushOut, blocked, crush, get stage() { return stage; }, get obstacles() { return obstacles; } };
+  return { addCover, removeCover, clearBand, get HALF() { return HALF; }, WATER, generate, build, height, slow, onRoad, pathX, rayObstacles, rayGround, rayWorld, rayShell, rayTrees, pierce, pushOut, blocked, crush, get stage() { return stage; }, get obstacles() { return obstacles; } };
 })();

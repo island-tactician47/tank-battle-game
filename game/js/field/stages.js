@@ -12,6 +12,6 @@ TK.STAGES = {
   // 草原と市街地は 2026-12-23 に暗め・くすんだ色へ
   // 16面（列車砲ドーラ）専用の谷。hidden はメニューのステージに出さない。valley は谷の半分の幅（手前 w0、奥 w1）
   valley: { name: '要塞の谷', hidden: 1, valley: { z0: -190, w0: 95, z1: 70, w1: 44 }, sky: 0x9aa4ae, fog: [240, 900], sun: 0xf2ead8, low: 0x55583c, high: 0x77705a, rock: 0x6c675c, amp: 0.7, rocks: 0, trees: 0, leaf: 0, ground: 'dirt', grass: 700 },
-  // VS大和モード専用の海岸（メニューのステージには出さない）。+z が海
-  coast: { name: '海岸', raid: 1, coast: 1, sky: 0xa9c4d8, fog: [260, 1400], sun: 0xfff0d8, low: 0xc9b58a, high: 0x8f9a5a, rock: 0x8a8274, amp: 2.2, rocks: 16, trees: 70, leaf: 0x3f5a2c, ground: 'grass', grass: 800 }
+  // 40面（陸上大和）専用の荒野
+  yamato_field: { name: '決戦の荒野', hidden: 1, sky: 0x9db0c2, fog: [320, 1300], sun: 0xf6ead2, low: 0x5b5a36, high: 0x7d7450, rock: 0x6c675c, amp: 0.5, rocks: 0, trees: 0, leaf: 0, ground: 'dirt', grass: 500 },
 };

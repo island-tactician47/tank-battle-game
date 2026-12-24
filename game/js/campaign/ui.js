@@ -38,11 +38,11 @@ TK.campaignUI = (function () {
       if (i > s.cleared + 2) return;                                     // 先の面は2つまで見せる
       const lock = !K.unlocked(i), done = i < s.cleared;
       h += '<button class="stg' + (i === pick ? ' on' : '') + (lock ? ' lock' : '') + '" data-act="stage" data-v="' + i + '"' + (lock ? ' disabled' : '') + '>' +
-        '<span>' + (i + 1) + '. ' + g.name + (done ? ' ✓' : '') + '</span><small>' + TK.missions.KINDS[g.mission].name + '・' + TK.ERAS[g.era] + '・' + TK.STAGES[g.stage].name + (g.mission === 'dora' ? '・ドーラと護衛 ' : '・敵 ') + TK.missions.enemyCount(g.mission, i, g.foes.length) + '両・報酬 ' + yen(g.reward) + '</small></button>';
+        '<span>' + (i + 1) + '. ' + g.name + (done ? ' ✓' : '') + '</span><small>' + TK.missions.KINDS[g.mission].name + '・' + TK.ERAS[g.era] + '・' + TK.STAGES[g.stage].name + (g.mission === 'yamato' ? '・大和と護衛の部隊長（1分ごと）' : (g.mission === 'dora' ? '・ドーラと護衛 ' : '・敵 ') + TK.missions.enemyCount(g.mission, i, g.foes.length) + '両') + '・報酬 ' + yen(g.reward) + '</small></button>';
     });
     const g = D.STAGES[pick], team = K.team();
     h += '</div><div class="cSide"><h3>' + (pick + 1) + '. ' + g.name + '</h3><p class="mGoal">任務: ' + TK.missions.KINDS[g.mission].name + '　' + TK.missions.KINDS[g.mission].goal + '</p>' +
-      '<p class="dim">' + TK.ERAS[g.era] + '・' + TK.STAGES[g.stage].name + (g.mission === 'dora' ? '・ドーラと護衛 ' : '・敵 ') + TK.missions.enemyCount(g.mission, pick, g.foes.length) + '両</p><p class="dim">報酬 ' + yen(g.reward) + '（1両撃破ごとに ' + yen(D.KILL_PAY(pick)) + '、階級で ' + Math.round(K.rank().bonus * 100) + '%増し）</p>' +
+      '<p class="dim">' + TK.ERAS[g.era] + '・' + TK.STAGES[g.stage].name + (g.mission === 'yamato' ? '・大和と護衛の部隊長（1分ごと）' : (g.mission === 'dora' ? '・ドーラと護衛 ' : '・敵 ') + TK.missions.enemyCount(g.mission, pick, g.foes.length) + '両') + '</p><p class="dim">報酬 ' + yen(g.reward) + '（1両撃破ごとに ' + yen(D.KILL_PAY(pick)) + '、階級で ' + Math.round(K.rank().bonus * 100) + '%増し）</p>' +
       '<h4>出撃する隊（' + (1 + team.length) + '両）</h4>' + seats(s) +
       '<button class="cGo" data-act="go">出撃</button></div></div>';
     return h;
@@ -140,7 +140,7 @@ TK.campaignUI = (function () {
     for (const c of r.crew) L.push(c.name + '　経験 +' + c.gain + (c.lv > c.lv0 ? '　★ Lv' + c.lv + ' に上がった' : '　Lv' + c.lv) + (c.dead ? '（撃破された）' : ''));
     if (r.firstClear && r.allClear) L.push('★ 全ステージ制覇！');
     else if (r.firstClear) L.push('次のステージが開きました');
-    const NAME = { team: 'チーム戦', solo: '単独戦', history: '史実モード', raid: 'VS大和', siege: '迎撃戦' };
+    const NAME = { team: 'チーム戦', solo: '単独戦', history: '史実モード', siege: '迎撃戦' };
     if (r.firstClear) for (const [m, n] of Object.entries(D.UNLOCK)) if (n === K.state().cleared) L.push('★ ' + NAME[m] + ' が遊べるようになった（メニューから）');
     return L.map(esc).join('<br>');
   }
