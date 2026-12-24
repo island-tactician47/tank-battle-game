@@ -31,20 +31,37 @@ TK.missionView = (function () {
     detach(); scene = sc; M = m; flags = [];
     group = new THREE.Group(); scene.add(group);
     if (M.kind === 'defend') ring(M.zone.x, M.zone.z, M.zone.r, 0xe8b53a);
-    if (M.kind === 'recon') { for (const p of M.points) { ring(p.x, p.z, p.r, 0x49b6ff); flags.push(flag(p.x, p.z, 0x49b6ff)); } ring(M.exit.x, M.exit.z, M.exit.r, 0x6fe35a); }
+    if (M.kind === 'recon') { for (const p of M.points) { ring(p.x, p.z, p.r, 0x49b6ff); flags.push(flag(p.x, p.z, 0x49b6ff)); } }
+    if (M.kind === 'capture') for (const p of M.points) { ring(p.x, p.z, p.r, 0xe8b53a); flags.push(flag(p.x, p.z, 0xe8b53a)); }
     if (M.kind === 'withdraw') ring(M.exit.x, M.exit.z, M.exit.r, 0x6fe35a);
     if (M.kind === 'escort') {
       ring(TK.world.pathX(178), 178, 16, 0x6fe35a);                            // 到着地点
       for (let z = -100; z < 170; z += 30) flag(TK.world.pathX(z) + 7, z, 0xe8b53a).scale.setScalar(0.45);   // 道しるべ
     }
   }
+  // 回復アイテム: 緑の箱に白い十字。遠くからも見えるように光の柱を立てる
+  const items = new Map();
+  function itemMesh(it) {
+    const g = new THREE.Group(); g.position.set(it.x, TK.world.height(it.x, it.z), it.z);
+    const mat = (c, o) => new THREE.MeshBasicMaterial({ color: lin(c), transparent: o < 1, opacity: o, depthWrite: o === 1, fog: false });
+    const body = new THREE.Group(); body.position.y = 4.5;
+    body.add(new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.8, 1.8), mat(0x2fae4a, 1)), new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.4, 1.9), mat(0xffffff, 1)), new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.3, 1.9), mat(0xffffff, 1)));
+    g.add(body, new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 40, 10, 1, true).translate(0, 20, 0), mat(0x6fff8a, 0.28)));
+    g.userData.body = body; group.add(g);
+    return g;
+  }
+  function drop(g) { group.remove(g); g.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }
   function update() {
     if (!M || !group) return;
-    if (M.kind === 'recon') M.points.forEach((p, i) => { if (p.done && flags[i]) flags[i].userData.cloth.material.color.copy(lin(0x6fe35a)); });
+    if (M.kind === 'sweep') {
+      for (const it of M.items) { let g = items.get(it); if (!g) items.set(it, g = itemMesh(it)); g.userData.body.rotation.y = performance.now() / 600; }
+      for (const [it, g] of items) if (!M.items.includes(it)) { drop(g); items.delete(it); }
+    }
+    if (M.kind === 'recon' || M.kind === 'capture') M.points.forEach((p, i) => { if (p.done && flags[i]) flags[i].userData.cloth.material.color.copy(lin(0x6fe35a)); });
   }
   function detach() {
     if (group && scene) { scene.remove(group); group.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }
-    group = null; M = null; flags = [];
+    group = null; M = null; flags = []; items.clear();
   }
   return { attach, update, detach };
 })();

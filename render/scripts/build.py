@@ -32,7 +32,8 @@ for tid in ids:
             if L.TRACKINFO:
                 meta["tread"] = [L.TRACKINFO["pitch"], L.TRACKINFO["mid"]]   # 履帯を回して見せるための板の間隔と上下の境
         print(f"{tid} {'far' if far else 'near'}: {tris} triangles {time.time() - t0:.1f}s")
-    (OUT / "near" / f"{tid}.js").write_text(f'(TK.NEAR=TK.NEAR||{{}})["{tid}"]={json.dumps(entry["near"][0], separators=(",", ":"))};\n', encoding="utf-8")
+    if not getattr(mod, "FAR_ONLY", False):      # 敵専用の車両は遠景だけ
+        (OUT / "near" / f"{tid}.js").write_text(f'(TK.NEAR=TK.NEAR||{{}})["{tid}"]={json.dumps(entry["near"][0], separators=(",", ":"))};\n', encoding="utf-8")
     (FARDIR / f"{tid}.json").write_text(json.dumps({"meta": meta, "far": entry["far"][0], "tris": [entry["near"][1], entry["far"][1]]}, separators=(",", ":")), encoding="utf-8")
 
 # 遠景はまとめて1ファイル

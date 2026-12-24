@@ -67,6 +67,8 @@ TK.fx = (function () {
       let m = tracers.get(s);
       if (!m) { m = new THREE.Mesh(tracerGeo, tracerMat); tracers.set(s, m); scene.add(m); }
       m.position.copy(s.pos); m.lookAt(s.pos.clone().add(s.vel));
+      // 要塞砲と列車の弾は太く、煙の尾を引く（どこから撃たれたか分かるように）
+      if (s.from && s.from.spec && (s.from.spec.foe === 'fort' || s.from.spec.foe === 'train')) { m.scale.set(4, 4, 2); puff(s.pos.clone(), 0xffb060, 1.6, 0.12, null, { add: true }); puff(s.pos.clone(), 0xded8cc, 0.9, 0.7, null, { opacity: 0.55 }); }
     }
     for (const [s, m] of tracers) if (!live.has(s)) { scene.remove(m); tracers.delete(s); }
   }
@@ -109,6 +111,20 @@ TK.audio = (function () {
     unlock,
     cannon: v => { burst(v * 0.9, 700, 0.55); burst(v * 0.6, 160, 1.3); },
     boom: v => { burst(v, 420, 1.6); burst(v * 0.7, 90, 2.0); },
+    // 敵の大きな砲の腹に響く発射音
+    // ロケットが1発ずつ飛び出す音
+    rocket: v => { burst(v * 0.6, 1600, 0.5, 'bandpass'); burst(v * 0.35, 300, 0.4); },
+    heavy: v => { burst(v, 260, 1.4); burst(v * 0.9, 70, 2.2); burst(v * 0.5, 1200, 0.18, 'bandpass'); },
+    // 落ちてくる砲弾の音。dur 秒かけて高い音から下がり、大きくなる。pan は -1（左）〜1（右）
+    whistle(dur, vol, pan) {
+      if (!ctx || muted || vol < 0.02) return;
+      const t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'triangle'; o.frequency.setValueAtTime(1900, t); o.frequency.exponentialRampToValueAtTime(420, t + dur);
+      g.gain.setValueAtTime(0.001, t); g.gain.exponentialRampToValueAtTime(Math.min(1, vol) * 0.45, t + dur * 0.92); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      o.connect(g);
+      if (ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(master); } else g.connect(master);
+      o.start(t); o.stop(t + dur);
+    },
     clang: v => { burst(v * 0.7, 2400, 0.22, 'bandpass'); burst(v * 0.4, 500, 0.3); },
     thud: v => burst(v * 0.5, 300, 0.45),
     engine(level) {

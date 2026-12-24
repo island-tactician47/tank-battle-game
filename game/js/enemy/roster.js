@@ -1,0 +1,100 @@
+// 敵専用の車両（自走砲と要塞砲）。値段・車庫・チーム戦の抽選には入らない（tanks.js が TK.TANKS から外す）
+//  自走砲の寸法・重量・射角は公開されている二次資料（百科事典や愛好家のサイト）の概数。75式・99式の一部、194mm GPFの射角、M109Gは推定。装甲と耐久はゲーム用に薄くしてある
+//  自走砲 'spg' は曲射（enemy/foes.js）、要塞砲 'fort' は動けない
+window.TK = window.TK || {};
+TK.FOE_ROSTER = (function () {
+  const list = [], USG = 0x555a32, SOV = 0x46522e, IJA = 0x6b6a3a, JG = 0x46512f, DG = 0xa58f56, BR = 0x575536, BRG = 0x44502f, FR = 0x5c6338, NATO = 0x4a5533;
+  // [id, 国, 時代, 年, 名前, 長さ, 幅, 高さ, 路上km/h, 砲身m, 重量t, 口径mm, 馬力, 片側の転輪数, 転輪半径, 色]
+  const SPG = [
+    ['horo', 'jp', 'ww2', 1944, '四式自走砲 ホロ', 5.52, 2.33, 2.4, 38, 1.7, 16.3, 150, 170, 6, 0.27, IJA],
+    ['m7', 'us', 'ww2', 1942, 'M7 プリースト', 6.02, 2.87, 2.95, 39, 2.4, 23, 105, 400, 6, 0.27, USG],
+    ['isu152', 'su', 'ww2', 1943, 'ISU-152', 6.77, 3.07, 2.48, 35, 4.2, 46, 152, 520, 6, 0.33, SOV],
+    ['hummel', 'de', 'ww2', 1943, 'フンメル', 7.17, 2.97, 2.81, 42, 4.3, 24, 150, 265, 8, 0.24, DG],
+    ['sexton', 'uk', 'ww2', 1943, 'セクストン', 6.12, 2.72, 2.4, 40, 2.6, 25.5, 88, 400, 6, 0.27, BR],
+    ['gpf194', 'fr', 'ww2', 1918, '194mm GPF自走砲', 7.3, 2.6, 2.6, 10, 5.0, 29.6, 194, 120, 8, 0.22, FR],
+    ['t75', 'jp', 'cold', 1975, '75式自走155mm榴弾砲', 6.64, 3.09, 2.55, 47, 4.6, 25, 155, 450, 6, 0.33, JG],
+    ['m109', 'us', 'cold', 1963, 'M109 自走榴弾砲', 6.19, 3.15, 2.8, 56, 3.6, 24, 155, 405, 7, 0.3, NATO],
+    ['s2s3', 'su', 'cold', 1971, '2S3 アカーツィヤ', 7.15, 3.25, 2.7, 60, 4.3, 28, 152, 520, 6, 0.33, SOV],
+    ['m109g', 'de', 'cold', 1964, 'M109G', 6.19, 3.15, 2.8, 56, 5.0, 24, 155, 405, 7, 0.3, FRG()],
+    ['abbot', 'uk', 'cold', 1965, 'FV433 アボット', 5.84, 2.64, 2.49, 47, 3.4, 16.5, 105, 240, 5, 0.3, BRG],
+    ['f3', 'fr', 'cold', 1962, 'AMX-13 F3 155mm自走砲', 4.9, 2.7, 2.1, 60, 4.6, 17.4, 155, 250, 5, 0.33, NATO],
+    ['t99', 'jp', 'modern', 1999, '99式自走155mm榴弾砲', 7.9, 3.2, 3.1, 50, 8.0, 40, 155, 600, 7, 0.31, JG],
+    ['m109a6', 'us', 'modern', 1994, 'M109A6 パラディン', 6.2, 3.15, 3.25, 64, 6.0, 29, 155, 440, 7, 0.3, 0xa89668],
+    ['s2s19', 'su', 'modern', 1989, '2S19 ムスタ', 7.15, 3.38, 2.99, 60, 7.2, 42, 152, 780, 6, 0.38, 0x4f5a36],
+    ['pzh2000', 'de', 'modern', 1998, 'PzH2000', 7.9, 3.58, 3.4, 60, 8.0, 57, 155, 1000, 7, 0.34, NATO],
+    ['as90', 'uk', 'modern', 1993, 'AS-90', 7.2, 3.4, 2.5, 53, 6.0, 45, 155, 660, 6, 0.36, BRG],
+    ['auf1', 'fr', 'modern', 1977, 'AMX-30 AuF1', 6.7, 3.15, 3.25, 60, 6.0, 42, 155, 720, 5, 0.36, NATO]
+  ];
+  function FRG() { return 0x5c6338; }
+  // 砲が左右に振れる範囲（度、[左, 右]）。無いものは砲塔が一周する。固定式は車体ごと相手へ向いて撃つ
+  const ARC = { horo: [3, 3], m7: [15, 30], sexton: [25, 15], isu152: [10, 10], hummel: [15, 15], gpf194: [10, 10], f3: [20, 30] };
+  const ELEV = { horo: 30, isu152: 20, m7: 35, gpf194: 35 };          // 構える角度の上限（度）
+  const thin = (mm) => ({ front: [mm, 30], side: [Math.round(mm * 0.6), 0], rear: [Math.round(mm * 0.5), 0], top: [10, 90] });
+  const ERA_ARMOR = { ww2: 30, cold: 35, modern: 40 };
+  for (const [id, nation, era, year, name, L, W, H, kmh, gunL, ton, cal, hp, n, wr, color] of SPG) {
+    list.push({ id, foe: 'spg', arc: ARC[id], elev: ELEV[id] || 38, nation, era, year, name, L, W, H, kmh, gunL, trav: 20, m: { n, wr, rr: 3, tt: 'square', ts: [L * 0.42, W * 0.82, H * 0.34], tz: -L * 0.14, color },
+      spec: { ton, gun: { name: cal + 'mm 榴弾砲', cal, pen: 50, v0: 500, rof: 4 }, move: { off: Math.round(kmh * 0.5), hp, trav: 40 }, armor: { hull: thin(ERA_ARMOR[era]), turret: thin(ERA_ARMOR[era]) }, est: ['ton', 'gun.cal'] } });
+  }
+  // 要塞砲。軽い方は防盾だけの砲座、重い方は厚い装甲の砲塔。時代ごとに砲と装甲が強くなる（形は2種類で共通）
+  const FORT = {
+    //       口径, 貫徹, 砲身m, 前面mm, 側面, 背面, 耐久, 威力, 装填s, 砲塔 度/秒
+    fort_l: { ww2: [75, 100, 4.0, 25, 15, 10, 130, 48, 4.0, 30], cold: [105, 220, 4.8, 30, 20, 15, 150, 58, 4.0, 30], modern: [120, 420, 5.6, 40, 25, 20, 170, 66, 4.0, 30] },
+    fort_h: { ww2: [150, 200, 5.6, 220, 80, 40, 420, 90, 8.0, 9], cold: [180, 350, 6.4, 350, 130, 60, 500, 100, 8.0, 9], modern: [200, 600, 7.0, 550, 220, 90, 600, 110, 8.0, 9] }
+  };
+  const SUFFIX = { ww2: '', cold: '_c', modern: '_m' };
+  for (const [model, eras] of Object.entries(FORT)) for (const [era, [cal, pen, gunL, fr, sd, re, hp, dmg, reload, trav]] of Object.entries(eras)) {
+    const heavy = model === 'fort_h';
+    const armor = () => ({ front: [fr, 0], side: [sd, 0], rear: [re, 0], top: [30, 90] });
+    list.push({ id: model + SUFFIX[era], model, foe: 'fort', nation: 'de', era, year: 1944, name: heavy ? '要塞砲（重）' : '要塞砲（軽）', L: heavy ? 7.0 : 4.6, W: heavy ? 6.4 : 3.8, H: heavy ? 3.3 : 2.2, kmh: 1, gunL, trav,
+      m: { n: 4, wr: 0.2, rr: 0, tt: heavy ? 'round' : 'square', ts: heavy ? [4.2, 4.0, 1.4] : [1.4, 2.4, 0.9], tz: 0, color: heavy ? 0x8c8a80 : 0x6f7052 },
+      spec: { ton: heavy ? 120 : 8, gun: { name: cal + 'mm 要塞砲', cal, pen, v0: 800, rof: 60 / reload * 0.45 }, move: { off: 1, hp: 1, trav: 360 / trav }, armor: { hull: armor(), turret: armor() }, est: [] },
+      fix: { hp, dmg, reload, trav } });
+  }
+  // 装甲列車。機関車1両と砲の車両2両が線路の上を一定の速さで往復する。機関車を壊すと止まる
+  const TRAIN = {
+    //        口径, 貫徹, 前面mm, 側面, 背面, 砲の車両の耐久, 機関車の耐久, 威力, 装填s
+    ww2: [105, 180, 80, 80, 60, 400, 350, 70, 5.0], cold: [130, 320, 150, 130, 100, 480, 420, 82, 5.0], modern: [152, 550, 300, 200, 160, 560, 500, 92, 5.0]
+  };
+  for (const [era, [cal, pen, fr, sd, re, hpGun, hpLoco, dmg, reload]] of Object.entries(TRAIN)) for (const role of ['gun', 'loco']) {
+    const gun = role === 'gun', armor = () => ({ front: [fr, 10], side: [gun ? sd : Math.round(sd * 0.7), 0], rear: [re, 0], top: [25, 90] });
+    list.push({ id: 'train_' + role + SUFFIX[era], model: 'train_' + role, foe: 'train', role, nation: 'de', era, year: 1944, name: gun ? '装甲列車（砲の車両）' : '装甲列車（機関車）',
+      L: 11, W: 3.1, H: gun ? 3.9 : 3.5, kmh: 22, gunL: 3.5, trav: 14,
+      m: { n: 4, wr: 0.46, rr: 0, tt: 'round', ts: gun ? [3, 2.6, 1.0] : [0.8, 0.8, 0.3], tz: 0, color: 0x5d5f55 },
+      spec: { ton: gun ? 110 : 90, gun: { name: cal + 'mm 列車砲塔', cal, pen, v0: 750, rof: 60 / reload * 0.45 }, move: { off: 22, hp: 600, trav: 26 }, armor: { hull: armor(), turret: armor() }, est: [] },
+      fix: { hp: gun ? hpGun : hpLoco, dmg, reload, trav: 14, unarmed: !gun } });
+  }
+  // ロケット砲車。紙のように薄く一発で壊せる代わりに、遠くから斉射してくる。撃った後は長い間その場に残る
+  //    id, 国, 時代, 年, 名前, L, W, H, 路上km/h, 発射機の長さ, 重量t, 口径, 転輪数, 半径, 色, 振れる角度, 仰角, 斉射の弾数, 間隔s, 1発の威力
+  const ROCKET = [
+    ['bm13', 'su', 'ww2', 1941, 'BM-13 カチューシャ', 6.1, 2.25, 2.9, 50, 5.0, 7, 132, 3, 0.45, 0x4d5432, [10, 10], 40, 16, 0.18, 14],
+    ['bm21', 'su', 'cold', 1963, 'BM-21 グラート', 7.35, 2.5, 3.0, 75, 3.0, 14, 122, 3, 0.6, 0x4b5332, [60, 60], 45, 20, 0.12, 18],
+    ['m270', 'us', 'modern', 1983, 'M270 MLRS', 6.97, 2.97, 2.6, 64, 4.0, 25, 227, 6, 0.34, 0x4a5138, [180, 180], 50, 12, 0.28, 26]
+  ];
+  for (const [id, nation, era, year, name, L, W, H, kmh, gunL, ton, cal, n, wr, color, arc, elev, salvo, gap, dmg] of ROCKET) {
+    const armor = () => ({ front: [6, 0], side: [6, 0], rear: [6, 0], top: [6, 90] });
+    list.push({ id, foe: 'rocket', arc, elev, salvo, gap, sdmg: dmg, nation, era, year, name, L, W, H, kmh, gunL, trav: 20, m: { n, wr, rr: 0, tt: 'square', ts: [L * 0.5, W * 0.8, H * 0.3], tz: -L * 0.18, color },
+      spec: { ton, gun: { name: cal + 'mm ロケット砲', cal, pen: 50, v0: 350, rof: 3 }, move: { off: Math.round(kmh * 0.5), hp: Math.round(ton * 14), trav: 30 }, armor: { hull: armor(), turret: armor() }, est: ['gun.cal'] } });
+  }
+  // 装輪戦車。戦車並みの砲を持ち、速いが装甲は薄い
+  //    id, 国, 時代, 年, 名前, L, W, H, km/h, 砲身m, 重量t, 口径, 貫徹, 初速, 毎分, 軸数, 輪の半径, 色, 振れる角度
+  const WHEEL_HP = { ww2: 60, cold: 70, modern: 75 };      // 戦車砲2発で倒れる耐久（装甲が薄い）
+  const WHEELED = [
+    ['sdkfz2344', 'de', 'ww2', 1944, 'Sd.Kfz.234/4', 6.0, 2.36, 2.35, 85, 3.45, 11.7, 75, 130, 790, 10, 4, 0.5, 0x8a7a4a, [20, 20]],
+    ['amx10rc', 'fr', 'cold', 1981, 'AMX-10RC', 6.24, 2.83, 2.6, 85, 4.9, 16, 105, 320, 1000, 9, 3, 0.62, 0x4c5638, null],
+    ['type16', 'jp', 'modern', 2016, '16式機動戦闘車', 8.45, 2.98, 2.87, 100, 5.5, 26, 105, 450, 1450, 10, 4, 0.6, 0x49523c, null],
+    ['m8', 'us', 'ww2', 1943, 'M8 グレイハウンド', 5.0, 2.54, 2.25, 89, 2.1, 8, 37, 60, 880, 15, 3, 0.48, 0x4f5530, null],
+    ['aec', 'uk', 'ww2', 1943, 'AEC 装甲車 Mk III', 5.6, 2.7, 2.69, 66, 2.7, 13, 75, 90, 620, 10, 2, 0.62, 0x6e6444, null],
+    ['ba10', 'su', 'ww2', 1938, 'BA-10', 4.65, 2.07, 2.6, 53, 2.1, 5, 45, 70, 760, 12, 3, 0.42, 0x5a6236, null],
+    ['saladin', 'uk', 'cold', 1959, 'サラディン', 4.93, 2.54, 2.39, 72, 2.9, 11.6, 76, 200, 580, 10, 3, 0.55, 0x44542f, null],
+    ['v150', 'us', 'cold', 1971, 'V-150（90mm）', 5.7, 2.26, 2.7, 88, 3.2, 11, 90, 250, 850, 8, 2, 0.62, 0x57603f, null],
+    ['mgs', 'us', 'modern', 2007, 'ストライカー MGS', 6.95, 2.72, 2.64, 96, 5.3, 19, 105, 420, 1450, 8, 4, 0.56, 0x5d6248, null]
+  ];
+  const RUN_GUN = { type16: 1, mgs: 1 };                  // 走りながら撃つ（現代の安定装置つき）。ほかは止まって撃つ
+  const skin = { ww2: 25, cold: 30, modern: 40 };
+  for (const [id, nation, era, year, name, L, W, H, kmh, gunL, ton, cal, pen, v0, rof, n, wr, color, arc] of WHEELED) {
+    const armor = () => ({ front: [skin[era], 30], side: [15, 0], rear: [10, 0], top: [8, 90] });
+    list.push({ id, foe: 'wheeled', runGun: !!RUN_GUN[id], arc: arc || undefined, fixHp: WHEEL_HP[era], nation, era, year, name, L, W, H, kmh, gunL, trav: 30, m: { n, wr, rr: 0, tt: 'round', ts: [L * 0.34, W * 0.66, H * 0.3], tz: -L * 0.06, color },
+      spec: { ton, gun: { name: cal + 'mm 砲', cal, pen, v0, rof }, move: { off: Math.round(kmh * 0.7), hp: Math.round(ton * 22), trav: 30 }, armor: { hull: armor(), turret: armor() }, est: ['armor'].concat(arc ? ['arc'] : []) } });
+  }
+  return list;
+})();

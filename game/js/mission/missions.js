@@ -1,4 +1,5 @@
 // 戦車戦 - 任務（キャンペーンと史実モード）。殲滅・拠点防衛・車列護衛・偵察・撤退戦
+//  旗艦撃破と占領は広い戦場で、敵は固まりごとに眠っていて、近づくか撃たれると動き出す
 //  どの任務も「隊長車（自分）がやられたら負け」。自分が動かないと勝てないように、勝つ条件に自分の車両の行動を入れてある
 //  combat.js からは opt.mission があるときだけ呼ばれる（start・update・judge・truckAI・botGoal）
 window.TK = window.TK || {};
@@ -7,14 +8,25 @@ TK.missions = (function () {
   const V3 = THREE.Vector3;
   const KINDS = {
     destroy: { name: '殲滅', goal: '10分以内に敵を全滅させる' },
-    defend: { name: '拠点防衛', goal: '3分のうち半分以上、自分が拠点の中にいて守り切る（敵は2回に分けて来る）' },
-    escort: { name: '車列護衛', goal: '7分以内に輸送トラック3台のうち2台を北の端まで送る（トラックは自分が離れたり敵が近いと止まる）' },
-    recon: { name: '偵察', goal: '5分以内に敵地の3か所の旗を近く（60m以内）から見て、出発地点へ戻る' },
-    withdraw: { name: '撤退戦', goal: '撤収の合図（75秒）まで追ってくる敵を食い止め、4分以内に南の端の味方陣地へ戻る' }
+    defend: { name: '拠点防衛', goal: '3分のうち半分以上、自分が拠点の中にいて守り切る（敵は3回に分けて来る）' },
+    escort: { name: '車列護衛', goal: '7分以内に輸送トラック3台のうち2台を北の端まで送る（先へ進むと敵の増援が来る。自分が離れたり敵がすぐ近くにいるとトラックは止まる）' },
+    recon: { name: '偵察', goal: '5分以内に敵地の旗を2か所、近く（60m以内）から見る' },
+    withdraw: { name: '撤退戦', goal: '撤収の合図（75秒）まで追ってくる敵を食い止め、4分以内に南の端の味方陣地へ戻る' },
+    horde: { name: '大群', goal: '10分以内に、3回に分けて押し寄せる旧式戦車の大群を全滅させる' },
+    sweep: { name: '掃討', goal: '15分以内に、広い戦場に散らばる敵の部隊を全滅させる（部隊長を倒すと回復アイテムが落ちる）' },
+    flagship: { name: '旗艦撃破', goal: '12分以内に、戦場の奥にいる敵の旗艦（金色の目印）を撃破する' },
+    capture: { name: '占領', goal: '12分以内に3か所の拠点を占領する（敵を追い出して、自分が5秒とどまる）' }
   };
-  const DEF = { zone: { x: 0, z: -55, r: 28 }, time: 180, capture: 20, wave2: 55, need: 0.5 };
+  const DEF = { zone: { x: 0, z: -55, r: 28 }, time: 180, capture: 20, waves: [0, 50, 100], need: 0.5 };
+  const ESC = { gates: [-60, 30], stopEnemy: 70, stopLead: 110, extra: 2 };      // 先頭のトラックが gates を越えると増援
+  const BIG = 320, WAKE = 150;                                                    // 広い戦場の半分の幅と、眠っている敵が気づく距離
+  // 広い戦場の配置（半分の幅 320 のときの座標。市街地は 200 に合わせて縮める）
+  const START_AT = [0, -285], SITES = [[-150, -90], [150, -20], [-130, 150]], FLAG_AT = [90, 265];
   const WD_OPEN = 75;                                                // 撤退戦: この秒数までは陣地へ戻っても勝ちにならない
-  const LIMIT = { destroy: 600, escort: 420, recon: 300, withdraw: 240 };          // これを過ぎたら負け（放置では勝てない）
+  // 掃討: 半分の幅 420 の戦場。部隊どうしは 290m 以上離し、近づくまで眠っている
+  const SWEEP = { half: 420, start: [0, -370], sites: [[-230, -90], [230, -110], [0, 90], [-250, 270], [240, 260]], pick: 10, heal: 0.5 };
+  const HORDE = { waves: 3, next: [0, 100, 220], heal: 0.25 };                // 大群: この秒数か、残り2両以下で次の波
+  const LIMIT = { horde: 600, sweep: 900, destroy: 600, escort: 420, recon: 300, withdraw: 240, flagship: 720, capture: 720 };          // これを過ぎたら負け（放置では勝てない）
   let B = null, api = null, M = null;
 
   // 空いている場所を探して置き直す（spawnAt と同じ考え方）
@@ -36,36 +48,90 @@ TK.missions = (function () {
   const inZone = (t, z) => !t.dead && Math.hypot(t.pos.x - z.x, t.pos.z - z.z) < z.r;
   // 道沿いの x（草原・森は土の道、ほかはゆるい曲線）
   const routeX = z => TK.world.pathX(z);
+  const halfFor = kind => kind === 'sweep' ? SWEEP.half : kind === 'flagship' || kind === 'capture' ? BIG : 200;
+  // この面で出る敵の数（base は面の顔ぶれの数。stage はキャンペーンの面の番号、史実モードは undefined）
+  function enemyCount(kind, stage, base) {
+    if (stage === undefined) return base;                        // 史実モードは史実の顔ぶれのまま
+    if (kind === 'flagship') return Math.max(12, base + 4);
+    if (kind === 'capture') return Math.max(9, base + 2);
+    if (kind === 'escort') return base + ESC.extra;
+    if (kind === 'defend' && stage >= 10) return Math.round(base * 1.3);
+    return base;
+  }
+  // まだ出番でない敵を戦場から外し、出すときに呼ぶ
+  function hold(list) { const ids = list.map(t => t.id); for (const t of list) { t.dead = true; t.hidden = true; B.tanks.splice(B.tanks.indexOf(t), 1); api.emit('remove', t); } return ids; }
+  const chunks = (list, n) => Array.from({ length: n }, (_, k) => list.slice(Math.ceil(list.length * k / n), Math.ceil(list.length * (k + 1) / n)));
+  const at = p => { const k = TK.world.HALF / BIG; return { x: p[0] * k, z: p[1] * k }; };
 
   function start(b, opt, a) {
     B = b; api = a;
     const kind = KINDS[opt.mission] ? opt.mission : 'destroy';
     M = B.mission = { kind, name: KINDS[kind].name, goal: KINDS[kind].goal, t: 0, limit: LIMIT[kind] || 0 };
     const crew = B.tanks.filter(t => t.team === 0), lead = B.lead, rand = api.rand;
-    if (kind === 'defend') {
-      M.zone = Object.assign({}, DEF.zone); M.capture = 0; M.time = DEF.time; M.wave2 = false; M.inside = 0;
-      // 敵は先発（6割）と後発に分ける。後発は55秒後に北の端から来る
-      const all = foes(), n1 = all.length > 1 ? Math.min(all.length - 1, Math.ceil(all.length * 0.6)) : 1;
-      M.later = all.slice(n1).map(t => t.id);
-      for (const t of all.slice(n1)) { t.dead = true; t.hidden = true; B.tanks.splice(B.tanks.indexOf(t), 1); api.emit('remove', t); }
+    // 敵を足す（先頭の1両＝いちばん強い車両は増やさない）
+    const ids = opt.roster.foes, want = enemyCount(kind, opt.campaign && opt.campaign.stage, ids.length);
+    const base = ids.slice(1).filter(id => !TK.byId[id].foe), more = base.length ? base : ids.slice(0, 1);   // 増やすのは普通の戦車だけ
+    for (let i = ids.length; i < want; i++) api.spawnAt(more[(i - ids.length) % more.length], 1, (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 14, 175, Math.PI);
+    if (kind === 'flagship' || kind === 'capture') {
+      // 自分たちは南の端から
+      const s = at(START_AT);
+      crew.forEach((t, i) => place(t, s.x + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 14, s.z - (t === lead ? 0 : 10), 0));
+      const all = foes().filter(t => !t.spec.rail), flag = kind === 'flagship' ? all[0] : null;   // 装甲列車は線路の上なので配置しない
+      const sites = SITES.map(at), groups = chunks(flag ? all.slice(3) : all, 3);
+      if (flag) { sites.push(at(FLAG_AT)); groups.push(all.slice(0, 3)); }
+      M.groups = groups.map((list, g) => {
+        list.forEach((t, i) => {
+          const a = i / list.length * Math.PI * 2, r = flag && t === flag ? 0 : 16;
+          place(t, sites[g].x + Math.sin(a) * r, sites[g].z + Math.cos(a) * r, Math.PI);
+          t.home = t.pos.clone(); t.dorm = true; t.input.aim.set(t.pos.x, t.pos.y + 2, t.pos.z - 100);   // 砲塔は南向き
+        });
+        return { list, awake: false, cleared: false };
+      });
+      if (flag) { flag.flag = true; M.flag = flag; }
+      else { M.points = sites.map(p => Object.assign({}, p, { r: 32, hold: 0, done: false })); }
+    } else if (kind === 'sweep') {
+      const xz = p => ({ x: p[0], z: p[1] }), s = xz(SWEEP.start), sites = SWEEP.sites.map(xz), n = sites.length;
+      crew.forEach((t, i) => place(t, s.x + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 14, s.z - (t === lead ? 0 : 10), 0));
+      // 顔ぶれの先頭から部隊の数だけが部隊長。残りは順に配る
+      const all = foes(), rest = all.slice(n);
+      M.items = [];
+      M.groups = sites.map((site, g) => {
+        const list = [all[g]].concat(rest.filter((t, i) => i % n === g)).filter(Boolean);
+        list.forEach((t, i) => {
+          const a = i / list.length * Math.PI * 2;
+          place(t, site.x + Math.sin(a) * (i ? 18 : 0), site.z + Math.cos(a) * (i ? 18 : 0), Math.PI);
+          t.home = t.pos.clone(); t.dorm = true; t.input.aim.set(t.pos.x, t.pos.y + 2, t.pos.z - 100);
+        });
+        if (list[0]) list[0].leader = true;
+        return { list, awake: false, dropped: false };
+      });
+    } else if (kind === 'horde') {
+      const parts = chunks(foes(), HORDE.waves);
+      M.later = parts.slice(1).map(hold); M.wave = 1;
+      for (const t of foes()) { t.home = null; t.goalPoint = lead.pos; }      // 大群は自分を目指して押し寄せる
+    } else if (kind === 'defend') {
+      M.zone = Object.assign({}, DEF.zone); M.capture = 0; M.time = DEF.time; M.wave = 1; M.inside = 0;
+      // 敵は3つに分ける。2つ目と3つ目はあとから北の端に来る
+      const parts = chunks(foes(), 3);
+      M.later = parts.slice(1).map(hold);
       for (const t of foes()) { t.home = null; t.goalPoint = new V3(M.zone.x, 0, M.zone.z); }
     } else if (kind === 'escort') {
       M.trucks = []; M.arrived = 0; M.lost = 0;
-      // トラックの耐久: 敵のいちばん強い砲の1発には耐え、2発でやられる
-      TK.byId.truck.hp = Math.round(Math.max(...foes().map(t => t.spec.dmg)) * 1.5);
+      // トラックの耐久: 敵のいちばん強い砲に3発まで耐え、4発でやられる（敵が近くても走り続けるので）
+      TK.byId.truck.hp = Math.round(Math.max(...foes().filter(t => !t.spec.foe).map(t => t.spec.dmg)) * 3.5);
       for (let i = 0; i < 3; i++) {
         const z = -120 - i * 14, t = api.spawnAt('truck', 0, routeX(z), z, 0);
         t.convoy = true; t.ai.free = true; t.ai.face = 0; t.ai.near = 4; t.wp = 0; M.trucks.push(t);
       }
-      // 待ち伏せ: 道の両脇の3か所に分かれて陣地を守る
-      const spots = [15, 75, 135], all = foes();
-      all.forEach((t, i) => {
-        const z = spots[i % 3] + (rand() - 0.5) * 20, side = (i % 2 ? 1 : -1), x = routeX(z) + side * (70 + rand() * 40);
+      // 待ち伏せ: 最初の組は道の両脇の陣地を守る。残りの2組は、車列が先へ進むと前から来る
+      const parts = chunks(foes(), 3);
+      parts[0].forEach((t, i) => {
+        const z = 15 + (i % 2) * 30 + (rand() - 0.5) * 20, side = (i % 2 ? 1 : -1), x = routeX(z) + side * (70 + rand() * 40);
         place(t, x, z, side > 0 ? -Math.PI / 2 : Math.PI / 2); t.home = t.pos.clone();
       });
+      M.wave = 1; M.later = parts.slice(1).map(hold);
     } else if (kind === 'recon') {
       M.points = [{ x: -95, z: 35 }, { x: 95, z: 70 }, { x: 0, z: 125 }].map(p => Object.assign(p, { r: 60, seen: 0, done: false }));
-      M.exit = { x: 0, z: -150, r: 32 };
       // 旗が岩や建物の中に立つと見えなくなるので、空いている所へずらす
       for (const p of M.points) for (let i = 0; i < 40 && TK.world.blocked(p.x, p.z, 3); i++) { p.x += (rand() - 0.5) * 12; p.z += (rand() - 0.5) * 12; }
       const all = foes();
@@ -87,18 +153,78 @@ TK.missions = (function () {
     M.t += dt;
     const lead = B.lead;
     if (M.kind === 'defend') {
-      if (!M.wave2 && M.t > DEF.wave2) {
-        M.wave2 = true;
-        if (M.later.length) M.later.forEach((id, i) => { const t = api.spawnAt(id, 1, (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 22, 170, Math.PI); t.goalPoint = new V3(M.zone.x, 0, M.zone.z); });
-        if (M.later.length) api.emit('wave', 2, M.later.length);
+      if (M.wave < DEF.waves.length && M.t > DEF.waves[M.wave]) {
+        const ids = M.later[M.wave - 1]; M.wave++;
+        ids.forEach((id, i) => { const t = api.spawnAt(id, 1, (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 22, 170, Math.PI); t.goalPoint = new V3(M.zone.x, 0, M.zone.z); });
+        if (ids.length) api.emit('wave', M.wave, ids.length);
       }
       const enemyIn = foes().some(t => inZone(t, M.zone)), leadIn = lead && inZone(lead, M.zone);
       if (leadIn && M.t < M.time) M.inside += dt;
       if (enemyIn && !leadIn) M.capture = Math.min(1, M.capture + dt / DEF.capture);
       else if (leadIn) M.capture = Math.max(0, M.capture - dt / 30);
     } else if (M.kind === 'recon') {
-      for (const p of M.points) if (!p.done && lead && inZone(lead, p) && sees(lead, p)) { p.seen += dt; if (p.seen >= 3) { p.done = true; api.emit('objective', '偵察 ' + M.points.filter(q => q.done).length + '/3'); } }
+      for (const p of M.points) if (!p.done && lead && inZone(lead, p) && sees(lead, p)) { p.seen += dt; if (p.seen >= 3) { p.done = true; api.emit('objective', '偵察 ' + M.points.filter(q => q.done).length + '/2'); } }
+    } else if (M.kind === 'flagship' || M.kind === 'capture') {
+      // 眠っている固まりは、味方が近づくか、1両でも撃たれると、全員が動き出す
+      const crew = B.tanks.filter(t => t.team === 0 && !t.dead);
+      for (const g of M.groups) {
+        if (g.awake || !g.list.some(t => t.lastHitAt !== undefined || crew.some(c => c.pos.distanceTo(t.pos) < WAKE))) continue;
+        g.awake = true;
+        for (const t of g.list) { t.dorm = false; if (t !== M.flag) t.home = null; }
+        if (g.list.some(t => !t.dead)) api.emit('objective', g.list.includes(M.flag) ? '旗艦の部隊が動き出した' : '敵の部隊が動き出した');
+      }
+      // 固まりを1つ全滅させるごとに、生きている味方を修理する
+      for (const g of M.groups) {
+        if (g.cleared || !g.list.every(t => t.dead)) continue;
+        g.cleared = true;
+        for (const c of crew) c.hp = Math.min(c.spec.hp, c.hp + Math.round(c.spec.hp * 0.3));
+        api.emit('objective', '敵の部隊を全滅　味方を修理した');
+      }
+      if (M.kind === 'capture') for (const p of M.points) {
+        if (p.done || !lead || !inZone(lead, p) || foes().some(t => inZone(t, p))) { if (!p.done) p.hold = 0; continue; }
+        p.hold += dt;
+        if (p.hold >= 5) { p.done = true; api.emit('objective', '占領 ' + M.points.filter(q => q.done).length + '/3'); }
+      }
+    } else if (M.kind === 'sweep') {
+      const crew = B.tanks.filter(t => t.team === 0 && !t.dead);
+      for (const g of M.groups) {
+        if (!g.awake && g.list.some(t => t.lastHitAt !== undefined || crew.some(c => c.pos.distanceTo(t.pos) < WAKE))) {
+          g.awake = true;
+          for (const t of g.list) { t.dorm = false; t.home = null; }
+          api.emit('objective', '敵の部隊が動き出した');
+        }
+        const boss = g.list[0];
+        if (boss && boss.dead && !g.dropped) { g.dropped = true; M.items.push({ x: boss.pos.x, z: boss.pos.z }); api.emit('objective', '部隊長を撃破　回復アイテムが落ちた'); }
+      }
+      // 回復アイテム: 自分が触れると、生きている味方全員の耐久が戻る
+      for (let i = M.items.length - 1; i >= 0; i--) {
+        const it = M.items[i];
+        if (!lead || lead.dead || Math.hypot(lead.pos.x - it.x, lead.pos.z - it.z) > SWEEP.pick) continue;
+        M.items.splice(i, 1);
+        for (const c of crew) c.hp = Math.min(c.spec.hp, c.hp + Math.round(c.spec.hp * SWEEP.heal));
+        api.emit('objective', '回復アイテムを拾った　味方の耐久が戻った');
+      }
+    } else if (M.kind === 'horde') {
+      const left = foes().filter(t => !t.dead).length;
+      if (foes().some(t => t.lastHitBy === B.lead)) M.fought = true;     // 自分が一度も当てていなければ勝ちにならない（放置対策）
+      if (M.wave < HORDE.waves && (M.t > HORDE.next[M.wave] || left <= 2)) {
+        const ids = M.later[M.wave - 1]; M.wave++;
+        ids.forEach((id, i) => { const t = api.spawnAt(id, 1, (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 22, 170, Math.PI); t.goalPoint = lead.pos; });
+        // 波の合間に、生きている味方を修理する
+        for (const c of B.tanks) if (c.team === 0 && !c.dead) c.hp = Math.min(c.spec.hp, c.hp + Math.round(c.spec.hp * HORDE.heal));
+        if (ids.length) api.emit('wave', M.wave, ids.length);
+      }
     } else if (M.kind === 'escort') {
+      const front = Math.max(...M.trucks.filter(t => !t.dead || t.arrived).map(t => t.arrived ? 200 : t.pos.z));
+      if (M.wave <= ESC.gates.length && front > ESC.gates[M.wave - 1]) {
+        const ids = M.later[M.wave - 1]; M.wave++;
+        ids.forEach((id, i) => {
+          // 車列の 160m 前（北の端まで）の道の脇に現れて、道へ寄せてくる
+          const side = i % 2 ? 1 : -1, z = Math.min(185, front + 160 + api.rand() * 20), x = routeX(z) + side * (70 + api.rand() * 40 + Math.floor(i / 2) * 15);
+          const t = api.spawnAt(id, 1, x, z, side > 0 ? -Math.PI / 2 : Math.PI / 2); t.goalPoint = new V3(routeX(z - 50), 0, z - 50);
+        });
+        if (ids.length) api.emit('wave', M.wave, ids.length);
+      }
       for (const t of M.trucks) if (!t.dead && !t.arrived && t.pos.z > 168) {
         t.arrived = true; M.arrived++; api.emit('objective', 'トラック到着 ' + M.arrived + '/3');
         t.dead = true; t.hidden = true; B.tanks.splice(B.tanks.indexOf(t), 1); api.emit('remove', t);
@@ -116,19 +242,27 @@ TK.missions = (function () {
     switch (M.kind) {
       case 'defend':
         if (M.capture >= 1) return { state: 'lose', reason: 'captured' };
-        if (allDead && M.wave2 && inZone(lead, M.zone) && M.inside >= 30) return { state: 'win' };
+        if (allDead && M.wave >= DEF.waves.length && inZone(lead, M.zone) && M.inside >= 30) return { state: 'win' };
         if (M.t >= M.time) return M.inside >= M.time * DEF.need ? { state: 'win' } : { state: 'lose', reason: 'absent' };
         return null;
       case 'escort':
         if (M.t > M.limit) return M.arrived >= 2 ? { state: 'win' } : { state: 'lose', reason: 'late' };   // 2台届いていれば、3台目を待つ間の時間切れは勝ち
         if (M.lost >= 2) return { state: 'lose', reason: 'convoy' };
         if (M.arrived >= 2 && M.arrived + M.lost >= 3) return { state: 'win' };
-        if (M.arrived >= 2 && allDead) return { state: 'win' };
+        if (M.arrived >= 2 && allDead && M.wave > ESC.gates.length) return { state: 'win' };
         return null;
       case 'recon':
-        if (M.t > M.limit) return { state: 'lose', reason: 'late' };
-        if (M.points.every(p => p.done) && inZone(lead, M.exit)) return { state: 'win' };
-        return null;
+        if (M.points.filter(p => p.done).length >= 2) return { state: 'win' };
+        return M.t > M.limit ? { state: 'lose', reason: 'late' } : null;
+      case 'horde':
+        if (allDead && M.wave >= HORDE.waves) return M.fought || foes().some(t => t.lastHitBy === lead) ? { state: 'win' } : { state: 'lose', reason: 'idle' };
+        return M.t > M.limit ? { state: 'lose', reason: 'late' } : null;
+      case 'flagship':
+        if (M.flag.dead) return { state: 'win' };
+        return M.t > M.limit ? { state: 'lose', reason: 'late' } : null;
+      case 'capture':
+        if (M.points.every(p => p.done)) return { state: 'win' };
+        return M.t > M.limit ? { state: 'lose', reason: 'late' } : null;
       case 'withdraw':
         if (M.t > M.limit) return { state: 'lose', reason: 'surrounded' };
         if (M.t > WD_OPEN && inZone(lead, M.exit)) return { state: 'win' };
@@ -151,8 +285,15 @@ TK.missions = (function () {
       case 'escort': return '車列護衛　残り ' + clock(M.limit - M.t) + '　到着 ' + M.arrived + '/3　失った ' + M.lost + '/3' + (M.trucks.some(t => t.waiting && !t.dead && !t.arrived) ? '　トラックが止まっている（近くの敵を倒すか、近くに戻れ）' : '');
       case 'recon': {
         const n = M.points.filter(p => p.done).length;
-        return '偵察　残り ' + clock(M.limit - M.t) + '　' + n + '/3' + (n === 3 ? '　出発地点（緑の円）へ戻れ' : '　青い円に入って旗を見ろ');
+        return '偵察　残り ' + clock(M.limit - M.t) + '　' + n + '/2　青い円に入って旗を見ろ';
       }
+      case 'horde': return '大群　残り ' + clock(M.limit - M.t) + '　第' + M.wave + '波/' + HORDE.waves + '　敵を全滅させろ';
+      case 'sweep': {
+        const live = foes().filter(t => !t.dead);
+        return '掃討　残り ' + clock(M.limit - M.t) + '　敵 ' + live.length + ' 両' + (M.items.length ? '　回復アイテム（緑の＋）を拾える' : '');
+      }
+      case 'flagship': return '旗艦撃破　残り ' + clock(M.limit - M.t) + '　旗艦（金色）まで ' + (lead ? Math.round(lead.pos.distanceTo(M.flag.pos)) : 0) + 'm';
+      case 'capture': return '占領　残り ' + clock(M.limit - M.t) + '　' + M.points.filter(p => p.done).length + '/3' + (M.points.some(p => p.hold > 0 && !p.done) ? '　占領中…' : '　黄色の円の敵を追い出してとどまれ');
       case 'withdraw': return M.t < WD_OPEN ? '撤退戦　撤収の合図まで ' + clock(WD_OPEN - M.t) + '　敵を食い止めろ' : '撤退戦　残り ' + clock(M.limit - M.t) + '　南の味方陣地（緑の円）へ戻れ';
       default: return '殲滅　残り ' + clock(M.limit - M.t) + '　敵を全滅させろ';
     }
@@ -165,8 +306,8 @@ TK.missions = (function () {
     const ai = t.ai, lead = B.lead;
     ai.target = null;
     const ahead = t.pos.z + 22, x = routeX(ahead);
-    // 護衛（自分）が 70m より離れたとき、または 130m 以内に敵が残っているときは止まって待つ
-    t.waiting = !lead || lead.dead || lead.pos.distanceTo(t.pos) > 70 || foes().some(o => !o.dead && o.pos.distanceTo(t.pos) < 130);
+    // 護衛（自分）が離れすぎたとき、または敵がすぐ近くにいるときは止まって待つ
+    t.waiting = !lead || lead.dead || lead.pos.distanceTo(t.pos) > ESC.stopLead || foes().some(o => !o.dead && o.pos.distanceTo(t.pos) < ESC.stopEnemy);
     // 前のトラックに近すぎるときも止まる
     const front = M.trucks.find(o => o !== t && !o.dead && !o.arrived && o.pos.z > t.pos.z && o.pos.distanceTo(t.pos) < 13);
     if (t.waiting || front) { ai.goal.copy(t.pos); ai.face = t.heading; }
@@ -180,7 +321,26 @@ TK.missions = (function () {
     if (!M) return;
     const ai = t.ai, set = (x, z) => ai.goal.set(x, 0, z);
     if (M.kind === 'defend') set(M.zone.x + (t.ai.side * 8), M.zone.z + 6);
-    else if (M.kind === 'recon') { const p = M.points.find(q => !q.done); if (p) set(p.x, p.z); else set(M.exit.x, M.exit.z); }
+    else if (M.kind === 'recon') { const p = M.points.find(q => !q.done); if (p) set(p.x, p.z); }
+    else if (M.kind === 'capture' || M.kind === 'flagship') {
+      // 占領は次の拠点へ。旗艦撃破は近い固まりから順に片づけて、奥の旗艦へ
+      const near = (list) => list.sort((a, b) => t.pos.distanceTo(a.pos) - t.pos.distanceTo(b.pos))[0];
+      if (M.kind === 'capture') { const p = M.points.find(q => !q.done); if (p) set(p.x, p.z); }
+      else {
+        const live = foes().filter(e => !e.dead && e !== M.flag), o = near(live.filter(e => !e.dorm)) || near(live.filter(e => Math.abs(e.pos.z - t.pos.z) < 500)) || M.flag, d = t.pos.distanceTo(o.pos), k = Math.max(0, (d - 40) / d);
+        set(t.pos.x + (o.pos.x - t.pos.x) * k, t.pos.z + (o.pos.z - t.pos.z) * k);
+      }
+    }
+    else if (M.kind === 'sweep') {
+      const near = list => list.sort((a, b) => t.pos.distanceTo(a.pos) - t.pos.distanceTo(b.pos))[0];
+      const it = t.hp < t.spec.hp * 0.8 && M.items[0];
+      if (it) set(it.x, it.z);
+      else { const live = foes().filter(e => !e.dead), o = near(live.filter(e => !e.dorm)) || near(live); if (o) { const d = t.pos.distanceTo(o.pos), k = Math.max(0, (d - 40) / d); set(t.pos.x + (o.pos.x - t.pos.x) * k, t.pos.z + (o.pos.z - t.pos.z) * k); } }
+    }
+    else if (M.kind === 'horde') {                              // 南側で待ち構え、最後の数両は探しに行く
+      const live = foes().filter(e => !e.dead), o = M.wave >= HORDE.waves && live.length <= 3 && live[0];
+      if (o) set(o.pos.x, o.pos.z); else set(t.ai.side * 8, -120);
+    }
     else if (M.kind === 'withdraw') { if (M.t >= WD_OPEN - 25) set(M.exit.x, M.exit.z); else return; }   // 合図の少し前までは戦う
     else if (M.kind === 'escort') {
       // 車列を止めそうな敵（トラックから 200m 以内）がいればそれへ向かい、いなければいちばん後ろのトラックの少し前を進む
@@ -192,5 +352,5 @@ TK.missions = (function () {
     if (M.kind !== 'destroy') { ai.free = true; ai.face = Math.atan2(ai.goal.x - t.pos.x, ai.goal.z - t.pos.z); }   // 敵が見えなくても目標へ動く
   }
 
-  return { KINDS, start, update, judge, status, truckAI, botGoal, get current() { return M; } };
+  return { KINDS, halfFor, enemyCount, start, update, judge, status, truckAI, botGoal, get current() { return M; } };
 })();

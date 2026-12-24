@@ -1,0 +1,123 @@
+// 戦車戦 - 特別な敵の動き。自走砲の曲射と、砲弾が降る円からの回避。画面の部品には触らない
+//  砲弾は「撃った時に決めた点」へ決まった秒数で落ちる（フレームの速さに関係なく、予告の円の中心に当たる）
+window.TK = window.TK || {};
+
+TK.foes = (function () {
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+  const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+
+  // 自走砲: 遠ければその場から撃つ。近づかれたら逃げる
+  function spgAI(t, dt, B, steer) {
+    const ai = t.ai, a = { salvo: !!t.spec.salvo };
+    ai.think -= dt;
+    if (ai.think <= 0 || (ai.target && ai.target.dead)) {
+      ai.think = 0.8;
+      let best = null, bd = 1e9;
+      for (const o of B.tanks) { if (o.dead || o.team === t.team) continue; const d = t.pos.distanceTo(o.pos); if (d < bd) { bd = d; best = o; } }
+      ai.target = best;
+      const busy = a.salvo && t.reload > t.reloadMax * 0.4;          // ロケット砲車は撃った後しばらく動けない（叩く隙）
+      if (best && bd < 75 && !busy) {
+        const a = Math.atan2(t.pos.x - best.pos.x, t.pos.z - best.pos.z), H = TK.world.HALF - 10;
+        ai.goal.set(clamp(t.pos.x + Math.sin(a) * 40, -H, H), 0, clamp(t.pos.z + Math.cos(a) * 40, -H, H));
+      } else ai.goal.copy(t.pos);
+    }
+    steer(t, dt);
+  }
+  function launch(t, off, B, rand, diff, emit) {
+    const o = t.ai.target, a = t.spec.arty;
+    if (!o || o.dead || t.reload > 0 || off > 0.12) return;
+    const d = t.pos.distanceTo(o.pos);
+    if (d < a.min || d > a.max) return;
+    // 少し先を狙う（まっすぐ走り続けると当たりやすく、向きを変えれば外れる）
+    const lead = o.v * a.dur * 0.5, err = rand() * diff.err * 2.5, ang = rand() * Math.PI * 2;
+    const m = B.muzzlePoint(t).pos;
+    const x = o.pos.x + Math.sin(o.heading) * lead + Math.sin(ang) * err, z = o.pos.z + Math.cos(o.heading) * lead + Math.cos(ang) * err;
+    t.reload = t.reloadMax = t.spec.reload * diff.reload;
+    t.recoil = 1;
+    const base = { r: a.r, dmg: a.dmg, dur: a.dur, from: t, sx: m.x, sy: m.y, sz: m.z };
+    if (!a.n) {
+      const shot = Object.assign({ x, z, t: 0 }, base);
+      B.arty.push(shot);
+      emit('fire', t, m, B.muzzlePoint(t).dir);
+      emit('artyFire', shot);
+      return;
+    }
+    // 斉射。t が負の弾はまだ撃っていない。salvo は全弾で共有し、回避と落下音に使う
+    const salvo = { x, z, r: a.spread + a.r };
+    for (let i = 0; i < a.n; i++) {
+      const d = Math.sqrt(rand()) * a.spread, q = rand() * Math.PI * 2;
+      B.arty.push(Object.assign({ x: x + Math.sin(q) * d, z: z + Math.cos(q) * d, t: -0.01 - i * a.gap, salvo }, base));
+    }
+  }
+  function update(dt, B, damage, emit) {
+    if (B.state !== 'fight') { B.arty.length = 0; return; }     // 勝敗が決まった後は当たらない
+    for (let i = B.arty.length - 1; i >= 0; i--) {
+      const s = B.arty[i];
+      if (s.t < 0 && s.from.dead) { B.arty.splice(i, 1); continue; }     // 撃つ前に壊された分は出ない
+      const waiting = s.t < 0;
+      s.t += dt;
+      if (waiting && s.t >= 0) emit('artyFire', s);
+      if (s.t < s.dur) continue;
+      B.arty.splice(i, 1);
+      for (const t of B.tanks) {
+        if (t.dead || t.team === s.from.team) continue;
+        const d = Math.hypot(t.pos.x - s.x, t.pos.z - s.z);
+        if (d <= s.r) damage(t, s.from, s.dmg * (1 - 0.4 * d / s.r));
+      }
+      emit('artyBoom', s);
+    }
+  }
+  // AI の車両（仲間・トラック・敵）は、相手の砲弾が降る円の中にいたら外へ出る。steer の最後に呼ぶ
+  function dodge(t, B) {
+    const hit = B.arty.find(s => { const c = s.salvo || s; return s.from.team !== t.team && Math.hypot(t.pos.x - c.x, t.pos.z - c.z) < c.r + 2; });
+    if (!hit) return;
+    const s = hit.salvo || hit;
+    const away = Math.atan2(t.pos.x - s.x, t.pos.z - s.z), back = Math.cos(away - t.heading) < 0;
+    const dh = wrap((back ? away + Math.PI : away) - t.heading);
+    t.input.steer = clamp(-dh * 2.2, -1, 1); t.input.throttle = back ? -1 : 1; t.ai.back = 0;
+  }
+  // ---- 装甲列車: 東西の線路の上を一定の速さで往復する。並びは 砲・機関車・砲
+  const GAP = 11.6;
+  const railZ = () => TK.world.HALF > 200 ? 60 : 40;
+  function trainStart(B) {
+    const cars = B.tanks.filter(t => t.spec.rail), loco = cars.find(t => t.spec.role === 'loco'), guns = cars.filter(t => t !== loco);
+    B.train = loco ? { z: railZ(), s: 0, v: 0, dir: 1, loco, guns, cars: [guns[0], loco, guns[1]].filter(Boolean), stopped: false } : null;
+  }
+  function trainUpdate(B, dt, orient, emit) {
+    const T = B.train;
+    if (!T) return;
+    const speed = T.loco.spec.rail_speed, lim = TK.world.HALF - 50;
+    const want = T.loco.dead || B.state !== 'fight' ? 0 : T.dir * speed;
+    T.v += clamp(want - T.v, -1.5 * dt, 1.5 * dt);
+    T.s += T.v * dt;
+    if (T.s > lim) T.dir = -1; else if (T.s < -lim) T.dir = 1;
+    if (T.loco.dead && !T.stopped) { T.stopped = true; if (T.guns.some(g => !g.dead)) emit('objective', '機関車を破壊！　列車が止まる'); }
+    T.cars.forEach((t, i) => {
+      t.pos.x = T.s + (i - 1) * GAP; t.pos.z = T.z; t.heading = Math.PI / 2; t.v = t.dead ? 0 : T.v; t.moved = Math.abs(T.v) * dt;
+      t.trackL = (t.trackL || 0) + T.v * dt; t.trackR = t.trackL;
+      orient(t);
+    });
+  }
+  // 装輪戦車: 装填できていれば止まって撃ち、撃ったら装填の間に相手の横へ走り抜ける（倒し方は止まった瞬間を撃つ）。runGun は走り続けて撃つ
+  //  普通の AI が行き先を決めた後に上書きする。相手が見えない・遠い・任務の目標へ向かう間は何もしない
+  function wheeledGoal(t, dt, B) {
+    const ai = t.ai, o = ai.target;
+    const d = o ? t.pos.distanceTo(o.pos) : 1e9;
+    if (!o || !ai.vis || d > t.spec.range || (t.goalPoint && d > 110) || (t.home && !ai.hitBy && o.pos.distanceTo(t.home) > 150)) { ai.hop = null; ai.wait = 0; return; }
+    const loaded = !t.spec.runGun && t.reload <= 0.6;        // 走りながら撃てる車両は止まらない
+    ai.wait = loaded && !(ai.wait < 0) ? (ai.wait || 0) + dt : Math.min(0, (ai.wait || 0) + dt);
+    if (ai.wait > 6) ai.wait = -3;                                    // 撃てないまま止まっていたら場所を変える
+    if (loaded && ai.wait >= 0) { ai.hop = null; ai.goal.copy(t.pos); return; }
+    if (!ai.hop || Math.hypot(ai.hop.x - t.pos.x, ai.hop.z - t.pos.z) < 9) {
+      ai.side = -ai.side;
+      const H = TK.world.HALF - 12;
+      for (let k = 0; k < 6; k++) {
+        const a = Math.atan2(t.pos.x - o.pos.x, t.pos.z - o.pos.z) + ai.side * (0.6 + 0.12 * k), r = Math.max(60, Math.min(100, d));
+        ai.hop = { x: clamp(o.pos.x + Math.sin(a) * r, -H, H), z: clamp(o.pos.z + Math.cos(a) * r, -H, H) };
+        if (!TK.world.blocked(ai.hop.x, ai.hop.z, t.radius)) break;
+      }
+    }
+    ai.goal.set(ai.hop.x, 0, ai.hop.z);
+  }
+  return { wheeledGoal, spgAI, launch, update, dodge, railZ, trainStart, trainUpdate };
+})();

@@ -436,12 +436,14 @@ TK.models = (function () {
   // 近景は車両ごとのファイルを必要になってから読む。読めないときは遠景のまま
   const loading = {};
   function loadNear(id) {
-    if (!(TK.FAR && TK.FAR[id])) return Promise.resolve();
+    if (TK.byId[id].foe === 'fort') return Promise.resolve();   // 要塞砲は遠景モデルだけ
+    const file = TK.byId[id].model || id;                      // 時代違いの列車は同じ形のファイルを使う
+    if (!(TK.FAR && TK.FAR[file])) return Promise.resolve();
     if (!loading[id]) loading[id] = new Promise(done => {
       const s = document.createElement('script');
-      s.src = 'models/near/' + id + '.js';
+      s.src = 'models/near/' + file + '.js';
       s.onload = () => {
-        try { proto(id).near = decodeAll(TK.NEAR[id], proto(id)); delete TK.NEAR[id]; }
+        try { proto(id).near = decodeAll(TK.NEAR[file], proto(id)); if (!TK.byId[id].model) delete TK.NEAR[id]; }
         catch (e) { console.warn('近景モデルを読めませんでした: ' + id, e); }      // 遠景のまま続ける
         done();
       };
@@ -453,7 +455,7 @@ TK.models = (function () {
 
   function proto(id) {
     if (cache[id]) return cache[id];
-    const t = TK.byId[id], made = TK.FAR && TK.FAR[id];
+    const t = TK.byId[id], made = TK.FAR && TK.FAR[t.model || id];
     if (made) return (cache[id] = Object.assign({ far: decodeAll(made.far, made.meta), near: null, mat: material(t.m) }, made.meta));
     const d = dims(t);
     const hb = Bag(), tb = Bag(), gb = Bag();

@@ -85,6 +85,9 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
     { n: 4, wr: 0.40, rr: 0, tt: 'round', ts: [1.9, 1.75, 0.6], tz: 0.35, rivet: 1, color: SOV });
   list[list.length - 1].hist = true;
 
+  // 敵専用の車両（enemy/roster.js）
+  for (const f of TK.FOE_ROSTER) { list.push(f); (TK.SPECS = TK.SPECS || {})[f.id] = f.spec; delete f.spec; }
+
   // ゲーム内の性能は実車の諸元（js/specs/<id>.js）から作る。式はゲームとしての調整
   const FACES = ['front', 'side', 'rear', 'top'];
   for (const t of list) {
@@ -117,7 +120,28 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
     t.trav = Math.min(t.trav, 2 * 360 / mv.trav);                                               // 砲塔 度/秒
     t.shell = Math.round(120 + s.gun.v0 * 0.15);                                                  // 弾速は初速を縮めて使う（見えて、落ちるように）
     t.rico = t.era === 'ww2' ? 70 : t.era === 'cold' ? 75 : 80;                                    // これより浅い角度（法線から）は跳弾
+    t.wheels = t.foe === 'wheeled' || (t.foe === 'rocket' && t.id !== 'm270');   // 装輪車（M270 は履帯）
+    if (t.foe === 'spg') {
+      // 曲射: r=爆風の半径、dur=着弾まで（秒）、min・max=撃てる距離
+      t.hp = Math.round(80 + t.ton * 1.5);
+      t.reload = t.era === 'ww2' ? 9 : t.era === 'cold' ? 8 : 7;
+      t.arty = { r: t.era === 'modern' ? 8 : 7, dur: 3.5, dmg: t.era === 'ww2' ? 45 : t.era === 'cold' ? 55 : 65, min: 60, max: 320 };
+    } else if (t.foe === 'rocket') {
+      // 斉射: n 発を gap 秒おきに撃ち、狙った点のまわり spread の中にばらまく
+      t.hp = 20; t.reload = 18;
+      t.arty = { r: 6, spread: 13, n: t.salvo, gap: t.gap, dur: 3.5, dmg: t.sdmg, min: 60, max: 320 };
+    } else if (t.foe === 'wheeled') {
+      t.hp = t.fixHp; t.accel = 4; t.brake = 6; t.turn = 1.1; t.turnAcc = 4; t.range = 230;
+      if (t.runGun) t.trav = 70;                                                  // 走りながら撃つ車両は砲塔が速く追う
+    } else if (t.foe === 'fort') {
+      Object.assign(t, t.fix);
+      t.fixed = true; t.speed = t.speedRoad = t.accel = t.turn = 0; t.range = 300;
+    } else if (t.foe === 'train') {
+      Object.assign(t, t.fix);
+      t.rail = true; t.accel = t.turn = 0; t.range = 300; t.rail_speed = t.kmh / 3.6;
+    }
   }
-  TK.TANKS = list.filter(t => !t.hist);
+  TK.TANKS = list.filter(t => !t.hist && !t.foe);
+  TK.FOE_TANKS = list.filter(t => t.foe);
   TK.byId = Object.fromEntries(list.map(t => [t.id, t]));
 })();

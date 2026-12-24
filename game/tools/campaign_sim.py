@@ -122,7 +122,7 @@ async def main():
             if g:
                 print(f"  {a + 1}-{a + 10}", len(g), sum(r["win"] for r in g), round(sum(r["kills"] for r in g) / len(g), 1),
                       round(sum(r["foes"] for r in g) / len(g), 1), round(sum(r["myKills"] for r in g) / len(g), 1))
-        for mk in ("destroy", "defend", "escort", "recon", "withdraw"):
+        for mk in ("destroy", "defend", "escort", "recon", "withdraw", "flagship", "capture", "horde", "sweep"):
             g = [r for r in rows if r["mission"] == mk]
             if g:
                 print(f"  {mk:9}", "battles", len(g), "wins", sum(r["win"] for r in g), "avg sec", round(sum(r["sec"] for r in g) / len(g)),

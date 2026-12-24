@@ -1,10 +1,13 @@
 // 戦車戦 - キャンペーン: 値段・階級・仲間の成長・ステージの決まりごと
 //  遊びの流れ: 1人の戦車長として出世し、クリアで貯めたお金で戦車を買い換える。仲間（自分を含めて4人まで）も
 //  戦うほど強くなり、仲間の戦車も自分で買う。プレイヤー側が敵を何両も倒せる難しさ。国の縛りはなし
+//  2回目の要望: 40面ほど、仲間はクリアで加わり20面ほどでそろう、名前はアルファ・ブラボー・チャーリー、敵を増やす、最後は現代戦車どうし
+//  数値は仮
 window.TK = window.TK || {};
 
 TK.CAMPAIGN = (function () {
   // ---- 値段: 強さ（貫徹・装甲・耐久・速さ・装填）から「戦力」を出し、下の目安の車両の間を補って値段にする（強い車両ほど急に高くなる）
+  //  すぐ上位の戦車が使えないように、購入代は賞金より強くインフレさせる
   function power(t) {
     const front = (t.armor[0] + t.armor[3]) / 2, side = (t.armor[1] + t.armor[4]) / 2;
     return Math.pow(t.pen, 0.8) * 14 + Math.pow(front, 0.8) * 10 + side * 6 + t.hp * 4 + t.kmh * 10 + 60 / t.reload * 60;
@@ -50,26 +53,35 @@ TK.CAMPAIGN = (function () {
     '砂嵐の中で', '平原の戦車戦', '重戦車あらわる', '廃墟の決戦', '雪原の重戦車', '鉄の嵐', '巨人の影', '大戦の終わり',
     '冷戦の幕開け', '国境の丘', '砂漠の演習', '雪原の機甲戦', '峠の攻防', '市街の封鎖', '主力戦車の時代', '平原の突破',
     '湾岸の嵐', '凍てつく前線', '鉄のカーテン', '冷戦の終わり',
-    '新世代', '砂漠の嵐ふたたび', '都市の戦い', '雪原の新型', '平原の機動戦', '最新鋭の壁', '市街の包囲', '砂漠の大会戦',
+    '新世代', '旧式の大群', '都市の戦い', '雪原の新型', '点在する敵部隊', '最新鋭の壁', '市街の包囲', '砂漠の大会戦',
     '凍土の決戦', '丘の上の砦', '最後の包囲網', '決戦'];
   // 地形: 草原10・市街9・砂漠7・雪原6・森5・湿地3（名前に合わせて割り当て）
   const LAND = ['plain', 'plain', 'town', 'town', 'desert', 'marsh', 'snow', 'forest', 'desert', 'plain',
     'forest', 'town', 'snow', 'plain', 'marsh', 'town', 'desert', 'plain', 'desert', 'snow',
     'forest', 'town', 'marsh', 'plain', 'desert', 'snow', 'forest', 'town', 'plain', 'desert',
     'town', 'snow', 'plain', 'forest', 'town', 'desert', 'snow', 'plain', 'town', 'plain'];
-  // 任務: 殲滅17・拠点防衛7・偵察6・車列護衛5・撤退戦5（名前と地形に合わせて仮に割り当て。中身は mission/missions.js）
-  const D_ = 'destroy', DF = 'defend', E = 'escort', R = 'recon', WD = 'withdraw';
+  // 任務: 前半は5種類、11面以降は旗艦撃破（F）と占領（C）を混ぜる（名前と地形に合わせて仮に割り当て。中身は mission/missions.js）
+  const D_ = 'destroy', DF = 'defend', E = 'escort', R = 'recon', WD = 'withdraw', F = 'flagship', C = 'capture', HD = 'horde', SW = 'sweep';
   const MISSION = [D_, R, DF, D_, E, DF, R, E, WD, D_,
-    WD, D_, D_, DF, R, D_, R, DF, D_, D_,
-    DF, E, D_, E, D_, WD, R, D_, D_, E,
-    D_, R, WD, D_, DF, D_, D_, DF, WD, D_];
+    WD, D_, C, DF, R, D_, R, DF, F, C,
+    DF, E, F, E, C, WD, R, D_, F, HD,
+    D_, R, SW, C, DF, F, C, DF, WD, F];
   const ERA_OF = i => i < 16 ? 'ww2' : i < 28 ? 'cold' : 'modern';
   const SPAN = { ww2: [0, 16], cold: [16, 28], modern: [28, 40] };
   // 敵の数。仲間が1両増えるごとに敵も増やし、冷戦の半ばから8両。
   // 時代が変わる面（17・29面）は1両ごとの砲が強くなるので、少し減らしてから増やし直す
-  const FOES = [2, 3, 3, 4, 5, 5, 5, 6, 6, 6, 7, 7, 7, 7, 7, 7,  6, 7, 7, 7, 8, 7, 8, 8, 8, 8, 8, 8,  6, 6, 7, 7, 7, 7, 7, 7, 7, 8, 8, 8];
+  const FOES = [2, 3, 3, 4, 5, 5, 5, 6, 6, 6, 7, 7, 7, 7, 7, 7,  6, 7, 7, 7, 8, 7, 8, 8, 8, 8, 8, 8,  6, 18, 7, 7, 17, 7, 7, 7, 7, 8, 8, 10];
   const foeCount = i => FOES[i];
+  const HORDE_AT = 29, SWEEP_AT = 32;                      // 大群の面（30面）と掃討の面（33面）
+  const sorted = era => TK.TANKS.filter(t => t.era === era).sort((x, y) => power(x) - power(y)).map(t => t.id);
   function lineUp(i) {
+    // 大群: 1世代前（冷戦）の戦車が15両。冷戦の弱い方から中ほどまで
+    if (i === HORDE_AT) { const old = sorted('cold'), from = Math.floor(old.length * 0.3); return Array.from({ length: 18 }, (_, k) => old[from + (k * 3) % (old.length - from)]); }
+    // 掃討: 部隊長（強い戦車）5両、そのほかの戦車10両、ロケット砲車と装輪戦車
+    if (i === SWEEP_AT) {
+      const list = sorted('modern'), top = list.slice(-5).reverse(), low = list.slice(0, Math.max(3, list.length - 5));
+      return top.concat(Array.from({ length: 10 }, (_, k) => low[(k * 5 + 2) % low.length]), ['m270', 'mgs']);
+    }
     const era = ERA_OF(i), [a, b] = SPAN[era], p = (i - a) / (b - a - 1);
     const list = TK.TANKS.filter(t => t.era === era).sort((x, y) => power(x) - power(y)).map(t => t.id);
     let s = i * 7919 + 13; const rnd = () => (s = s * 48271 % 2147483647) / 2147483647;
@@ -80,13 +92,37 @@ TK.CAMPAIGN = (function () {
     for (let k = 1; k < foeCount(i); k++) out.push(rest[Math.max(0, tr - 2 - Math.floor(rnd() * 4))]);
     return out;
   }
-  const STAGES = NAMES.map((name, i) => ({ name, era: ERA_OF(i), stage: LAND[i], mission: MISSION[i], foes: lineUp(i), reward: Math.round(800 * Math.pow(1.12, i) / 50) * 50 }));
-  const KILL_PAY = i => Math.round(STAGES[i].reward * 0.03 / 5) * 5;   // 1両撃破の報酬（その面の基本報酬の3%）
+  // 特別な敵: L=要塞砲（軽）、H=要塞砲（重）、A=自走砲、T=装甲列車（3両）、R=ロケット砲車、W=装輪戦車、-=普通の敵を1両減らす（負けが多かった面）。面の番号(0始まり): 並び。
+  //  末尾の普通の敵と入れ替える（'-' 以外は数を変えない。先頭の隊長車はそのまま）。要塞砲は攻めてくる任務（拠点防衛・護衛）と撤退戦には置かない
+  const SPECIAL = { 2: 'W', 3: 'W', 6: 'L', 7: 'A', 8: 'A', 9: 'TW', 10: 'R', 11: 'L', 12: 'HA', 13: 'AAW', 14: 'LAR', 15: 'H',
+    16: 'LA', 17: 'AW', 18: 'T', 19: 'H', 20: 'A', 21: '-', 22: 'HLA', 23: 'AW', 24: 'LAR', 26: 'A', 27: 'HAW',
+    28: 'HAA', 30: 'HAW', 31: 'LA', 33: 'HA', 34: 'AR', 35: 'TA', 36: 'HA', 37: 'AA', 38: 'R', 39: 'HHAA' };
+  const FORTS = { L: { ww2: 'fort_l', cold: 'fort_l_c', modern: 'fort_l_m' }, H: { ww2: 'fort_h', cold: 'fort_h_c', modern: 'fort_h_m' } };
+  const NATION_ORDER = ['jp', 'us', 'su', 'de', 'uk', 'fr'], used = { ww2: 0, cold: 0, modern: 0 }, usedW = { ww2: 0, cold: 0, modern: 0 };   // 自走砲は国を順に回して、全車がどこかに出る
+  function foesOf(i) {
+    const out = lineUp(i), era = ERA_OF(i);
+    let at = out.length;
+    [...(SPECIAL[i] || '')].forEach(c => {
+      at -= c === 'T' ? 3 : 1;
+      if (at < 1) return;
+      if (c === '-') { out.splice(at, 1); return; }
+      if (c === 'T') { const x = { ww2: '', cold: '_c', modern: '_m' }[era]; out.splice(at, 3, 'train_gun' + x, 'train_loco' + x, 'train_gun' + x); return; }
+      if (c === 'R') { out[at] = TK.FOE_TANKS.find(t => t.foe === 'rocket' && t.era === era).id; return; }
+      if (c === 'W') { const list = TK.FOE_TANKS.filter(t => t.foe === 'wheeled' && t.era === era); out[at] = list[usedW[era]++ % list.length].id; return; }   // 国を順に
+      if (c !== 'A') { out[at] = FORTS[c][era]; return; }
+      const nation = NATION_ORDER[used[era]++ % 6];
+      out[at] = TK.FOE_TANKS.find(t => t.foe === 'spg' && t.era === era && t.nation === nation).id;
+    });
+    return out;
+  }
+  const TIPS = { 29: '旧式でも数が多い。囲まれないように下がりながら戦え', 32: '部隊長（黄色の輪）を倒すと回復アイテムが落ちる。緑の＋に触れて拾え', 2: '装輪戦車：速いが装甲は薄い。撃つために止まった瞬間を狙え', 10: 'ロケット砲車：まとめて撃ってくるが一発で壊せる。撃った後は動けないので一気に近づけ', 9: '装甲列車：線路を往復する。機関車を壊せば止まる。砲の車両を2両とも壊せば撃破', 6: '要塞砲（軽）：動けず装甲も薄い。撃たれる前に壊せ', 7: '自走砲：遠くから山なりに撃つ。煙の尾を引く弾とヒューという音に注意。動き続けて近づき、叩け', 12: '要塞砲（重）：正面は非常に硬い。旋回が遅いので横か後ろへ回り込め' };
+  const STAGES = NAMES.map((name, i) => ({ name, era: ERA_OF(i), stage: LAND[i], mission: MISSION[i], foes: foesOf(i), tip: TIPS[i] || '', reward: Math.round(800 * Math.pow(1.12, i) / 50) * 50 }));
+  const KILL_PAY = i => Math.round(STAGES[i].reward * (i === HORDE_AT || i === SWEEP_AT ? 0.015 : 0.03) / 5) * 5;   // 敵が多い面は1両の報酬を半分   // 1両撃破の報酬（その面の基本報酬の3%）
   const LOSE_PAY = 0.25;                       // 負けても基本報酬の25%と撃破の報酬は出る
 
   const START = { money: 600, tank: 'chiha' }; // 最初は自分だけ（チハ）
 
-  // ---- ほかのモードが開くのに要るクリア面数（最初はキャンペーンだけ）。チーム戦をいちばん先にする
+  // ---- ほかのモードが開くのに要るクリア面数（仮）。チーム戦をいちばん先にする
   const UNLOCK = { team: 5, solo: 10, history: 16, raid: 28 };
 
   return { UNLOCK, power, PRICE, SELL, RANKS, MERIT, CREW, MAX_LEVEL, XP, levelOf, nextXp, skill, STAGES, KILL_PAY, LOSE_PAY, START };

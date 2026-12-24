@@ -11,6 +11,6 @@ window.TK = window.TK || {};
     m: { ts: [0.1, 0.1, 0.1], color: 0x55583e },
     ton: 6, gun: { name: 'なし', round: '', cal: 0, pen: 0, v0: 0, rof: 1 }, cal: 0, pen: 0, plates, armor: [6, 6, 6, 6, 6, 6],
     hp: 80, dmg: 0, reload: 999, shell: 200, rico: 70,
-    off: 30, hpt: 25, speedRoad: 40 / 3.6, speed: 30 / 3.6, accel: 1.4, brake: 3, turn: 0.55, turnAcc: 1.6, unarmed: true
+    off: 30, hpt: 25, speedRoad: 40 / 3.6, speed: 30 / 3.6, accel: 1.4, brake: 3, turn: 0.55, turnAcc: 1.6, unarmed: true, wheels: true
   };
 })();
