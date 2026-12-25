@@ -470,7 +470,15 @@ TK.models = (function () {
   function proto(id) {
     const t = TK.byId[id], made = TK.FAR && TK.FAR[t.model || id];
     if (cache[id] && !(made && cache[id].fallback)) return cache[id];     // 読み込む前に作った簡易版は、読めたら作り直す
-    if (made) return (cache[id] = Object.assign({ far: decodeAll(made.far, made.meta), near: null, mat: material(t.m) }, made.meta));
+    if (made) {
+      const p = Object.assign({ far: decodeAll(made.far, made.meta), near: null, mat: material(t.m) }, made.meta), k = t.scale;
+      if (k) {                                          // 大きさを変えた車両（巨大要塞砲）: 形と、弾・当たり判定に使う寸法を同じ倍率にする
+        for (const g of Object.values(p.far)) { const a = g.attributes.position.array; for (let i = 0; i < a.length; i++) a[i] *= k; }
+        for (const key of ['deck', 'th', 'tz', 'gunY', 'gunZ', 'muzzle', 'top']) if (p[key] != null) p[key] *= k;
+        if (p.box) p.box = p.box.map(v => v.map(n => n * k));
+      }
+      return (cache[id] = p);
+    }
     const d = dims(t);
     const hb = Bag(), tb = Bag(), gb = Bag();
     hull(hb, t, d);

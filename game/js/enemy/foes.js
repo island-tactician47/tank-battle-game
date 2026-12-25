@@ -138,5 +138,19 @@ TK.foes = (function () {
     }
     ai.goal.set(ai.hop.x, 0, ai.hop.z);
   }
-  return { wheeledGoal, spgAI, launch, launchAt, aimAt, update, dodge, railZ, trainStart, trainUpdate };
+  // 迎撃戦の突撃: 左右に分かれて、隊長車の横・後ろへ回り込む（途中で止まらない）。回り込んだか30秒で、通常の AI に戻る
+  function rushGoal(t, dt, B) {
+    const R = t.rush, L = B.lead, d = t.pos.distanceTo(L.pos);
+    const rel = Math.atan2(t.pos.x - L.pos.x, t.pos.z - L.pos.z);
+    R.time += dt;
+    if (R.time > 30 || (Math.abs(wrap(rel - L.heading)) > 1.75 && d < 90)) { t.rush = null; t.ai.think = 0; return; }
+    const diff = wrap(L.heading + R.side * 2.2 - rel), far = Math.abs(diff) > 0.7, H = TK.world.HALF - 12;
+    for (let k = 0; k < 8; k++) {
+      // 遠回りの間は大きな弧（70m）で、近づいたら45m。建物の中なら、角度と距離を少しずつ変える
+      const a = rel + clamp(diff, -0.7, 0.7) + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.2, r = (far ? 70 : 45) + Math.floor(k / 3) * 8;
+      const x = clamp(L.pos.x + Math.sin(a) * r, -H, H), z = clamp(L.pos.z + Math.cos(a) * r, -H, H);
+      if (k === 7 || !TK.world.blocked(x, z, t.radius)) { t.ai.goal.set(x, 0, z); return; }
+    }
+  }
+  return { wheeledGoal, rushGoal, spgAI, launch, launchAt, aimAt, update, dodge, railZ, trainStart, trainUpdate };
 })();

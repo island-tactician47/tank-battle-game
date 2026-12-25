@@ -71,19 +71,28 @@ TK.siege = (function () {
   // ---- 敵の編成。地形を先に決め、その地形に出せる組み合わせだけを引く（装輪戦車は市街と草原、列車は草原と砂漠）
   const STAGES = ['plain', 'town', 'desert', 'snow', 'forest'];
   const WHEEL_OK = { plain: 1, town: 1 }, TRAIN_OK = { plain: 1, desert: 1 };
+  //  keep: 解禁の後は、段階が上がっても候補に残す
+  const OLD_MIN_SHARE = 0.8;          // 旧式の大群: 冷戦＋現代の割合がこれを超えるゲージから（今の表では150より上）
+  const CONVOY = { trucks: 3, escort: 1.6 };                // 輸送部隊: トラックの両数・護衛は通常の波の何倍か
+  const GIANT_GUNS = 3, GIANT_GUARDS = 3;                  // 巨大要塞砲の基数と、護衛の両数
+  const ESCORTS = 4, CHARGE_FAST = 0.4;                    // 砲撃の護衛の両数／突撃の戦車は、戦力の帯の中で速い方からこの割合
   const COMPS = {
     tank: { name: '戦車の群れ', tier: 0 },
-    wheel: { name: '装輪車の群れ', tier: 1, ok: s => WHEEL_OK[s] },
+    charge: { name: '突撃', tier: 1, keep: true },
+    convoy: { name: '輸送部隊', tier: 2, keep: true },
     spg: { name: '戦車と自走砲', tier: 2 },
     rocket: { name: 'ロケット砲車の支援', tier: 3 },
+    barrage: { name: '砲撃', tier: 3, keep: true },
     fort: { name: '要塞砲陣地', tier: 4 },
     train: { name: '装甲列車', tier: 5, ok: s => TRAIN_OK[s] },
     bastion: { name: '重要塞と砲兵陣地', tier: 6 },
-    ironline: { name: '装甲列車と砲兵', tier: 7, ok: s => TRAIN_OK[s] }
+    giant: { name: '巨大要塞砲', tier: 6, keep: true },
+    ironline: { name: '装甲列車と砲兵', tier: 7, ok: s => TRAIN_OK[s] },
+    old: { name: '旧式の大群', tier: 0, keep: true, ok: (s, g) => 1 - mixAt(g)[0] > OLD_MIN_SHARE + 1e-9 }
   };
   const isTrain = k => k === 'train' || k === 'ironline';
   // いまの段階と、その3つ下までの組み合わせから引く（低い段階の組は出なくなっていく）
-  const pool = (t, stage) => { const list = Object.keys(COMPS).filter(k => COMPS[k].tier <= t && COMPS[k].tier >= t - 3 && (!COMPS[k].ok || COMPS[k].ok(stage))); return list.length ? list : ['tank']; };
+  const pool = (t, stage, g) => { const list = Object.keys(COMPS).filter(k => COMPS[k].tier <= t && (COMPS[k].keep || COMPS[k].tier >= t - 3) && (!COMPS[k].ok || COMPS[k].ok(stage, g))); return list.length ? list : ['tank']; };
 
   // 敵の時代の割合（自分の戦車に関係なく、ゲージで決める）。[ゲージ, 第二次大戦, 冷戦, 現代]
   const MIX = [[0, 1, 0, 0], [50, 0.8, 0.2, 0], [100, 0.5, 0.5, 0], [150, 0.2, 0.7, 0.1], [200, 0, 0.6, 0.4], [250, 0, 0.4, 0.6], [300, 0, 0.2, 0.8], [350, 0, 0, 1], [400, 0, 0, 1]];
@@ -102,24 +111,56 @@ TK.siege = (function () {
     const pools = {};
     for (const e of ERA_LIST) pools[e] = TK.TANKS.filter(t => t.era === e && t.id !== 'maus' && !t.proto).sort((a, b) => D.power(a) - D.power(b));
     const q = Math.min(1, g / 250);
-    const tank = () => {
-      const e = drawEra(g, rand), list = pools[e];
-      if (e === 'cold' && rand() < MAUS) return 'maus';
-      const lo = Math.floor((0.05 + TUNE.lo * q) * (list.length - 1)), hi = Math.ceil((0.45 + 0.55 * Math.min(1, g / GAUGE.max)) * (list.length - 1));
-      return list[lo + Math.floor(rand() * (hi - lo + 1))].id;
+    // その時代の、今のゲージで出る戦力の帯
+    const band = e => {
+      const list = pools[e], lo = Math.floor((0.05 + TUNE.lo * q) * (list.length - 1)), hi = Math.ceil((0.45 + 0.55 * Math.min(1, g / GAUGE.max)) * (list.length - 1));
+      return list.slice(lo, hi + 1);
     };
+    const tank = () => {
+      const e = drawEra(g, rand);
+      if (e === 'cold' && rand() < MAUS) return 'maus';
+      return pick(band(e)).id;
+    };
+    // 旧式の大群の時代: 主に出る時代（冷戦か現代の多い方）の1つ前
+    const mix = mixAt(g), oldEra = mix[2] > mix[1] ? 'cold' : 'ww2';
     const total = Math.round(countOf(g));                    // 出撃する両数に関係なく、4両の隊を前提にした数
-    let trains = 0;
+    let trains = 0, convoys = 0;
     return [0, 1, 2].map(w => {
       // 装輪車・自走砲・要塞砲・列車は、波ごとに時代を1つ引く
       const era = drawEra(g, rand), sfx = { ww2: '', cold: '_c', modern: '_m' }[era];
       const foes = f => TK.FOE_TANKS.filter(t => t.foe === f && t.era === era);
       const n = Math.max(1, Math.floor(total / 3) + (w >= 3 - total % 3 ? 1 : 0));   // 余りは後の波へ
-      const can = pool(tier(g), stage).filter(k => !isTrain(k) || (!trains && w > 0));
+      // 列車は1戦に1本（2波目から）。輸送部隊は1戦に1回で、1波目か2波目。巨大要塞砲は3波目だけ
+      const can = pool(tier(g), stage, g).filter(k => (!isTrain(k) || (!trains && w > 0)) && (k !== 'convoy' || (!convoys && w < 2)) && (k !== 'giant' || w === 2));
       const kind = pick(can.length ? can : ['tank']);
       const ids = [];
-      if (kind === 'wheel') for (let i = 0; i < n; i++) ids.push(pick(foes('wheeled')).id);
-      else {
+      let guards = 0;
+      if (kind === 'giant') {
+        // 砲3基と護衛（装輪車の走れる地形では装甲車、ほかは軽い戦車）。残りは通常の戦車
+        const light = WHEEL_OK[stage] ? foes('wheeled').filter(t => !t.arc) : pools[era].filter(t => !t.arc && !t.atgm).sort((a, b) => a.ton - b.ton).slice(0, 3);
+        for (let i = 0; i < GIANT_GUNS; i++) ids.push('fort_x' + sfx);
+        for (let i = 0; i < GIANT_GUARDS; i++) ids.push(pick(light).id);
+        while (ids.length < n) ids.push(tank());
+        guards = GIANT_GUARDS;
+      } else if (kind === 'convoy') {
+        convoys++;
+        const m = Math.round(n * CONVOY.escort);
+        while (ids.length < m) ids.push(tank());
+        guards = ids.length;
+      } else if (kind === 'charge') {
+        // 速い戦車（砲塔があり、ミサイルでないもの）。装輪車の走れる地形では装輪車と交互に
+        const list = band(era).filter(t => !t.arc && !t.atgm).sort((a, b) => b.speed - a.speed);
+        const fast = list.slice(0, Math.max(3, Math.ceil(list.length * CHARGE_FAST))), wheeled = WHEEL_OK[stage] ? foes('wheeled').filter(t => !t.arc) : [];
+        for (let i = 0; i < n; i++) ids.push(pick(wheeled.length && i % 2 === 0 ? wheeled : fast).id);
+      } else if (kind === 'barrage') {
+        // 砲は2両まで（自走砲とロケット砲）。続く ESCORTS 両が護衛、残りは通常の戦車
+        ids.push(pick(foes('spg')).id, foes('rocket')[0].id);
+        while (ids.length < n) ids.push(tank());
+        guards = Math.min(ESCORTS, ids.length - 2);
+      } else if (kind === 'old') {
+        const list = band(oldEra);
+        for (let i = 0; i < n * 2; i++) ids.push(pick(list).id);
+      } else {
         if (isTrain(kind)) { trains++; ids.push('train_gun' + sfx, 'train_loco' + sfx, 'train_gun' + sfx); }
         if (kind === 'ironline') ids.push(foes('rocket')[0].id);
         if (kind === 'spg') for (let i = 0; i < (n >= 5 ? 2 : 1); i++) ids.push(pick(foes('spg')).id);
@@ -129,7 +170,7 @@ TK.siege = (function () {
         const extra = isTrain(kind) ? Math.max(n, ids.length + 1) : n;          // 列車の3両も数に含める
         while (ids.length < extra) ids.push(kind === 'rocket' && WHEEL_OK[stage] ? pick(foes('wheeled')).id : tank());
       }
-      return { kind, name: COMPS[kind].name, ids };
+      return { kind, name: COMPS[kind].name, ids, guards, trucks: kind === 'convoy' ? CONVOY.trucks : 0 };
     });
   }
 

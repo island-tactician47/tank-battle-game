@@ -55,25 +55,28 @@ TK.stock = (function () {
     lastAlt = {};
     const rare = new Set(); let rocket = false;
     const take = (list, id) => { const c = list[Math.floor(rand() * list.length)]; lastAlt[c.id] = id; return c; };
-    return waves.map(w => Object.assign({}, w, {
-      ids: w.ids.map(id => {
+    return waves.map(w => w.kind === 'old' ? w : Object.assign({}, w, {          // 旧式の大群は置き換えない（新しい車両が混じらないように）
+      ids: w.ids.map((id, i) => {
         const o = TK.byId[id];
-        if (!swappable(o)) return id;
+        if (!swappable(o) || w.kind === 'giant' && w.ids.slice(0, i).filter(x => TK.byId[x].scale).length + w.guards > i) return id;      // 巨大要塞砲の護衛（軽い車両）は置き換えない
         const k = kind(o), base = strength(o);
+        // 突撃は速さ（装輪車は元が装輪のときだけ。砲塔があり、ミサイルでないもの）、砲撃は速さと兵種を合わせる
+        const fits = c => w.kind === 'charge' ? c.speed >= o.speed * 0.9 && !c.arc && !c.atgm && (!c.wheels || !!o.wheels)
+          : w.kind === 'barrage' ? c.speed >= o.speed * 0.9 && kind(c) === k : true;
         // 斉射は威力の合計が大きいので、自走砲・ロケット砲の枠に1戦1両まで
         if (k !== 'gun' && !rocket && rand() < ROCKET) {
-          const l = orphans().filter(c => c.era === o.era && kind(c) !== 'gun');
+          const l = orphans().filter(c => c.era === o.era && kind(c) !== 'gun' && fits(c));
           if (l.length) { rocket = true; return take(l, id).id; }
         }
         if (k === 'gun' && rand() < RARE) {
-          let l = orphans().filter(c => c.era === o.era && kind(c) === 'gun' && strength(c) / base > 0.5 && strength(c) / base < 1.7);
+          let l = orphans().filter(c => c.era === o.era && kind(c) === 'gun' && fits(c) && strength(c) / base > 0.5 && strength(c) / base < 1.7);
           if (rare.size >= RARE_TYPES) l = l.filter(c => rare.has(c.id));
           const back = l.filter(c => (strength(c) - base) * drift.gun <= 0);
           if (drift.gun && back.length) l = back;
           if (l.length) { const c = take(l, id); rare.add(c.id); drift.gun += strength(c) - base; return c.id; }
         }
         if (rand() < KEEP) return id;
-        let near = list.filter(c => c.era === o.era && c.id !== id && kind(c) === k && Math.abs(strength(c) / base - 1) <= WIDTH);
+        let near = list.filter(c => c.era === o.era && c.id !== id && kind(c) === k && fits(c) && Math.abs(strength(c) / base - 1) <= WIDTH);
         if (used.size >= MAX_TYPES) near = near.filter(c => used.has(c.id));
         // それまでの差の合計を打ち消す側を選ぶ（全体の強さがずれないように）
         const back = near.filter(c => (strength(c) - base) * drift[k] <= 0);

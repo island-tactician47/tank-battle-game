@@ -63,7 +63,7 @@ TK.net.codec = (function () {
     return o;
   }
   // 新しく出てきた戦車（増援など）。ゲストは同じ番号で同じ戦車を作る
-  const spawnRow = t => ({ nid: t.nid, id: t.id, team: t.rt != null ? t.rt : t.team, x: r2(t.pos.x), z: r2(t.pos.z), h: r3(t.heading), crew: t.crew || null, flag: t.flag || 0, leader: t.leader || 0, convoy: !!t.convoy });
+  const spawnRow = t => ({ nid: t.nid, id: t.id, team: t.rt != null ? t.rt : t.team, x: r2(t.pos.x), z: r2(t.pos.z), h: r3(t.heading), crew: t.crew || null, flag: t.flag || 0, leader: t.leader || 0, convoy: !!t.convoy, old: t.old || 0, mx: t.convoy && t.team === 1 ? t.spec.hp : 0 });
 
   return { readInput, writeInput, take, enc: v => enc(v, 0), dec, spawnRow };
 })();

@@ -50,6 +50,20 @@ TK.FOE_ROSTER = (function () {
       spec: { ton: heavy ? 120 : 8, gun: { name: cal + 'mm 要塞砲', cal, pen, v0: 800, rof: 60 / reload * 0.45 }, move: { off: 1, hp: 1, trav: 360 / trav }, armor: { hull: armor(), turret: armor() }, est: [] },
       fix: { hp, dmg, reload, trav } });
   }
+  // 巨大要塞砲（迎撃戦の3波目）。要塞砲（重）の形を scale 倍にしたもの。当たり判定と砲口の位置も同じ倍率
+  {
+    const S = 2, GIANT = {
+      //     貫徹, 前面mm, 側面, 背面, 耐久, 威力
+      ww2: [220, 250, 100, 50, 900, 120], cold: [380, 380, 150, 70, 1100, 140], modern: [650, 600, 250, 100, 1300, 160]
+    };
+    for (const [era, [pen, fr, sd, re, hp, dmg]] of Object.entries(GIANT)) {
+      const armor = () => ({ front: [fr, 0], side: [sd, 0], rear: [re, 0], top: [60, 90] });
+      list.push({ id: 'fort_x' + SUFFIX[era], model: 'fort_h', scale: S, noBlow: true, foe: 'fort', nation: 'de', era, year: 1944, name: '巨大要塞砲', L: 7.0 * S, W: 6.4 * S, H: 3.3 * S, kmh: 1, gunL: 7.0 * S, trav: 9,
+        m: { n: 4, wr: 0.2, rr: 0, tt: 'round', ts: [4.2 * S, 4.0 * S, 1.4 * S], tz: 0, color: 0x77756c },
+        spec: { ton: 600, gun: { name: '380mm 要塞砲', cal: 380, pen, v0: 650, rof: 2 }, move: { off: 1, hp: 1, trav: 40 }, armor: { hull: armor(), turret: armor() }, est: [] },
+        fix: { hp, dmg, reload: 14, trav: 9 } });
+    }
+  }
   // 艦砲塔の砲台（要塞の面）。戦艦の砲塔を陸に据えたもの。形は大和の主砲塔を小さくして使い、当たり判定は重い要塞砲と同じ
   {
     const armor = () => ({ front: [650, 0], side: [250, 0], rear: [190, 0], top: [60, 90] });

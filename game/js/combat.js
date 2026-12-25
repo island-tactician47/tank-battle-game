@@ -21,6 +21,13 @@ TK.combat = (function () {
   const aiK = t => !t.isPlayer && !t.human && (t.team !== 0 || B.fairAI);
 
   // ------------------------------------------------ 戦車
+  // 迎撃戦の旧式の大群: 耐久は6割、弾かれた弾は2割。こちらの弾かれた弾の削りは元の耐久で数える（baseHp）
+  const OLD = { hp: 0.6, bounce: 0.2 };
+  function makeOld(t) {
+    t.old = 1;
+    t.spec = Object.assign({}, t.spec, { hp: Math.round(t.spec.hp * OLD.hp), baseHp: t.spec.baseHp || t.spec.hp });
+    t.hp = t.spec.hp;
+  }
   function makeTank(id, team, x, z, heading, isPlayer) {
     const spec = TK.byId[id], p = TK.models.proto(id);
     const t = {
@@ -395,7 +402,9 @@ TK.combat = (function () {
       const lp = point.clone().sub(t.pos).applyQuaternion(t.quat.clone().invert()), k = TK.dora.BASE;
       if (Math.abs(lp.x) < k.x && lp.y < t.p.deck + k.h) dmg *= 2;
     }
-    dmg = B.strict && kind === 'bounce' ? 1 : Math.max(2, Math.round(dmg));     // 下限は2（史実モードの弾かれた弾は1）
+    const weak = from.old && kind === 'bounce';         // 旧式の大群が撃って弾かれた弾は、いつもの弾かれの2割（下限は1）
+    if (weak) dmg *= OLD.bounce;
+    dmg = B.strict && kind === 'bounce' ? 1 : Math.max(weak ? 1 : 2, Math.round(dmg));     // 下限は2（史実モードの弾かれた弾は1）
     credit(t, from, dmg);
     t.hp -= dmg;
     if (t.ai && !t.dead) { t.ai.hitBy = from; t.ai.think = Math.min(t.ai.think, 0.3); }
@@ -500,6 +509,16 @@ TK.combat = (function () {
       const g = ai.goal, hx = g.x - t.home.x, hz = g.z - t.home.z, hd = Math.hypot(hx, hz);
       if (hd > 60) { g.x = t.home.x + hx / hd * 60; g.z = t.home.z + hz / hd * 60; }
     }
+    // 迎撃戦の護衛: 守る相手（砲・トラック）のそば（40m）を離れない。砲の護衛は、相手が80m以内に来たら向かっていく
+    if (t.guard) {
+      let gun = null;
+      for (const o of t.guard) if (!o.dead && (!gun || t.pos.distanceTo(o.pos) < t.pos.distanceTo(gun.pos))) gun = o;
+      if (!gun) { t.guard = null; t.goalPoint = B.lead.pos; }
+      else if (!t.leash || best.pos.distanceTo(gun.pos) > t.leash) {
+        const g = ai.goal, hx = g.x - gun.pos.x, hz = g.z - gun.pos.z, hd = Math.hypot(hx, hz);
+        if (hd > 40) { g.x = gun.pos.x + hx / hd * 40; g.z = gun.pos.z + hz / hd * 40; }
+      }
+    }
     if (t.amb) TK.ambush.goal(t);                           // 待ち伏せ中はその場で撃つ
   }
   // 進む向きに障害物や残骸がないか。残骸は近づく向きだけを塞がりと見る（接触していても離れる向きには出られる）
@@ -521,7 +540,8 @@ TK.combat = (function () {
       think(t); ai.think = (1.2 + rand() * 1.2) * (t.skill ? t.skill.react : 1) * (t.smart ? 0.6 : 1);
       if (B.mission && t.crew === 'player') TK.missions.botGoal(t);       // 確認スクリプトで自分の車両を AI が動かすときだけ
     }
-    if (t.spec.foe === 'wheeled' && t.team === 1) TK.foes.wheeledGoal(t, dt, B);
+    if (t.rush) TK.foes.rushGoal(t, dt, B);                 // 迎撃戦の突撃（回り込み中は、止まって撃つ動きをしない）
+    else if (t.spec.foe === 'wheeled' && t.team === 1 && !t.guard) TK.foes.wheeledGoal(t, dt, B);    // 護衛の装甲車は持ち場を離れない
     steer(t, dt);
   }
   // 目標（ai.target）と行き先（ai.goal）に向けて、照準・移動・引っかかりの処理をする。
@@ -567,7 +587,7 @@ TK.combat = (function () {
     let want = turn ? Math.atan2(turn[0] - t.pos.x, turn[1] - t.pos.z) : Math.atan2(dx, dz), thr = gd > near ? (ai.free && !(via && !via.last) ? clamp(gd / 18, 0.35, 1) * (ai.pace || 1) : 1) : 0;
     if (via && via.wait) thr = 0;
     // 在庫の車両と、迎撃戦の置き換えで敵に出るようになった固定戦闘室の車両は、相手が見えて届く距離なら止まって車体を向ける（回り込み続けると一度も撃てない）。前から敵に出る車両は変えない
-    if (t.spec.arc && !t.unit && !t.squad && (t.spec.stock || t.team === 1 && (t.spec.shopOnly || t.spec.hist)) && o && ai.vis && !(via && via.direct) && t.pos.distanceTo(o.pos) < 170) thr = 0;
+    if (t.spec.arc && !t.unit && !t.squad && !t.rush && (t.spec.stock || t.team === 1 && (t.spec.shopOnly || t.spec.hist)) && o && ai.vis && !(via && via.direct) && t.pos.distanceTo(o.pos) < 170) thr = 0;
     if (thr && !(via && via.direct)) {
       if (ai.detour > 0) { ai.detour -= dt; want += ai.detourDir * 1.3; }
       // 行き先そのものが残骸に重なるときは、近くではそれを避けない（周りを回り続けないように）
@@ -600,6 +620,7 @@ TK.combat = (function () {
     const ai = t.ai, o = ai.target;
     if (!o || !ai.ready || t.reload > 0 || off > 0.05) return;
     if (t.spec.foe === 'wheeled' && !t.spec.runGun && Math.abs(t.v) > 3) return;   // 止まって撃つ装輪車は、ほぼ止まるまで撃たない
+    if (t.spec.scale && B.time < B.nextGiant) return;     // 巨大要塞砲は、ほかの砲が撃ってから4秒は撃たない（爆風が重ならないように）
     const m = muzzlePoint(t);
     const d = m.pos.distanceTo(o.pos), g = t.spec.atgm;
     if (d > (t.spec.range || 270)) return;
@@ -613,7 +634,7 @@ TK.combat = (function () {
       const h = hitTank(f, m.pos, end);
       if (h) return;
     }
-    if (fire(t)) { ai.err.multiplyScalar(0.65); if (t.smart) ai.think = Math.min(ai.think, 0.15); }   // 強いAIは撃ったらすぐ考え直す（陰へ下がる）
+    if (fire(t)) { if (t.spec.scale) B.nextGiant = B.time + 4; ai.err.multiplyScalar(0.65); if (t.smart) ai.think = Math.min(ai.think, 0.15); }   // 強いAIは撃ったらすぐ考え直す（陰へ下がる）
   }
 
   // ------------------------------------------------ 戦いの組み立て
@@ -649,7 +670,7 @@ TK.combat = (function () {
     s = s % 2147483646 + 1;
     rand = () => { s = (s * 48271) % 2147483647; return (s - 1) / 2147483646; };
     diff = DIFF[opt.difficulty] || DIFF.normal;
-    B.tanks = []; B.shells = []; B.arty = []; B.train = null; B.dora = null; B.yamato = null; B.time = 0; B.wave = 0; B.kills = 0; B.mode = opt.mode; B.state = 'fight'; B.player = null; B.lead = null; B.reason = ''; B.mission = null; B.strict = !!opt.history;
+    B.tanks = []; B.shells = []; B.arty = []; B.nextGiant = 0; B.train = null; B.dora = null; B.yamato = null; B.time = 0; B.wave = 0; B.kills = 0; B.mode = opt.mode; B.state = 'fight'; B.player = null; B.lead = null; B.reason = ''; B.mission = null; B.strict = !!opt.history;
     B.map = opt.map || null; if (TK.nav) TK.nav.clear();
     B.ambush = null;
     B.smartAllies = opt.smartAllies != null ? opt.smartAllies : !opt.vs && !opt.map;        // 味方の AI は強いAI（対戦モードは両方いつもの AI）
@@ -773,6 +794,6 @@ TK.combat = (function () {
     judge();
   }
 
-  Object.assign(B, { modSpec, arty: [], start, update, fire, muzzlePoint, hitTank, canSee, expect, makeTank, drive, move, layGun });
+  Object.assign(B, { modSpec, arty: [], start, update, fire, muzzlePoint, hitTank, canSee, expect, makeTank, makeOld, drive, move, layGun });
   return B;
 })();

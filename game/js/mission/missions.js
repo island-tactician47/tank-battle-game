@@ -52,20 +52,117 @@ TK.missions = (function () {
     return { x, z, heading: Math.atan2(lead.pos.x - x, lead.pos.z - z) };
   }
   // 次に出すひと組。列車の車両は分けない
+  // 旧式の大群は両数が2倍なので、ひと組も2倍にする（波の長さを変えない）。輸送部隊の護衛は、トラックと一緒に全部出る
   function firstBatch(ids) {
-    let n = Math.min(ids.length, M.batch);
+    const kind = M.waves[M.wave - 1].kind;
+    let n = kind === 'convoy' ? ids.length : Math.min(ids.length, M.batch * (kind === 'old' || kind === 'giant' ? 2 : 1));      // 巨大要塞砲は、砲3基と護衛3両が最初の組
     while (n < ids.length && TK.byId[ids[n]].rail) n++;
     return ids.slice(0, n);
   }
-  function release() { const ids = firstBatch(M.queue); M.queue = M.queue.slice(ids.length); siegeSpawn(ids); M.nextAt = M.waveT + M.every; if (!M.queue.length) M.outAt = M.waveT; }
+  function release() { const ids = firstBatch(M.queue); M.queue = M.queue.slice(ids.length); siegeSpawn(ids, M.waves[M.wave - 1].ids.length - M.queue.length - ids.length); M.nextAt = M.waveT + M.every; if (!M.queue.length) M.outAt = M.waveT; }
   // 波が終わる時刻: 75秒。敵が出きるのが遅い波は、出きってから30秒
   const waveEnd = () => Math.max(M.waveSec, M.outAt + SIEGE.tail);
-  function siegeSpawn(ids) {
+  // at: この組の先頭が、波の中で何両目か（車両ごとの命令を決める）
+  function siegeSpawn(ids, at) {
     const base = (api.rand() - 0.5) * 2.4;
-    ids.forEach((id, i) => { const p = siegeSpot(id, i, base); siegeOrder(api.spawnAt(id, 1, p.x, p.z, p.heading)); });
+    ids.forEach((id, i) => { const p = escortSpot(at + i) || gunSpot(id, at + i) || siegeSpot(id, i, base); siegeOrder(api.spawnAt(id, 1, p.x, p.z, p.heading), at + i); });
     if (ids.some(id => TK.byId[id].rail)) TK.foes.trainStart(B, B.lead.pos.x > 0 ? -1 : 1);     // 列車は自分から遠い側の端から来る
   }
-  function siegeOrder(t) { t.home = null; if (!t.spec.arty && !t.spec.fixed && !t.spec.rail) t.goalPoint = B.lead.pos; }
+  const isGuard = i => { const w = M.waves[M.wave - 1], from = { barrage: 2, convoy: 0, giant: 3 }[w.kind]; return from !== undefined && i >= from && i < from + w.guards; };
+  // 巨大要塞砲の場所: 隊から150〜185m。2基目・3基目は1基目の左右。建物・急な斜面を避け、なるべく隊の見える所
+  function gunSpot(id, i) {
+    if (!TK.byId[id].scale) return null;
+    const W = TK.world, H = W.HALF - 20, lead = B.lead.pos;
+    let best = null, score = -1;
+    const other = i > 0 && M.guns.length;
+    for (let k = 0; k < 300 && score < 3; k++) {
+      // 左右に約50m。そこに置けないときは、向きを少しずつ広げて探す
+      const a = other ? M.gunBase + (i === 1 ? 0.33 : -0.33) + (api.rand() - 0.5) * (0.15 + k / 50) : api.rand() * Math.PI * 2, d = 150 + api.rand() * 35, x = lead.x + Math.sin(a) * d, z = lead.z + Math.cos(a) * d;
+      if (Math.abs(x) > H || Math.abs(z) > H || W.blocked(x, z, 10) || B.tanks.some(o => !o.dead && !o.spec.scale && Math.hypot(o.pos.x - x, o.pos.z - z) < 14) || other && M.guns.some(o => Math.hypot(o.pos.x - x, o.pos.z - z) < 40)) continue;
+      const hs = [[0, 0], [7, 0], [-7, 0], [0, 7], [0, -7]].map(([dx, dz]) => W.height(x + dx, z + dz));
+      const flat = Math.max(...hs) - Math.min(...hs) < 2.5;
+      const seen = W.rayWorld(new V3(x, hs[0] + 5, z), new V3(lead.x, lead.y + 2, lead.z)) > 1;
+      const s = (flat ? 1 : 0) + (seen ? 2 : 0);
+      if (s > score) { score = s; best = { x, z, heading: Math.atan2(lead.x - x, lead.z - z) }; if (!other) M.gunBase = a; }
+    }
+    return best;
+  }
+  const guarded = () => M.waves[M.wave - 1].kind === 'convoy' ? M.convoy : M.guns;
+  // 護衛は、守る相手（砲・トラック）のそばに現れる。砲の護衛は、隊から近すぎる（100m未満）ときは、ほかと同じ場所から
+  function escortSpot(i) {
+    if (M.waves[M.wave - 1].kind === 'convoy') {      // 道の端の両脇に、3列ずつ並んで現れる
+      const H = TK.world.HALF, dir = M.convoy[0].dir, k = i >> 1, side = i % 2 ? 1 : -1;
+      const z = -dir * (H - 20) + dir * Math.floor(k / 3) * 11, x = TK.world.pathX(z) + side * (12 + 11 * (k % 3));
+      return { x, z, heading: dir > 0 ? 0 : Math.PI };
+    }
+    const list = isGuard(i) && guarded().filter(g => !g.dead), gun = list && list.length && list[i % list.length];
+    if (!gun) return null;
+    const lead = B.lead.pos, a = Math.atan2(lead.x - gun.pos.x, lead.z - gun.pos.z) + (i % 2 ? 1 : -1) * (0.7 + 0.25 * (i - 2)), H = TK.world.HALF - 12;
+    const x = Math.max(-H, Math.min(H, gun.pos.x + Math.sin(a) * (gun.radius + 14))), z = Math.max(-H, Math.min(H, gun.pos.z + Math.cos(a) * (gun.radius + 14)));
+    return Math.hypot(x - lead.x, z - lead.z) < 100 ? null : { x, z, heading: Math.atan2(lead.x - x, lead.z - z) };
+  }
+  // ---- 輸送部隊: トラックは、隊から遠い側の端から、道を反対の端まで走り抜ける
+  const CONVOY = { hits: 5, pace: 0.55, edge: 30, limit: 130, flee: 2, more: 0.2 };
+  function convoyStart() {
+    const w = M.waves[M.wave - 1];
+    if (!w.trucks) return;
+    const H = TK.world.HALF, dir = B.lead.pos.z > 0 ? 1 : -1, crew = B.tanks.filter(t => t.team === 0);
+    // 耐久: 隊の砲で5発ほど（出た直後の一斉射撃で終わらないように。共通の諸元は書き換えず、写しを持たせる）
+    const hp = Math.round(crew.reduce((n, t) => n + t.spec.dmg, 0) / crew.length * CONVOY.hits);
+    M.convoy = []; M.fled = 0;
+    for (let i = 0; i < w.trucks; i++) {
+      const z = -dir * (H - 24 - i * 16), t = api.spawnAt('truck', 1, TK.world.pathX(z), z, dir > 0 ? 0 : Math.PI);
+      t.spec = Object.assign({}, t.spec, { hp, baseHp: hp }); t.hp = hp;
+      t.convoy = true; t.dir = dir; t.born = M.t; t.ai.free = true; t.ai.face = t.heading; t.ai.near = 4; M.convoy.push(t);
+    }
+  }
+  function convoyUpdate(dt) {
+    if (!M.convoy) return;
+    const H = TK.world.HALF;
+    for (const t of M.convoy) {
+      if (t.counted) continue;
+      if (t.dead) {
+        t.counted = true;
+        // 隊が壊したら、生きている車両の耐久が最大の1/3戻る。逃げ切られた後は戻らない
+        if (M.fled >= CONVOY.flee || !t.lastHitBy || t.lastHitBy.team !== 0 || t.ownBlast) continue;
+        for (const c of B.tanks) if (c.team === 0 && !c.dead) c.hp = Math.min(c.spec.hp, c.hp + Math.round(c.spec.hp / 3));
+        api.emit('objective', 'トラック撃破　隊の耐久が回復');
+      } else if (t.pos.z * t.dir > H - CONVOY.edge || M.t - t.born > CONVOY.limit) {
+        t.counted = true; M.fled++;
+        t.dead = true; t.hidden = true; B.tanks.splice(B.tanks.indexOf(t), 1); api.emit('remove', t);
+        if (M.fled === CONVOY.flee) convoyFled();
+      }
+    }
+    // 道の上の残骸は時間がたつと片付く（後のトラックが詰まらないように）
+    for (const t of B.tanks) {
+      if (!t.dead || t.gone || t === B.player || t === B.lead || Math.abs(t.pos.x - TK.world.pathX(t.pos.z)) > ESC.lane) continue;
+      if ((t.wreckT = (t.wreckT || 0) + dt) >= ESC.wreck) { t.gone = true; api.emit('remove', t); }
+    }
+  }
+  // 逃げ切られた: 次の波の敵が2割増える（その波の顔ぶれから足す）
+  function convoyFled() {
+    const w = M.waves[M.wave];
+    if (!w) return;
+    const list = w.ids.filter(id => { const s = TK.byId[id]; return !s.arty && !s.fixed && !s.rail; });
+    const more = list.length ? Array.from({ length: Math.ceil(w.ids.length * CONVOY.more) }, () => list[Math.floor(api.rand() * list.length)]) : [];
+    M.waves[M.wave] = Object.assign({}, w, { ids: w.ids.concat(more), name: w.name + '（敵が2割増し）' });
+    api.emit('objective', '輸送部隊に逃げ切られた　次の波の敵が2割増える');
+  }
+  // 車両ごとの命令。出たときの波で決まり、次の波になっても変わらない
+  function siegeOrder(t, i) {
+    const w = M.waves[M.wave - 1];
+    t.home = null;
+    if (w.kind === 'old') B.makeOld(t);
+    if (w.kind === 'barrage') { if (i === 0) M.guns = []; if (i < 2) M.guns.push(t); }
+    if (w.kind === 'giant') {
+      if (i === 0) M.guns = [];
+      if (i < 3) { M.guns.push(t); t.reload = 2 + i * 4.5; }      // 撃ち始めをずらす（その後も combat.js が間を空ける）
+    }
+    //  leash: 相手が守る対象からこの距離より近づいたら向かっていく。輸送部隊の護衛は追わない
+    if (isGuard(i)) { t.guard = guarded(); t.leash = w.kind === 'barrage' ? 80 : 0; return; }
+    if (w.kind === 'charge') t.rush = { side: (i + 1 >> 1) % 2 ? 1 : -1, time: 0 };     // 左右は2両ずつ（装輪車と戦車が両方に分かれる）
+    else if (!t.spec.arty && !t.spec.fixed && !t.spec.rail) t.goalPoint = B.lead.pos;
+  }
   const HORDE = { waves: 3, next: [0, 100, 220], heal: 0.25 };                // 大群: この秒数か、残り2両以下で次の波
   const LIMIT = { horde: 600, sweep: 900, battery: 900, fortress: 900, destroy: 600, escort: 420, recon: 300, withdraw: 240, flagship: 720, capture: 720 };          // これを過ぎたら負け（放置では勝てない）
   let B = null, api = null, M = null;
@@ -181,11 +278,12 @@ TK.missions = (function () {
       });
     } else if (kind === 'siege') {
       crew.forEach((t, i) => place(t, SIEGE.at[0] + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 14, SIEGE.at[1] - (t === lead ? 0 : 10), 0));
-      M.waves = opt.waves; M.waveSec = opt.waveSec; M.batch = opt.batch; M.every = opt.every; M.heal = opt.heal; M.wave = 1; M.waveT = 0; M.nextAt = opt.every;
+      M.waves = opt.waves.slice(); M.convoy = null; M.waveSec = opt.waveSec; M.batch = opt.batch; M.every = opt.every; M.heal = opt.heal; M.wave = 1; M.waveT = 0; M.nextAt = opt.every;
       // 1波目の敵だけを残し、後の波は出番まで外す（顔ぶれは波の順に並んでいる）
       // 列車は3両まとめて出すので、小分けの区切りに入れる
       const first = firstBatch(opt.waves[0].ids), all = foes(), later = all.slice(first.length); M.queue = opt.waves[0].ids.slice(first.length); M.outAt = 0; if (later.length) hold(later);
-      foes().forEach((t, i) => { if (!t.spec.rail) { const p = siegeSpot(t.id, i, 0); place(t, p.x, p.z, p.heading); } siegeOrder(t); });
+      M.guns = []; convoyStart();
+      foes().filter(t => !t.convoy).forEach((t, i) => { if (!t.spec.rail) { const p = escortSpot(i) || gunSpot(t.id, i) || siegeSpot(t.id, i, 0); place(t, p.x, p.z, p.heading); } siegeOrder(t, i); });
     } else if (kind === 'horde') {
       const parts = chunks(foes(), HORDE.waves);
       M.later = parts.slice(1).map(hold); M.wave = 1;
@@ -310,11 +408,15 @@ TK.missions = (function () {
       if (foes().some(t => t.lastHitBy === B.lead)) M.fought = true;
       const clear = !foes().some(t => !t.dead);
       if (M.queue.length && (M.waveT >= M.nextAt || (clear && M.waveT > SIEGE.gap))) release();
-      const over = !M.queue.length && (M.waveT >= waveEnd() || (M.waveT > SIEGE.gap && !foes().some(t => !t.dead)));
+      convoyUpdate(dt);
+      const driving = M.convoy && M.convoy.some(t => !t.counted);       // トラックの行方が決まるまで、次の波にしない
+      // 巨大要塞砲の波は、3基とも壊せば、ほかの敵が残っていても終わる
+      const razed = M.waves[M.wave - 1].kind === 'giant' && M.guns.length && M.guns.every(g => g.dead);
+      const over = razed || !driving && !M.queue.length && (M.waveT >= waveEnd() || (M.waveT > SIEGE.gap && !foes().some(t => !t.dead)));
       if (over && M.wave < M.waves.length) {
         const w = M.waves[M.wave]; M.wave++; M.waveT = 0;
         for (const c of B.tanks) if (c.team === 0 && !c.dead) c.hp = Math.min(c.spec.hp, c.hp + Math.round(c.spec.hp * M.heal));
-        M.queue = w.ids.slice(); release();
+        M.queue = w.ids.slice(); convoyStart(); release();
         api.emit('objective', '第' + M.wave + '波: ' + w.name);
       } else if (over) M.done = true;
     } else if (M.kind === 'horde') {
@@ -439,6 +541,14 @@ TK.missions = (function () {
   function truckAI(t, dt) {
     const ai = t.ai, lead = B.lead;
     ai.target = null;
+    if (t.team === 1) {                       // 迎撃戦の輸送部隊: 待たずに走り抜ける
+      const z = t.pos.z + t.dir * 22, H = TK.world.HALF - 12;
+      const front = M.convoy.find(o => o !== t && !o.dead && (o.pos.z - t.pos.z) * t.dir > 0 && o.pos.distanceTo(t.pos) < 13);
+      if (front) ai.goal.copy(t.pos); else ai.goal.set(TK.world.pathX(z), 0, Math.max(-H, Math.min(H, z)));
+      ai.face = t.heading; ai.pace = CONVOY.pace;
+      api.steer(t, dt);
+      return;
+    }
     const ahead = t.pos.z + 22, x = routeX(ahead);
     // 護衛（自分）が離れすぎたとき、または敵がすぐ近くにいるときは止まって待つ
     t.waiting = !lead || lead.dead || lead.pos.distanceTo(t.pos) > ESC.stopLead || foes().some(o => !o.dead && o.pos.distanceTo(t.pos) < ESC.stopEnemy);
