@@ -165,13 +165,12 @@ body.playing #rotate.show{display:block;bottom:auto;top:96px}
 #orders button.on{background:#2f5f8a;border-color:#a8d4ff;font-weight:700}
 #orders small{margin-left:4px;font-size:10px;opacity:.6}
 @media (pointer:coarse){#orders small{display:none}}
-.seats{display:flex;flex-direction:column;gap:5px;margin-bottom:6px}
-.seat{display:flex;gap:10px;align-items:center;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);border-radius:8px;padding:6px 10px}
-.seat .who{width:84px;flex:none;display:flex;flex-direction:column}.seat .who b{font-size:14px}.seat .who small{font-size:11px;opacity:.7}
-.seat .pick{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
-.seat select{font-size:13px;padding:5px;background:#1d221b;color:#eee;border:1px solid rgba(255,255,255,.3);border-radius:6px}
-.seat .pick small{font-size:11px;opacity:.75}
-.seat.lock{opacity:.45}
+.tSlots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-bottom:6px}
+@media (orientation:portrait){.tSlots{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tSlots .mCard em{font-style:normal;font-weight:700;font-size:12px}
+.mCard .noImg{width:100%;aspect-ratio:8/5;border-radius:5px;background:#2a3028;display:flex;align-items:center;justify-content:center;font-size:12px;opacity:.8}
+.mCard .why{font-style:normal;font-size:11.5px;font-weight:700;color:#ffd27a}
+.mCard:disabled{cursor:default}
 .rider{flex:1;font-size:12px;opacity:.85}
 
 /* 任務の目標（戦闘中の上の一行） */

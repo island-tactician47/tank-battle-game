@@ -22,10 +22,11 @@ TK.historyUI = (function () {
   function open() {
     H.state();                                         // 読むのは最初の1回だけ（保存できない環境で読み直すと消える）
     $('menu').hidden = true; $('result').hidden = true; $('hist').hidden = false;
+    TK.teamUI.reset();
     pick = H.nextStage();
     draw();
   }
-  function close() { $('hist').hidden = true; }
+  function close() { $('hist').hidden = true; TK.teamUI.reset(); }
 
   function draw() {
     const s = H.state(), rec = s.rec, gift = TK.byId[H.GIFT].name;
@@ -38,38 +39,43 @@ TK.historyUI = (function () {
         '<small>' + b.army + '　味方 ' + n.ally + '　敵 ' + n.foe + (s.paid[b.id] ? '' : '　初回 勲章' + H.medalsFor(i)) + '</small></button>';
     });
     const b = TK.HISTORY[pick], r = rec[b.id], D = b.map ? TK.HMAPS[b.map] : null, K = D && D.phases ? { name: D.kindName, goal: D.goal } : TK.missions.KINDS[b.mission], n = sides(b);
-    const c = TK.campaign.state(), mine = H.myTank(), lock = !H.unlocked(pick), grade = k => H.GRADES[b.crewSkill[k]].name;
+    const lock = !H.unlocked(pick), grade = k => H.GRADES[b.crewSkill[k]].name;
     h += '</div><div class="cSide"><h3>' + (pick + 1) + '. ' + b.name + '</h3>' +
       '<p class="dim">' + b.when + '　' + b.place + '</p>' +
       '<p>' + esc(b.story) + '</p>' +
       '<p class="mGoal">任務: ' + K.name + '　' + K.goal + '</p>' +
       '<p>戦車兵の練度: 味方 ' + grade(0) + '　敵 ' + grade(1) + '</p>' +
       '<p>' + (s.paid[b.id] ? '<span class="dim">クリア報酬は受け取り済み</span>' : '初めてのクリアで 勲章 ' + H.medalsFor(pick) + '個') + '</p>' +
-      '<p><label>自分の戦車 <select data-act="tank">' + c.garage.map(g => '<option value="' + g.uid + '"' + (g.uid === mine.uid ? ' selected' : '') + '>' + TK.byId[g.id].name + '</option>').join('') + '</select></label>' +
-      '<br><span class="dim">史実ではこの車両: ' + TK.byId[b.player].name + '</span></p>' +
-      '<h4>自分の側: ' + b.side + '（' + n.ally + '両）</h4><p>仲間 ' + group(b.allies) + '</p>' +
+      '<h4>出撃する隊（4両）</h4>' + TK.teamUI.summary(pick) +
+      '<p class="dim">史実ではこの4両: ' + group([b.player].concat(b.allies)) + '</p>' +
+      '<button class="cGo" data-act="go"' + (lock ? ' disabled' : '') + '>出撃</button>' +
+      (lock ? '<p class="dim">' + pick + '面に勝つと出撃できます</p>' : '') +
+      '<h4>自分の側: ' + b.side + '（' + n.ally + '両）</h4>' +
       (D ? '<h4>味方の部隊</h4><p>' + group(D.friends.concat(D.engineers || []).map(x => x.id)) + '</p>' : '') +
       '<h4>敵（' + n.foe + '両）</h4><p>' + group(b.foes) + '</p>' +
       '<p class="dim">地形: ' + TK.STAGES[b.stage].name + '</p>' +
       '<p class="dim">練度の根拠: ' + esc(b.skillNote) + '</p>' +
       '<p class="dim">史実との違い: ' + esc(b.note) + '</p>' +
       (r ? '<p class="dim">記録: 挑戦 ' + (+r.tries || 0) + '回・勝ち ' + (+r.wins || 0) + '回' + (r.best ? '・最短 ' + clock(r.best) : '') + '</p>' : '') +
-      (lock ? '<p class="dim">' + pick + '面に勝つと出撃できます</p>' : '') +
-      '<button class="cGo" data-act="go"' + (lock ? ' disabled' : '') + '>出撃</button></div></div>';
-    $('histBody').innerHTML = h;
+      '</div></div>';
+    TK.campaignUI.keep($('hist'), () => { $('histBody').innerHTML = TK.teamUI.on() ? TK.teamUI.screen(pick) : h; });
+    TK.stock.loadImages(draw);
+    if (TK.teamUI.on()) return;
     const on = document.querySelector('#hist .stg.on'); if (on) on.scrollIntoView({ block: 'nearest' });
   }
 
   function act(a, v) {
-    if (a === 'pick') pick = +v;
+    let top = -1;
+    if (TK.teamUI.ACTS.includes(a)) top = TK.teamUI.act(a, v, $('hist')).top;
+    else if (a === 'pick') pick = +v;
     else if (a === 'go') { const o = H.battleOpt(pick); if (!o) return; close(); TK.game.start(o); return; }
     else if (a === 'menu') { close(); TK.game.toMenu(); return; }
     else if (a === 'reset') TK.ask('史実モードの記録を消しますか？（受け取った報酬は残り、二度はもらえません）', '消す', () => { H.reset(); pick = 0; draw(); });
     draw();
+    if (top >= 0) $('hist').scrollTop = top;
   }
   function init() {
     $('hist').addEventListener('click', e => { const b = e.target.closest('button[data-act]'); if (b && !b.disabled) act(b.dataset.act, b.dataset.v); });
-    $('hist').addEventListener('change', e => { if (e.target.dataset.act === 'tank') H.setTank(e.target.value); });
   }
 
   // 結果

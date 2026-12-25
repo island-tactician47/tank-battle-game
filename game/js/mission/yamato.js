@@ -325,6 +325,7 @@ TK.landship = (function () {
     return q.dead;
   }
   function damageShip(from, dmg, q, kind, broke, far) {
+    if (from) from.dealt = (from.dealt || 0) + Math.min(dmg, D.hp) / D.max;   // 大和は丸ごとで敵1両分
     D.hp = Math.max(0, D.hp - dmg);
     if (dmg) D.fought = D.fought || from === B.lead;
     api.emit('shipHit', from, { part: q, kind, dmg, broke, far });

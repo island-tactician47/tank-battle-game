@@ -13,7 +13,7 @@ TK.siegeUI = (function () {
     $('menu').hidden = true; $('result').hidden = true; $('siege').hidden = false;
     draw();
   }
-  function close() { $('siege').hidden = true; tuneReset(); }
+  function close() { $('siege').hidden = true; tuneReset(); TK.teamUI.reset(); }
 
   function head() {
     const g = S.gauge();
@@ -99,14 +99,15 @@ TK.siegeUI = (function () {
   }
   function draw() {
     $('siege').classList.toggle('inShop', tab === 'trade');
-    TK.campaignUI.keep($('siege'), () => { $('siegeBody').innerHTML = head() + (tab === 'trade' ? trade() : tab === 'mod' ? mod() : sortie()); });
+    TK.campaignUI.keep($('siege'), () => { $('siegeBody').innerHTML = head() + (tab === 'trade' ? trade() : tab === 'mod' ? mod() : TK.teamUI.on() ? TK.teamUI.screen(null) : sortie()); });
     note = '';
-    if (tab !== 'sortie') TK.stock.loadImages(draw);
+    TK.stock.loadImages(draw);
   }
   function act(a, v, el) {
     let r = true;
     let top = -1;                                     // 描いた後に合わせる縦の位置
-    if (a === 'tab') { tab = v; tuneReset(); }
+    if (a === 'tab') { tab = v; tuneReset(); TK.teamUI.reset(); }
+    else if (TK.teamUI.ACTS.includes(a)) { const x = TK.teamUI.act(a, v, $('siege')); r = x.r; top = x.top; }
     else if (a === 'open' || a === 'back' || a === 'mod') { const x = tuneAct(a, v, $('siege')); r = x.r; top = x.top; }
     else if (a === 'kind') kind = v;
     else if (a === 'pick') msel = v;
@@ -128,9 +129,9 @@ TK.siegeUI = (function () {
     box.addEventListener('change', e => { const s = e.target.closest('select[data-act]'); if (s) act(s.dataset.act, s.dataset.v, s); });
   }
   function result(r) {
-    const L = ['撃破 ' + r.kills + '両　／　第' + r.waves + '波まで', '勲章 +' + r.gain + '（持っている数 ' + r.medals + '）', '達人ゲージ ' + r.before + ' → ' + r.gauge];
+    const L = ['撃破 ' + r.kills + '両　与ダメージ 敵' + r.dealt.toFixed(1) + '両分　／　第' + r.waves + '波まで', '勲章 +' + r.gain + '（持っている数 ' + r.medals + '）', '達人ゲージ ' + r.before + ' → ' + r.gauge];
     for (const c of r.crew) L.push(c.name + '　経験 +' + c.gain + (c.lv > c.lv0 ? '　★ Lv' + c.lv + ' に上がった' : '　Lv' + c.lv));
     return L.map(esc).join('<br>');
   }
-  return { open, close, init, result, draw, modView: mod, tuneAct, tuneReset };
+  return { open, close, init, result, draw, modView: mod, tuneAct, tuneReset, parts: { image, tunedStats, levels } };
 })();

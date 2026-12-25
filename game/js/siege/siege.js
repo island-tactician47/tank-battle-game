@@ -161,7 +161,8 @@ TK.siege = (function () {
     const st = K.state(), win = B.state === 'win', before = st.gauge, waves = B.mission.wave;
     const mine = B.tanks.filter(t => t.team === 0 && t.crew);
     const kills = mine.reduce((n, t) => n + (t.kills || 0), 0);
-    const gain = B.reason === 'idle' ? 0 : Math.round((win ? 10 + before / 10 + kills / 2 : 5 + waves * 3 + kills / 4) * MEDAL_RATE);    // 当てずに終わったら0
+    const dealt = mine.reduce((n, t) => n + (t.dealt || 0), 0);      // 勲章の撃破の分は与ダメージ（敵1両を削り切って1）
+    const gain = B.reason === 'idle' ? 0 : Math.round((win ? 10 + before / 10 + dealt / 2 : 5 + waves * 3 + dealt / 4) * MEDAL_RATE);    // 当てずに終わったら0
     st.medals += gain;
     st.gauge = Math.max(0, Math.min(GAUGE.max, before + (win ? GAUGE.win : -GAUGE.lose)));
     st.siegeOpen = false;
@@ -174,7 +175,7 @@ TK.siege = (function () {
       crew.push({ name: c.name, gain: xp, lv0, lv: K.level(c) });
     }
     K.save();
-    return { win, kills, waves, gain, medals: st.medals, before, gauge: st.gauge, crew };
+    return { win, kills, dealt, waves, gain, medals: st.medals, before, gauge: st.gauge, crew };
   }
 
   // 改造に使った勲章の合計と、売ったときに戻る数（半分・端数は切り捨て）

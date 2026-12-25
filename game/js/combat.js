@@ -52,8 +52,13 @@ TK.combat = (function () {
     t.quat.copy(_qa).multiply(_qb);
   }
 
+  // 与えたダメージを「敵の何両分か」で撃った側に足す（キャンペーンの撃破報酬）。残りの耐久より多い分は数えない
+  function credit(t, from, dmg) {
+    if (from && !t.dead && t.team !== from.team) from.dealt = (from.dealt || 0) + Math.max(0, Math.min(dmg, t.hp)) / t.spec.hp;
+  }
   // 撃破の始末（直射・爆風で共通）
   function killed(t, from, turretOff) {
+    credit(t, from, t.hp);                             // ダメージを経ずに撃破した分（残りの耐久）
     t.hp = 0; t.dead = true; t.v = 0;
     if (t.team !== from.team) {                        // 爆風に味方や自分を巻き込んでも、戦果にはしない
       if (from.isPlayer) B.kills++;
@@ -70,6 +75,7 @@ TK.combat = (function () {
     if (t.spec.weak) return;                            // ドーラは曲射の爆風では壊れない（遠くからの曲射で勝てないように）
     if (aiK(from)) dmg *= diff.dmg;
     dmg = Math.max(2, Math.round(dmg));
+    credit(t, from, dmg);
     t.hp -= dmg;
     const own = t.team === from.team;                  // 味方の爆風では、相手として覚えない（仲間が味方を狙わない・当てた記録を上書きしない）
     if (!own) {
@@ -151,7 +157,9 @@ TK.combat = (function () {
 
   // 任務の爆発（ドーラ）: 難しさの倍率をかけない
   function blast(t, from, dmg, ram) {
-    t.hp -= Math.max(2, Math.round(dmg));
+    const d = Math.max(2, Math.round(dmg));
+    credit(t, from, d);
+    t.hp -= d;
     t.lastHitBy = from; t.lastHitAt = B.time;
     emit('hit', t, from, { kind: 'pen', dmg: Math.round(dmg), face: 'top', part: 'hull', arty: true, ram });
     if (t.hp <= 0) killed(t, from, blowsOff(t, t.pos));
@@ -387,6 +395,7 @@ TK.combat = (function () {
       if (Math.abs(lp.x) < k.x && lp.y < t.p.deck + k.h) dmg *= 2;
     }
     dmg = Math.max(2, Math.round(dmg));
+    credit(t, from, dmg);
     t.hp -= dmg;
     if (t.ai && !t.dead) { t.ai.hitBy = from; t.ai.think = Math.min(t.ai.think, 0.3); }
     t.lastHitBy = from; t.lastHitAt = B.time;                             // 仲間が隊長を守るのに使う

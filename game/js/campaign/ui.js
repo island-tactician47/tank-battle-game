@@ -14,7 +14,7 @@ TK.campaignUI = (function () {
     $('menu').hidden = true; $('result').hidden = true; $('camp').hidden = false;
     draw();
   }
-  function close() { $('camp').hidden = true; TK.siegeUI.tuneReset(); }
+  function close() { $('camp').hidden = true; TK.siegeUI.tuneReset(); TK.teamUI.reset(); }
 
   //  画面を描き直す。縦の位置・絞り込みの行の横の位置・詳細の中の位置はそのまま
   function keep(box, paint) {
@@ -57,30 +57,15 @@ TK.campaignUI = (function () {
     });
     const g = D.STAGES[pick], team = K.team();
     h += '</div><div class="cSide"><h3>' + (pick + 1) + '. ' + g.name + '</h3><p class="mGoal">任務: ' + TK.missions.KINDS[g.mission].name + '　' + TK.missions.KINDS[g.mission].goal + '</p>' +
-      '<p class="dim">' + TK.ERAS[g.era] + '・' + TK.STAGES[g.stage].name + (g.mission === 'yamato' ? '・大和と護衛の部隊長（1分ごと）' : (g.mission === 'dora' ? '・ドーラと護衛 ' : '・敵 ') + TK.missions.enemyCount(g.mission, pick, g.foes.length) + '両') + '</p><p class="dim">報酬 ' + yen(g.reward) + '（1両撃破ごとに ' + yen(D.KILL_PAY(pick)) + '、階級で ' + Math.round(K.rank().bonus * 100) + '%増し）</p>' +
-      '<h4>出撃する隊（' + (1 + team.length) + '両）</h4>' + seats(s) +
+      '<p class="dim">' + TK.ERAS[g.era] + '・' + TK.STAGES[g.stage].name + (g.mission === 'yamato' ? '・大和と護衛の部隊長（1分ごと）' : (g.mission === 'dora' ? '・ドーラと護衛 ' : '・敵 ') + TK.missions.enemyCount(g.mission, pick, g.foes.length) + '両') + '</p><p class="dim">報酬 ' + yen(g.reward) + '（与えたダメージに応じて加算、敵1両分で ' + yen(D.KILL_PAY(pick)) + '。' + '階級で ' + Math.round(K.rank().bonus * 100) + '%増し）</p>' +
+      '<h4>出撃する隊（' + (1 + team.length) + '両）</h4>' + seats() +
       '<button class="cGo" data-act="go">出撃</button></div></div>';
     return h;
   }
 
-  // ---- 出撃する隊: 自分・アルファ・ブラボー・チャーリーの欄ごとに、車庫の戦車を選ぶ（ほかの人の戦車を選ぶと入れ替わる）
+  // ---- 出撃する隊: 4両のカード。車両を変えるのは編成の画面（team_ui.js）
   function who(uid) { const h = K.holder(uid); return h === 'player' ? '自分' : h ? (K.state().crew.find(c => c.uid === h) || {}).name : ''; }
-  function seats(s) {
-    const row = (key, label, cur, sub) => {
-      const opts = (key === 'player' ? '' : '<option value=""' + (cur ? '' : ' selected') + '>乗らない（留守番）</option>') +
-        s.garage.filter(g => key === 'player' || !TK.byId[g.id].arty).map(g => { const w = who(g.uid); return '<option value="' + g.uid + '"' + (g.uid === cur ? ' selected' : '') + '>' + tname(g.id) + (w && g.uid !== cur ? '（' + esc(w) + 'と入れ替え）' : '') + '</option>'; }).join('');
-      const t = cur && K.tankOf(cur) ? TK.byId[K.tankOf(cur).id] : null;
-      return '<div class="seat"><div class="who"><b>' + label + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '</div><div class="pick"><select data-act="seat" data-v="' + key + '">' + opts + '</select>' +
-        '<small>' + (t ? stats(t) : '出撃しません') + '</small></div></div>';
-    };
-    let h = '<div class="seats">' + row('player', '自分', s.player, K.rank().name);
-    for (const m of D.CREW) {
-      const c = s.crew.find(c => c.name === m.name);
-      h += c ? row(c.uid, esc(c.name), c.tank, 'Lv' + K.level(c))
-        : '<div class="seat lock"><div class="who"><b>' + m.name + '</b><small>未加入</small></div><div class="pick"><small>' + m.after + '面をクリアすると加わります</small></div></div>';
-    }
-    return h + '</div><p class="dim">戦車は「購入」で買えます。</p>';
-  }
+  function seats() { return TK.teamUI.summary(null) + '<p class="dim">戦車は「購入」で買えます。</p>'; }
 
   // ---- 車庫: 持っている戦車を見る・売る
   function garage() {
@@ -172,9 +157,9 @@ TK.campaignUI = (function () {
   }
 
   function draw() {
-    const body = tab === 'garage' ? garage() : tab === 'shop' ? shop() : tab === 'mod' ? TK.siegeUI.modView() : tab === 'crew' ? crew() : sortie();
+    const body = tab === 'garage' ? garage() : tab === 'shop' ? shop() : tab === 'mod' ? TK.siegeUI.modView() : tab === 'crew' ? crew() : TK.teamUI.on() ? TK.teamUI.screen(null) : sortie();
     $('camp').classList.toggle('inShop', tab === 'shop');
-    if (tab === 'shop' || tab === 'mod') TK.stock.loadImages(draw);
+    if (tab === 'shop' || tab === 'mod' || tab === 'sortie') TK.stock.loadImages(draw);
     keep($('camp'), () => { $('campBody').innerHTML = head() + body; });
     note = '';
     const on = document.querySelector('#camp .stg.on'); if (on) on.scrollIntoView({ block: 'nearest' });
@@ -197,7 +182,8 @@ TK.campaignUI = (function () {
   function act(a, v, el) {
     let r = true;
     let top = -1;
-    if (a === 'tab') { tab = v; TK.siegeUI.tuneReset(); }
+    if (a === 'tab') { tab = v; TK.siegeUI.tuneReset(); TK.teamUI.reset(); }
+    else if (TK.teamUI.ACTS.includes(a)) { const x = TK.teamUI.act(a, v, $('camp')); r = x.r; top = x.top; }
     else if (a === 'nat') nat = v;
     else if (a === 'pick') { sel = v; chosen[S.card(v).ids[0]] = v; }
     else if (a === 'stage') pick = +v;
@@ -205,10 +191,6 @@ TK.campaignUI = (function () {
     else if (a === 'open' || a === 'back' || a === 'mod') { const x = TK.siegeUI.tuneAct(a, v, $('camp')); r = x.r; top = x.top; }
     else if (a === 'buy') { r = K.buy(v); if (typeof r !== 'string') note = tname(v) + ' を買いました。出撃画面で乗る人を選べます。'; }
     else if (a === 'sell') r = sell(v);
-    else if (a === 'seat') {
-      if (el.value) r = K.assign(v, el.value);
-      else { const c = K.state().crew.find(c => c.uid === v); if (c) { c.tank = null; K.save(); } }
-    }
     else if (a === 'reset') TK.ask('キャンペーンを最初からやり直しますか？ 資金・戦車・仲間はすべて消えます（ほかのモードもまた閉じます）', 'やり直す', () => { K.reset(); TK.siegeUI.tuneReset(); pick = 0; draw(); });
     else if (a === 'xfer') TK.transferUI.open(() => { TK.siegeUI.tuneReset(); pick = Math.min(K.state().cleared, D.STAGES.length - 1); draw(); });
     else if (a === 'menu') { close(); TK.game.toMenu(); return; }
@@ -219,12 +201,11 @@ TK.campaignUI = (function () {
   function init() {
     const box = $('camp');
     box.addEventListener('click', e => { const b = e.target.closest('button[data-act]'); if (b && !b.disabled) act(b.dataset.act, b.dataset.v, b); });
-    box.addEventListener('change', e => { const s = e.target.closest('select[data-act]'); if (s) act(s.dataset.act, s.dataset.v, s); });
   }
 
   // ---- 結果: 報酬・昇進・仲間の成長
   function result(r) {
-    const L = ['基本報酬 ' + yen(r.base) + '　撃破 ' + r.kills + '両（うち自分 ' + r.myKills + '両）', '受け取り ' + yen(r.pay) + (r.bonus > 1 ? '（階級で ' + Math.round((r.bonus - 1) * 100) + '%増し）' : '')];
+    const L = ['基本報酬 ' + yen(r.base) + '　撃破 ' + r.kills + '両（うち自分 ' + r.myKills + '両）', '与ダメージ報酬 ' + yen(r.dmgPay) + '（敵 ' + r.dealt.toFixed(1) + '両分、うち自分 ' + r.myDealt.toFixed(1) + '両分）', '受け取り ' + yen(r.pay) + (r.bonus > 1 ? '（階級で ' + Math.round((r.bonus - 1) * 100) + '%増し）' : '')];
     if (r.promoted) L.push('★ ' + r.promoted + ' に昇進！');
     for (const n of r.joined || []) L.push('★ ' + n + ' が仲間に加わった（出撃画面で戦車を選べます）');
     for (const c of r.crew) L.push(c.name + '　経験 +' + c.gain + (c.lv > c.lv0 ? '　★ Lv' + c.lv + ' に上がった' : '　Lv' + c.lv) + (c.dead ? '（撃破された）' : ''));

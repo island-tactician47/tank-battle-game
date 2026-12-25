@@ -1,6 +1,6 @@
 // 戦車戦 - 史実モードの進み具合（勝った面・最短の時間・受け取った報酬）と、出撃の設定づくり
 //  キャンペーンとは別の保存先。モードはキャンペーンの進みで開く。中の面は通し番号の順で、前の面に勝つと次が開く
-//  自分の戦車はキャンペーンの車庫から選ぶ（改造も効く）。仲間の3両はその面の史実の車両
+//  出撃する4両（自分と仲間3）はキャンペーンの編成（改造も効く）。車両のない枠はその面の史実の車両
 window.TK = window.TK || {};
 
 TK.history = (function () {
@@ -38,12 +38,6 @@ TK.history = (function () {
   const unlocked = i => !!TK.HISTORY[i] && (i === 0 || won(TK.HISTORY[i - 1].id) || won(TK.HISTORY[i].id));
   // 最初に選んでおく面: 開いていてまだ勝っていない最初の面（全部勝っていれば最後の面）
   const nextStage = () => { const i = TK.HISTORY.findIndex((h, k) => unlocked(k) && !won(h.id)); return i < 0 ? TK.HISTORY.length - 1 : i; };
-  // 自分の戦車: 車庫で選んだもの。選んでいないか、売って無くなっていれば、キャンペーンで今乗っている戦車
-  function myTank() {
-    const c = TK.campaign.state();
-    return c.garage.find(g => g.uid === state().tank) || TK.campaign.tankOf(c.player) || c.garage[0];
-  }
-  function setTank(uid) { if (TK.campaign.state().garage.some(g => g.uid === uid)) { state().tank = uid; save(); } }
 
   // 腕前は戦い×勢力の練度で、敵味方とも同じ条件
   //  閉じている面は null。o.force は確認スクリプト用（閉じていても作り、自分の戦車はその面の史実の車両）。o.tank で車種を指定できる
@@ -51,11 +45,13 @@ TK.history = (function () {
     const h = TK.HISTORY[i];
     o = o || {};
     if (!h || (!o.force && !unlocked(i))) return null;
-    const g = o.force || o.tank ? null : myTank(), tank = o.tank || (g ? g.id : h.player), sk = skillOf(h.crewSkill[0]);
+    // 編成はキャンペーンと共通（team_ui.js の slots）。車両のない枠は史実の車両。腕前はどの車両でもその面の史実の練度
+    const line = o.force ? null : TK.teamUI.slots(i), g = line && !o.tank ? line[0].g : null;
+    const tank = o.tank || (g ? g.id : h.player), sk = skillOf(h.crewSkill[0]);
     return {
       mode: 'team', stage: h.stage, difficulty: 'normal', tank, size: 1 + h.allies.length, mission: h.mission, map: h.map,
       
-      roster: { playerMod: g ? g.mod : undefined, allies: h.allies.map((id, k) => ({ id, crew: 'h' + k, level: 3, skill: sk })), foes: h.foes.slice() },
+      roster: { playerMod: g ? g.mod : undefined, allies: h.allies.map((id, k) => { const c = line && line[k + 1].g; return { id: c ? c.id : id, mod: c ? c.mod : undefined, crew: 'h' + k, level: 3, skill: sk }; }), foes: h.foes.slice() },
       history: { battle: i, skill: [sk, skillOf(h.crewSkill[1])] }, seed: Math.floor(Math.random() * 1e9) + 1
     };
   }
@@ -81,5 +77,5 @@ TK.history = (function () {
   }
   // 記録を消しても、選んだ戦車と受け取った報酬は残す
   function reset() { const s = state(); st = { rec: {}, tank: s.tank, paid: s.paid, gift: s.gift }; save(); }
-  return { KEY, GRADES, GIFT, skillOf, medalsFor, load, save, replace, state, won, unlocked, nextStage, myTank, setTank, battleOpt, finish, reset };
+  return { KEY, GRADES, GIFT, skillOf, medalsFor, load, save, replace, state, won, unlocked, nextStage, battleOpt, finish, reset };
 })();

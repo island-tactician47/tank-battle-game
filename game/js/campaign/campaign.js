@@ -107,7 +107,10 @@ TK.campaign = (function () {
     const mine = B.tanks.filter(t => t.team === 0 && t.crew);
     const kills = mine.reduce((n, t) => n + (t.kills || 0), 0);
     const base = Math.round(stg.reward * (win ? 1 : D.LOSE_PAY));
-    const pay = Math.round((base + kills * D.KILL_PAY(stageIndex)) * bonus / 10) * 10;
+    // 撃破の分の報酬は、与えたダメージに比例する（敵1両を削り切って KILL_PAY）。戦功と経験値は撃破数のまま
+    const dealt = mine.reduce((n, t) => n + (t.dealt || 0), 0);
+    const dmgPay = Math.round(dealt * D.KILL_PAY(stageIndex));
+    const pay = Math.round((base + dmgPay) * bonus / 10) * 10;
     const firstClear = win && stageIndex >= st.cleared;
     st.money += pay;
     st.merit += kills * D.MERIT.kill + (win ? D.MERIT.clear : D.MERIT.lose);
@@ -124,7 +127,7 @@ TK.campaign = (function () {
     const me = mine.find(t => t.crew === 'player');
     const rk1 = rankIndex(st.merit), joined = join(st);
     save();
-    return { joined, win, pay, base, kills, myKills: me ? me.kills || 0 : 0, bonus, firstClear, crew, promoted: rk1 > rk0 ? D.RANKS[rk1].name : null, rank: D.RANKS[rk1].name, allClear: st.cleared >= D.STAGES.length };
+    return { joined, win, pay, base, dealt, myDealt: me ? me.dealt || 0 : 0, dmgPay, kills, myKills: me ? me.kills || 0 : 0, bonus, firstClear, crew, promoted: rk1 > rk0 ? D.RANKS[rk1].name : null, rank: D.RANKS[rk1].name, allClear: st.cleared >= D.STAGES.length };
   }
 
   return { load, save, replace, reset, state, rank, nextRank, tankOf, holder, buy, sell, assign, level, team, battleOpt, unlocked, finish, KEY };
