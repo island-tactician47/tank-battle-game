@@ -615,17 +615,21 @@ TK.combat = (function () {
     return makeTank(id, team, px, pz, heading, isPlayer);
   }
 
-  // 改造（車庫の1両ごと）。諸元は同じ車種で共有なので、写しを作ってから変える
-  function modify(t, mod) {
-    if (!t || !mod) return;
+  // 改造（車庫の1両ごと）。諸元は同じ車種で共有なので、写しを作ってから変える。改造の画面の性能も同じ modSpec で出す
+  function modSpec(s, mod) {
     const S = TK.siege, max = S.LEVEL_LIMIT;                    // 改造はキャンペーンでも全段効く
-    const lv = k => S.pct(Math.min(max, mod[k] || 0)) / 100, s = t.spec;       // 段を割合に直す
+    const lv = k => S.pct(Math.min(max, mod[k] || 0)) / 100;                   // 段を割合に直す
     const move = clamp(1 + lv('speed') - lv('armor') / 2, 0.5, 2);              // 防御は機動を下げる（下がりすぎ・上がりすぎは止める）
     const power = 1 + lv('power');
-    t.spec = Object.assign({}, s, { reload: s.reload / (1 + lv('reload')), dmg: s.dmg * power, pen: s.pen * power,
+    const m = Object.assign({}, s, { reload: s.reload / (1 + lv('reload')), dmg: s.dmg * power, pen: s.pen * power,
       hp: Math.round(s.hp * (1 + lv('armor'))), baseHp: s.hp,                    // 弾かれた弾の削りは、改造前の耐久で計算する
       speed: s.speed * move, speedRoad: s.speedRoad * move, turn: s.turn * move, turnAcc: s.turnAcc * move });
-    if (s.arty) t.spec.arty = Object.assign({}, s.arty, { dmg: s.arty.dmg * power });
+    if (s.arty) m.arty = Object.assign({}, s.arty, { dmg: s.arty.dmg * power });
+    return m;
+  }
+  function modify(t, mod) {
+    if (!t || !mod) return;
+    t.spec = modSpec(t.spec, mod);
     t.hp = t.spec.hp;
   }
   // opt: {mode:'solo'|'team', stage, tank, size, difficulty, enemyNation, allyNation, seed, bots}
@@ -759,6 +763,6 @@ TK.combat = (function () {
     judge();
   }
 
-  Object.assign(B, { arty: [], start, update, fire, muzzlePoint, hitTank, canSee, expect, makeTank, drive, move, layGun });
+  Object.assign(B, { modSpec, arty: [], start, update, fire, muzzlePoint, hitTank, canSee, expect, makeTank, drive, move, layGun });
   return B;
 })();

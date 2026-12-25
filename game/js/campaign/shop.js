@@ -64,5 +64,32 @@ TK.SHOP = (function () {
   for (const id of ids) if (D.PRICE[id] === undefined) D.PRICE[id] = FIXED[id] || D.yenOf(power(TK.byId[id]));
   const card = id => cards.find(c => c.ids.includes(id));
 
-  return { TABS, ROMAN, cards, ids, card, tier, power, TO_MEDAL, sellPay };
+  // ---- 勲章ショップの並べ方（値段や交換の条件には関係ない）
+  //  兵種は id で引くこの表だけで決める。載せていない id は「戦車」
+  const KINDS = [['tank', '戦車'], ['td', '駆逐戦車・突撃砲'], ['spg', '自走砲'], ['rocket', 'ロケット砲'], ['wheel', '装輪戦車'], ['etc', 'その他']];
+  const OF_KIND = {
+    td: 'honi1 honi3 marder2 su122 semo75 semo90 semo105 zrinyi achilles archer asu57 asu85 m56 ontos type60 kanonenjpz ikv91 sprut',
+    spg: 'horo m7 isu152 hummel sexton gpf194 t75 m109 s2s3 m109g abbot f3 t99 m109a6 s2s19 pzh2000 as90 auf1 m8hmc m40 s2s7 type19 s2s4 s2s5 m107 type83 dana ' +
+      'plz07 koalitsiya archer_se karl bishop nona m44 m52 m55 m108 type74sph bkan palmaria wespe grille caesar k9 s2s1 m12 m110 plz05 krab',
+    rocket: 'bm31 k239 type75mlrs phl81 astros tornado_g phl03 bm8_24 bm14 bm24 lars rm70 phl16 himars tos1a smerch calliope uragan tornado panzerwerfer',
+    wheel: 'sdkfz2344 amx10rc type16 m8 aec ba10 saladin v150 mgs centauro',
+    etc: 'zsu234 m3a2 bmp1 m901 brdm_at'
+  };
+  const byKind = {};
+  for (const [k, list] of Object.entries(OF_KIND)) for (const id of list.split(' ')) byKind[id] = k;
+  const kindOf = id => byKind[id] || 'tank';
+  const natOf = id => { const n = TK.byId[id].nation; return n !== 'etc' && TABS.some(x => x[0] === n) ? n : 'etc'; };
+  // tier（0〜7）: 戦車と駆逐戦車は資金の店と同じ戦力の境目。ほかは戦車の境目を使わず、兵種の中で時代を先・戦力を後に分ける
+  //  （大戦 I〜III、冷戦 IV〜VI、現代 VII〜VIII）。list は勲章ショップに並ぶ車両の全部
+  const SPAN = { ww2: [0, 3], cold: [3, 3], modern: [6, 2] };
+  function medalTiers(list) {
+    const out = {};
+    for (const [kind] of KINDS) for (const [era, [from, n]] of Object.entries(SPAN)) {
+      const group = list.filter(t => kindOf(t.id) === kind && t.era === era).sort((a, b) => power(a) - power(b));
+      group.forEach((t, i) => { out[t.id] = kind === 'tank' || kind === 'td' ? tier(t.id) : from + Math.floor(i * n / group.length); });
+    }
+    return out;
+  }
+
+  return { TABS, ROMAN, cards, ids, card, tier, power, TO_MEDAL, sellPay, KINDS, kindOf, natOf, medalTiers };
 })();
