@@ -67,16 +67,22 @@ TK.campaignUI = (function () {
   function who(uid) { const h = K.holder(uid); return h === 'player' ? '自分' : h ? (K.state().crew.find(c => c.uid === h) || {}).name : ''; }
   function seats() { return TK.teamUI.summary(null) + '<p class="dim">戦車は「購入」で買えます。</p>'; }
 
-  // ---- 車庫: 持っている戦車を見る・売る
+  // ---- 車庫: 持っている戦車を tier の段のカードで見て、選んで売る（部品は店と同じ）。車両は uid で区別する
+  let gsel = '';
   function garage() {
-    const s = K.state();
-    let h = '<h4>車庫（' + s.garage.length + '両）</h4><div class="cGrid">';
-    for (const g of s.garage) {
-      const t = TK.byId[g.id], hold = K.holder(g.uid) || '';
-      h += '<div class="card"><b>' + t.name + '</b><small>' + stats(t) + '</small><div class="cRow"><span class="rider">' + (hold ? '乗る人: ' + esc(who(g.uid)) : '空き（出撃画面で選べます）') + '</span>' +
-        (hold === 'player' ? '' : S.sellPay(g) === null ? '<span class="rider">限定車両（売れません）</span>' : '<button data-act="sell" data-v="' + g.uid + '">売る ' + yen(S.sellPay(g)) + '</button>') + '</div></div>';
-    }
-    return h + '</div>';
+    const s = K.state(), of = uid => K.tankOf(uid), mine = TK.byId[of(s.player).id];
+    if (!of(gsel)) gsel = s.player;
+    const cards = S.byTier(s.garage).flatMap(([label, list]) => list.map(g => ({ ids: [g.uid], tier: S.ROMAN.indexOf(label) })));
+    const rider = uid => K.holder(uid) ? who(uid) : '', levels = g => TK.siegeUI.parts.levels(g);
+    const pay = g => K.holder(g.uid) === 'player' ? null : S.sellPay(g);
+    const list = shelf(cards, {
+      sel: gsel, rest: '特別', vid: uid => of(uid).id, order: uid => S.power(TK.byId[of(uid).id]), tag: (c, uid) => rider(uid) || '空き', dim: () => false,
+      foot: uid => { const g = of(uid), v = S.sellPay(g); return (v === null ? '限定車両（売れません）' : '売値 ' + yen(v)) + '<br>' + levels(g); }
+    });
+    const g = of(gsel), t = TK.byId[g.id], v = pay(g);
+    const foot = '<small>乗る人: ' + esc(rider(g.uid) || 'なし') + '<br>' + levels(g) + '</small>' + (v !== null ? '<button class="cGo" data-act="sell" data-v="' + g.uid + '">売る ' + yen(v) + '</button>'
+      : '<button class="cGo" disabled>' + (K.holder(g.uid) === 'player' ? '自分が乗っている車両は売れません' : '限定車両（売れません）') + '</button>');
+    return '<h4>車庫（' + s.garage.length + '両）</h4><div class="shop"><div class="sList">' + list + '</div>' + detail(t, mine, foot) + '</div>';
   }
 
   // ---- 店: 国のタブ → tier の段 → カード（型違いは1枚にまとめる）。右に選んだ車両の絵と、今の自分の戦車との差
@@ -94,9 +100,9 @@ TK.campaignUI = (function () {
   //  o: sel・chosen（選んでいる型）, tag(card, id) 右上の印, foot(id) 値段の行, dim(id) 薄くする, order(id) 段の中の順, nation カードに国名を出す
   function shelf(cards, o) {
     const one = c => {
-      const id = c.ids.includes(o.sel) ? o.sel : (o.chosen || {})[c.ids[0]] || c.ids[0];
-      return '<div class="sCard' + (c.ids.includes(o.sel) ? ' on' : '') + (o.dim(id) ? ' dimc' : '') + '"><button class="sPick" data-act="pick" data-v="' + id + '">' + img(id) +
-        '<i>' + o.tag(c, id) + '</i><b>' + short(id) + '</b>' + (o.nation ? '<small>' + TK.NATIONS[TK.byId[id].nation] + '</small>' : '') + '</button>' +
+      const id = c.ids.includes(o.sel) ? o.sel : (o.chosen || {})[c.ids[0]] || c.ids[0], vid = o.vid ? o.vid(id) : id;   // vid: 車庫では id が uid
+      return '<div class="sCard' + (c.ids.includes(o.sel) ? ' on' : '') + (o.dim(id) ? ' dimc' : '') + '"><button class="sPick" data-act="pick" data-v="' + id + '">' + (img(vid) || '<div class="noImg">画像なし</div>') +
+        '<i>' + o.tag(c, id) + '</i><b>' + short(vid) + '</b>' + (o.nation ? '<small>' + TK.NATIONS[TK.byId[vid].nation] + '</small>' : '') + '</button>' +
         (c.ids.length > 1 ? '<div class="sVar">' + c.ids.map(v => '<button data-act="pick" data-v="' + v + '"' + (v === id ? ' class="on"' : '') + '>' + short(v) + '</button>').join('') + '</div>' : '') +
         '<span>' + o.foot(id) + '</span></div>';
     };
@@ -104,7 +110,7 @@ TK.campaignUI = (function () {
     let h = '';
     for (let r = 0; r < S.ROMAN.length; r++) h += line(S.ROMAN[r], cards.filter(c => c.tier === r));
     const rest = cards.filter(c => c.tier < 0);
-    return h + (rest.length ? '<h4>自走砲・ロケット砲</h4>' + line('', rest) : '');
+    return h + (rest.length ? '<h4>' + (o.rest || '自走砲・ロケット砲') + '</h4>' + line('', rest) : '');
   }
   function shop() {
     const s = K.state(), mine = TK.byId[K.tankOf(s.player).id];
@@ -158,8 +164,8 @@ TK.campaignUI = (function () {
 
   function draw() {
     const body = tab === 'garage' ? garage() : tab === 'shop' ? shop() : tab === 'mod' ? TK.siegeUI.modView() : tab === 'crew' ? crew() : TK.teamUI.on() ? TK.teamUI.screen(null) : sortie();
-    $('camp').classList.toggle('inShop', tab === 'shop');
-    if (tab === 'shop' || tab === 'mod' || tab === 'sortie') TK.stock.loadImages(draw);
+    $('camp').classList.toggle('inShop', tab === 'shop' || tab === 'garage');
+    if (tab !== 'crew') TK.stock.loadImages(draw);
     keep($('camp'), () => { $('campBody').innerHTML = head() + body; });
     note = '';
     const on = document.querySelector('#camp .stg.on'); if (on) on.scrollIntoView({ block: 'nearest' });
@@ -185,6 +191,7 @@ TK.campaignUI = (function () {
     if (a === 'tab') { tab = v; TK.siegeUI.tuneReset(); TK.teamUI.reset(); }
     else if (TK.teamUI.ACTS.includes(a)) { const x = TK.teamUI.act(a, v, $('camp')); r = x.r; top = x.top; }
     else if (a === 'nat') nat = v;
+    else if (a === 'pick' && tab === 'garage') gsel = v;
     else if (a === 'pick') { sel = v; chosen[S.card(v).ids[0]] = v; }
     else if (a === 'stage') pick = +v;
     else if (a === 'go') { close(); TK.game.start(K.battleOpt(pick)); return; }

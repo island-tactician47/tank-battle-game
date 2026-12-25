@@ -367,6 +367,7 @@ TK.combat = (function () {
     if (!rico && ratio >= 1) { kind = 'pen'; dmg = s.dmg * (face === 'rear' ? 1.35 : face === 'side' ? 1.15 : 1); }
     else if (!rico && ratio > 0.72) { kind = 'partial'; dmg = s.dmg * 0.4; }
     else { kind = 'bounce'; dmg = s.dmg * 0.1 + (d.baseHp || d.hp) * (face === 'front' ? 0.025 : face === 'side' ? 0.065 : 0.1); }   // どんな相手にも少しは効く（実車どおりでは抜けない組み合わせがあるため、前は旧 1.2% から 2.5% に）
+    if (B.strict && kind === 'bounce') dmg = 1;     // 史実モードは、弾かれた弾は1だけ（4割の当たり、榴弾の爆風と砲撃はそのまま）
     return { kind, dmg, rico, armor, deg };
   }
   // 水平に飛んできた弾が正面から当たったときの結果（確認用）
@@ -394,7 +395,7 @@ TK.combat = (function () {
       const lp = point.clone().sub(t.pos).applyQuaternion(t.quat.clone().invert()), k = TK.dora.BASE;
       if (Math.abs(lp.x) < k.x && lp.y < t.p.deck + k.h) dmg *= 2;
     }
-    dmg = Math.max(2, Math.round(dmg));
+    dmg = B.strict && kind === 'bounce' ? 1 : Math.max(2, Math.round(dmg));     // 下限は2（史実モードの弾かれた弾は1）
     credit(t, from, dmg);
     t.hp -= dmg;
     if (t.ai && !t.dead) { t.ai.hitBy = from; t.ai.think = Math.min(t.ai.think, 0.3); }
@@ -648,7 +649,7 @@ TK.combat = (function () {
     s = s % 2147483646 + 1;
     rand = () => { s = (s * 48271) % 2147483647; return (s - 1) / 2147483646; };
     diff = DIFF[opt.difficulty] || DIFF.normal;
-    B.tanks = []; B.shells = []; B.arty = []; B.train = null; B.dora = null; B.yamato = null; B.time = 0; B.wave = 0; B.kills = 0; B.mode = opt.mode; B.state = 'fight'; B.player = null; B.lead = null; B.reason = ''; B.mission = null;
+    B.tanks = []; B.shells = []; B.arty = []; B.train = null; B.dora = null; B.yamato = null; B.time = 0; B.wave = 0; B.kills = 0; B.mode = opt.mode; B.state = 'fight'; B.player = null; B.lead = null; B.reason = ''; B.mission = null; B.strict = !!opt.history;
     B.map = opt.map || null; if (TK.nav) TK.nav.clear();
     B.ambush = null;
     B.smartAllies = opt.smartAllies != null ? opt.smartAllies : !opt.vs && !opt.map;        // 味方の AI は強いAI（対戦モードは両方いつもの AI）

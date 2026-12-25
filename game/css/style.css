@@ -168,7 +168,7 @@ body.playing #rotate.show{display:block;bottom:auto;top:96px}
 .tSlots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-bottom:6px}
 @media (orientation:portrait){.tSlots{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .tSlots .mCard em{font-style:normal;font-weight:700;font-size:12px}
-.mCard .noImg{width:100%;aspect-ratio:8/5;border-radius:5px;background:#2a3028;display:flex;align-items:center;justify-content:center;font-size:12px;opacity:.8}
+.noImg{width:100%;aspect-ratio:8/5;border-radius:5px;background:#2a3028;display:flex;align-items:center;justify-content:center;font-size:12px;opacity:.8}
 .mCard .why{font-style:normal;font-size:11.5px;font-weight:700;color:#ffd27a}
 .mCard:disabled{cursor:default}
 .rider{flex:1;font-size:12px;opacity:.85}

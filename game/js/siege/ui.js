@@ -42,17 +42,19 @@ TK.siegeUI = (function () {
     const order = (a, b) => tiers[a.id] - tiers[b.id] || S.price(a.id) - S.price(b.id) || SH.power(a) - SH.power(b);
     if (!list.some(t => t.id === msel)) msel = list.slice().sort(order)[0].id;
     const name = k => SH.KINDS.find(x => x[0] === k)[1];
-    const can = id => S.released(id) && S.medals() >= S.price(id);
+    const cap = S.tierCap(), over = id => tiers[id] > cap, need = id => 'tier ' + SH.ROMAN[tiers[id]] + ' の戦車を持つと交換';
+    const can = id => S.released(id) && !over(id) && S.medals() >= S.price(id);
     const cards = U.shelf(list.map(t => ({ ids: [t.id], tier: tiers[t.id] })), {
       sel: msel, nation: nat === 'all', order: id => S.price(id) * 1e6 + SH.power(TK.byId[id]),
       tag: (c, id) => kind === 'all' ? name(SH.kindOf(id)) : TK.ERAS[TK.byId[id].era], dim: id => !have.has(id) && !can(id),
-      foot: id => have.has(id) ? '車庫にあります' : (S.released(id) ? '' : S.needs(id) + '面で解放・') + '勲章 ' + S.price(id)
+      foot: id => have.has(id) ? '車庫にあります' : (over(id) ? need(id) + '可・' : '') + (S.released(id) ? '' : S.needs(id) + '面で解放・') + '勲章 ' + S.price(id)
     });
     const t = TK.byId[msel], p = S.price(t.id), mine = TK.byId[K.tankOf(K.state().player).id];
     const foot = '<small>' + TK.ERAS[t.era] + '・' + (SH.kindOf(t.id) === 'etc' ? kindName(t) : name(SH.kindOf(t.id))) + '</small>' + (have.has(t.id) ? '<button class="cGo" disabled>車庫にあります</button>'
-      : !S.released(t.id) ? '<button class="cGo" disabled>' + S.needs(t.id) + '面をクリアすると交換できます（勲章 ' + p + '）</button>'
+      : !S.released(t.id) ? '<button class="cGo" disabled>' + S.needs(t.id) + '面をクリアすると交換できます（勲章 ' + p + '）</button>' + (over(t.id) ? '<small>' + need(t.id) + 'できます</small>' : '')
+      : over(t.id) ? '<button class="cGo" disabled>' + need(t.id) + 'できます（勲章 ' + p + '）</button>'
       : '<button class="cGo" data-act="trade" data-v="' + t.id + '"' + (S.medals() >= p ? '>交換 勲章' + p : ' disabled>勲章が足りません（勲章' + p + '）') + '</button>');
-    return '<p class="dim"><span class="long">資金の店に無い車両を勲章と交換します。</span>tier は兵種の中での目安・交換した車両は売れません。</p>' +
+    return '<p class="dim"><span class="long">資金の店に無い車両を勲章と交換します。</span>交換できるのは持っている車両の tier まで（今は tier ' + SH.ROMAN[cap] + ' まで）。tier は兵種の中での目安・交換した車両は売れません。</p>' +
       U.bar('kind', [['all', 'すべて']].concat(kinds), kind) + U.bar('nat', [['all', 'すべて']].concat(nats), nat) +
       '<div class="shop"><div class="sList">' + cards + '</div>' + U.detail(t, mine, foot) + '</div>';
   }

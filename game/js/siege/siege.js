@@ -44,11 +44,14 @@ TK.siege = (function () {
   const medals = () => K.state().medals;
   const tier = g => Math.min(TIER_NAME.length - 1, Math.floor(g / 50));
 
+  // 交換できるのは、持っている車両のいちばん高い tier まで（レールガン車は数えない）
+  const tierCap = () => Math.max(0, ...K.state().garage.map(g => TK.SHOP.tierOf(g.id)));
   function trade(id) {
     const st = K.state(), p = price(id);
     if (p === undefined) return '交換できない車両です';
     if (!released(id)) return 'キャンペーンの' + needs(id) + '面をクリアすると交換できます';
     if (st.garage.some(g => g.id === id)) return 'もう持っています';
+    if (TK.SHOP.tierOf(id) > tierCap()) return 'tier ' + TK.SHOP.ROMAN[TK.SHOP.tierOf(id)] + ' の戦車を持つと交換できます';
     if (st.medals < p) return '勲章が足りません';
     st.medals -= p; st.garage.push({ uid: 'g' + st.next++, id, md: 1 }); K.save(); return true;      // md: 勲章で交換した（売れない）
   }
@@ -181,5 +184,5 @@ TK.siege = (function () {
   // 改造に使った勲章の合計と、売ったときに戻る数（半分・端数は切り捨て）
   const spent = g => Object.keys(UPGRADES).reduce((n, k) => n + priceOf(0, level(g, k)), 0);
   const refund = g => Math.floor(spent(g) / 2);
-  return { spent, refund, needs, released, GAUGE, UPGRADES, BREAK_AT, pct, LEVEL_LIMIT, maxOf, move, costOf, priceOf, STAGES, COMPS, TIER_NAME, limited, medalShop, price, gauge, medals, tier, trade, level, upgrade, makeWaves, mixAt, settle, battleOpt, begin, finish };
+  return { spent, refund, needs, released, GAUGE, UPGRADES, BREAK_AT, pct, LEVEL_LIMIT, maxOf, move, costOf, priceOf, STAGES, COMPS, TIER_NAME, limited, medalShop, price, gauge, medals, tier, tierCap, trade, level, upgrade, makeWaves, mixAt, settle, battleOpt, begin, finish };
 })();

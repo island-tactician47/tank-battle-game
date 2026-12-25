@@ -91,5 +91,19 @@ TK.SHOP = (function () {
     return out;
   }
 
-  return { TABS, ROMAN, cards, ids, card, tier, power, TO_MEDAL, sellPay, KINDS, kindOf, natOf, medalTiers };
+  // ---- 車両の tier（店の表の値。改造では変わらない）。店に無い車両（レールガン車）は -1
+  let fromMedal = null;
+  function tierOf(id) {
+    const c = card(id);
+    if (c && c.tier >= 0) return c.tier;
+    if (!fromMedal) fromMedal = medalTiers(TK.siege.medalShop());
+    return fromMedal[id] === undefined ? -1 : fromMedal[id];
+  }
+  // 車庫の車両を tier の段に分ける（車庫・編成の画面）。[[段の名前, [車両]]]。tier の無い車両は最後の「特別」
+  function byTier(garage) {
+    const sorted = garage.slice().sort((a, b) => power(TK.byId[a.id]) - power(TK.byId[b.id]));
+    return ROMAN.map((label, r) => [label, sorted.filter(g => tierOf(g.id) === r)]).concat([['特別', sorted.filter(g => tierOf(g.id) < 0)]]).filter(x => x[1].length);
+  }
+
+  return { TABS, ROMAN, cards, ids, card, tier, power, TO_MEDAL, sellPay, KINDS, kindOf, natOf, medalTiers, tierOf, byTier };
 })();
