@@ -14,7 +14,9 @@ TK.transfer = (function () {
       w: c.crew.map(x => [+x.uid.slice(1), x.xp, x.tank ? at(x.tank) : -1, x.kills, x.battles]),
       s: [c.stats.battles, c.stats.wins, c.stats.kills],
       md: c.medals, ga: c.gauge, n42: 1, mo: c.garage.map((g, i) => [i].concat(Object.keys(TK.siege.UPGRADES).map(k => (g.mod && g.mod[k]) || 0))).filter(x => x.slice(1).some(v => v)),
-      h: TK.HISTORY.filter(b => rec[b.id]).map(b => [b.id, rec[b.id].tries, rec[b.id].wins, rec[b.id].best])
+      h: TK.HISTORY.filter(b => rec[b.id]).map(b => [b.id, rec[b.id].tries, rec[b.id].wins, rec[b.id].best]),
+      // 史実モード: 選んだ自分の戦車（車庫の何番目か。無ければ -1）、勲章を受け取った面、全面クリアの車両を受け取ったか
+      ht: at(TK.history.state().tank), hp: TK.HISTORY.filter(b => TK.history.state().paid[b.id]).map(b => b.id), hg: TK.history.state().gift ? 1 : 0
     };
     const body = btoa(JSON.stringify(d)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     return HEAD + '.' + body + '.' + sum(body);
@@ -49,7 +51,11 @@ TK.transfer = (function () {
       const rec = {};
       for (const [id, tries, won, best] of list(d.h, 99))
         if (TK.HISTORY.some(b => b.id === id)) rec[id] = { tries: int(tries), wins: int(won), best: int(best) };
-      return { campaign, history: { rec } };
+      const ht = int(d.ht === undefined ? -1 : d.ht, n - 1, -1), paid = {};
+      for (const id of list(d.hp || [], 99)) if (TK.HISTORY.some(b => b.id === id)) paid[id] = 1;
+      const history = { rec, paid, gift: int(d.hg || 0, 1) };
+      if (ht >= 0) history.tank = garage[ht].uid;
+      return { campaign, history };
     } catch (e) { return { error: 'コードの中身が正しくありません' }; }
   }
 

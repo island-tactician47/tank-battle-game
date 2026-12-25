@@ -12,53 +12,74 @@ TK.historyUI = (function () {
     return Object.keys(n).map(id => TK.byId[id].name + (n[id] > 1 ? ' ×' + n[id] : '')).join('、');
   }
 
+  const ERAS = { ww2: '第二次世界大戦', cold: '冷戦', modern: '現代戦' };
+  // 一覧と説明に出す両数（自分と仲間の4両を含み、後から来る波も数える）
+  function sides(b) {
+    const D = b.map ? TK.HMAPS[b.map] : null;
+    return { ally: 1 + b.allies.length + (D ? D.friends.length + (D.engineers || []).length : 0), foe: D ? D.foes.length : b.foes.length };
+  }
+
   function open() {
     H.state();                                         // 読むのは最初の1回だけ（保存できない環境で読み直すと消える）
     $('menu').hidden = true; $('result').hidden = true; $('hist').hidden = false;
+    pick = H.nextStage();
     draw();
   }
   function close() { $('hist').hidden = true; }
 
   function draw() {
-    const rec = H.state().rec;
-    let h = '<div class="cCols"><div class="cList">';
+    const s = H.state(), rec = s.rec, gift = TK.byId[H.GIFT].name;
+    let h = '<div class="cCols"><div class="cList">', era = '';
+    h += '<p class="dim">' + (s.gift ? '★ 全面クリアの報酬「' + gift + '」は受け取り済み' : '全' + TK.HISTORY.length + '面クリアすると「' + gift + '」がもらえる') + '</p>';
     TK.HISTORY.forEach((b, i) => {
-      const r = rec[b.id];
-      h += '<button class="stg' + (i === pick ? ' on' : '') + '" data-act="pick" data-v="' + i + '"><span>' + (i + 1) + '. ' + b.name + (r && r.wins ? ' ✓' : '') + '</span>' +
-        '<small>' + b.when + '・' + (b.map && TK.HMAPS[b.map].kindName || TK.missions.KINDS[b.mission].name) + '</small></button>';
+      const n = sides(b), lock = !H.unlocked(i);
+      if (b.era !== era) { era = b.era; h += '<h4>' + ERAS[era] + '</h4>'; }
+      h += '<button class="stg' + (i === pick ? ' on' : '') + '" data-act="pick" data-v="' + i + '"' + (lock ? ' style="opacity:.5"' : '') + '><span>' + (i + 1) + '. ' + b.name + (H.won(b.id) ? ' ✓' : '') + (lock ? ' 🔒' : '') + '</span>' +
+        '<small>' + b.army + '　味方 ' + n.ally + '　敵 ' + n.foe + (s.paid[b.id] ? '' : '　初回 勲章' + H.medalsFor(i)) + '</small></button>';
     });
-    const b = TK.HISTORY[pick], r = rec[b.id], D = b.map ? TK.HMAPS[b.map] : null, K = D && D.phases ? { name: D.kindName, goal: D.goal } : TK.missions.KINDS[b.mission];
-    h += '</div><div class="cSide"><h3>' + b.name + '</h3>' +
+    const b = TK.HISTORY[pick], r = rec[b.id], D = b.map ? TK.HMAPS[b.map] : null, K = D && D.phases ? { name: D.kindName, goal: D.goal } : TK.missions.KINDS[b.mission], n = sides(b);
+    const c = TK.campaign.state(), mine = H.myTank(), lock = !H.unlocked(pick), grade = k => H.GRADES[b.crewSkill[k]].name;
+    h += '</div><div class="cSide"><h3>' + (pick + 1) + '. ' + b.name + '</h3>' +
       '<p class="dim">' + b.when + '　' + b.place + '</p>' +
       '<p>' + esc(b.story) + '</p>' +
       '<p class="mGoal">任務: ' + K.name + '　' + K.goal + '</p>' +
-      '<h4>自分の側: ' + b.side + '</h4><p>自分 ' + TK.byId[b.player].name + '　仲間 ' + group(b.allies) + '</p>' +
+      '<p>戦車兵の練度: 味方 ' + grade(0) + '　敵 ' + grade(1) + '</p>' +
+      '<p>' + (s.paid[b.id] ? '<span class="dim">クリア報酬は受け取り済み</span>' : '初めてのクリアで 勲章 ' + H.medalsFor(pick) + '個') + '</p>' +
+      '<p><label>自分の戦車 <select data-act="tank">' + c.garage.map(g => '<option value="' + g.uid + '"' + (g.uid === mine.uid ? ' selected' : '') + '>' + TK.byId[g.id].name + '</option>').join('') + '</select></label>' +
+      '<br><span class="dim">史実ではこの車両: ' + TK.byId[b.player].name + '</span></p>' +
+      '<h4>自分の側: ' + b.side + '（' + n.ally + '両）</h4><p>仲間 ' + group(b.allies) + '</p>' +
       (D ? '<h4>味方の部隊</h4><p>' + group(D.friends.concat(D.engineers || []).map(x => x.id)) + '</p>' : '') +
-      '<h4>敵</h4><p>' + group(b.foes) + '</p>' +
+      '<h4>敵（' + n.foe + '両）</h4><p>' + group(b.foes) + '</p>' +
       '<p class="dim">地形: ' + TK.STAGES[b.stage].name + '</p>' +
+      '<p class="dim">練度の根拠: ' + esc(b.skillNote) + '</p>' +
       '<p class="dim">史実との違い: ' + esc(b.note) + '</p>' +
       (r ? '<p class="dim">記録: 挑戦 ' + (+r.tries || 0) + '回・勝ち ' + (+r.wins || 0) + '回' + (r.best ? '・最短 ' + clock(r.best) : '') + '</p>' : '') +
-      '<button class="cGo" data-act="go">出撃</button></div></div>';
+      (lock ? '<p class="dim">' + pick + '面に勝つと出撃できます</p>' : '') +
+      '<button class="cGo" data-act="go"' + (lock ? ' disabled' : '') + '>出撃</button></div></div>';
     $('histBody').innerHTML = h;
     const on = document.querySelector('#hist .stg.on'); if (on) on.scrollIntoView({ block: 'nearest' });
   }
 
   function act(a, v) {
     if (a === 'pick') pick = +v;
-    else if (a === 'go') { close(); TK.game.start(H.battleOpt(pick)); return; }
+    else if (a === 'go') { const o = H.battleOpt(pick); if (!o) return; close(); TK.game.start(o); return; }
     else if (a === 'menu') { close(); TK.game.toMenu(); return; }
-    else if (a === 'reset') TK.ask('史実モードの記録を消しますか？', '消す', () => { H.reset(); draw(); });
+    else if (a === 'reset') TK.ask('史実モードの記録を消しますか？（受け取った報酬は残り、二度はもらえません）', '消す', () => { H.reset(); pick = 0; draw(); });
     draw();
   }
   function init() {
     $('hist').addEventListener('click', e => { const b = e.target.closest('button[data-act]'); if (b && !b.disabled) act(b.dataset.act, b.dataset.v); });
+    $('hist').addEventListener('change', e => { if (e.target.dataset.act === 'tank') H.setTank(e.target.value); });
   }
 
   // 結果
   function result(r) {
     const L = ['撃破 ' + r.kills + '／' + r.foes + '両（うち自分 ' + r.myKills + '両）　失った味方 ' + r.lost + '両　' + clock(r.sec)];
     if (r.win) L.push(r.first ? '★ 初めての勝利' : '最短 ' + clock(r.best));
-    if (r.win && r.first && r.all) L.push('★ 史実モードの全' + TK.HISTORY.length + '戦に勝利！');
+    if (r.medals) L.push('★ 初回クリア報酬: 勲章 ' + r.medals + '個');
+    if (r.opened) L.push(r.opened + '面が開いた');
+    if (r.gift) L.push('★★ 史実モードの全' + TK.HISTORY.length + '面クリア！「' + TK.byId[H.GIFT].name + '」が車庫に加わった');
+    else if (r.win && r.first && r.all) L.push('★ 史実モードの全' + TK.HISTORY.length + '面に勝利！');
     return L.join('<br>');
   }
   return { open, close, init, result };

@@ -36,7 +36,12 @@ TK.campaign = (function () {
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(s)); return true; } catch (e) { return false; /* 保存できない環境では、そのまま続ける */ } }
   function replace(next) { s = next; return save(); }        // 引き継ぎコードの読み込み
-  function reset() { s = fresh(); save(); return s; }
+  function reset() {
+    s = fresh();
+    // 史実モード全クリアの限定車両は、キャンペーンをやり直しても車庫に残す（二度は配らないので、消すと取り戻せない）
+    if (TK.history && TK.history.state().gift) s.garage.push({ uid: 'g' + s.next++, id: TK.history.GIFT });
+    save(); return s;
+  }
   const state = () => s || load();
 
   // ---- 階級
@@ -53,6 +58,7 @@ TK.campaign = (function () {
   }
   function buy(id) {
     const st = state(), p = D.PRICE[id];
+    if ((TK.byId[id] || {}).proto) return '史実モードの全クリア報酬で、買えません';
     if (st.money < p) return '資金が足りません';
     st.money -= p; const g = add(st, id); save(); return g;
   }
@@ -60,7 +66,7 @@ TK.campaign = (function () {
     const st = state(), g = tankOf(uid);
     if (!g) return '車両がありません';
     if (holder(uid) === 'player') return '自分が乗っている車両は売れません';
-    if (D.PRICE[g.id] === undefined) return '限定車両は売れません';
+    if (D.PRICE[g.id] === undefined || TK.byId[g.id].proto) return '限定車両は売れません';
     const c = st.crew.find(c => c.tank === uid); if (c) c.tank = null;
     st.garage = st.garage.filter(x => x !== g);
     st.money += Math.round(D.PRICE[g.id] * D.SELL / 10) * 10;

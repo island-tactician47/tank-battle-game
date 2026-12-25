@@ -300,7 +300,8 @@ TK.combat = (function () {
 
   // ------------------------------------------------ AI
   function eye(t) { return new V3(t.pos.x, t.pos.y + t.spec.H * 0.92, t.pos.z); }
-  function canSee(a, b) { return W.rayWorld(eye(a), eye(b)) > 1; }
+  // B.sight=[味方, 敵]: その勢力の AI が見つけられる距離（史実の砂嵐と熱線映像の差。地図の sight）
+  function canSee(a, b) { return !(B.sight && a.pos.distanceTo(b.pos) > B.sight[a.team]) && W.rayWorld(eye(a), eye(b)) > 1; }
   function think(t) {
     const ai = t.ai;
     let best = null, score = 1e9;
@@ -470,7 +471,7 @@ TK.combat = (function () {
     B.smartAllies = opt.smartAllies != null ? opt.smartAllies : !opt.vs && !opt.map;        // 味方の AI は強いAI（対戦モードは両方いつもの AI）
     B.smartFoes = opt.smartFoes != null ? opt.smartFoes : !opt.map && TK.smartAI.foesSmart(opt);   // 史実の固定地図は部隊の動きが決まっているので、いつものAI
     TK.smartAI.init({ expect });
-    B.nextId = 1; B.rules = null; B.fairAI = false; B.winner = null; B.netStatus = null;
+    B.nextId = 1; B.rules = null; B.fairAI = false; B.sight = null; B.winner = null; B.netStatus = null;
     W.generate(opt.stage, Math.floor(rand() * 1e9) + 1, opt.mission && opt.roster ? TK.missions.halfFor(opt.mission) : 200, opt.map);
     if (opt.roster && opt.roster.foes.some(id => TK.byId[id].foe === 'train')) W.clearBand(TK.foes.railZ(), 5);
     emit('world');

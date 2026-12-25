@@ -8,10 +8,10 @@
   const to = (z, far) => ({ path: [[66, z], [16, z], [-24, z * 0.9], [far, z * 0.8]] });
 
   TK.HMAPS.gulf = {
-    id: 'gulf', half: 200, stage: 'gulf',
+    id: 'gulf', half: 200, stage: 'gulf', sight: [260, 100],          // 砂嵐: 米軍は熱線映像で遠くまで見え、イラク軍は近くしか見えない（gulf.md §7。距離は推定）
     kindName: '砂嵐の中の遭遇戦', banner: '村を回り込み、稜線の向こうの敵を撃て',
     goal: '掩体の戦車列を崩し、敵が残り4両以下になったら自分が停止線（黄色の円）まで進む（10分以内）',
-    limit: 600, rim: 3, err: [0.9, 1.6], stop: 140,
+    limit: 600, rim: 3, stop: 140,
     terrain(x, z) {
       let h = 3 + waves(x, z, 0.35);
       h += 2.6 * Math.exp(-(((x + 8) / 13) ** 2)) * (1 - smooth(140, 185, Math.abs(z)));     // ほとんど分からないほどの稜線（敵はその裏側）

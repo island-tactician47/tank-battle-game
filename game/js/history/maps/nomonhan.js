@@ -10,7 +10,7 @@
     id: 'nomonhan', half: 200, stage: 'nomonhan',
     kindName: '砂丘の陣地へ攻撃', banner: 'ピアノ線を避けて砂丘の敵を撃て',
     goal: 'ソ連軍の陣地を崩し、敵が残り6両以下になったら自分が陣地の奥（黄色の円）まで進む（10分以内）',
-    limit: 600, rim: 5, err: [1.7, 0.9], skill: [1.2, 0.85], stop: 70,
+    limit: 600, rim: 5, stop: 70,
     // 河へ向かって南へゆっくり下る盆地。砂丘の稜線（装甲車が砲塔だけ出す）と、くぼ地
     terrain(x, z) {
       let h = 6 + z * 0.028 + waves(x, z, 0.9) * (0.4 + smooth(30, 110, Math.abs(x)));

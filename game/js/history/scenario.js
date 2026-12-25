@@ -21,11 +21,12 @@ TK.scenario = (function () {
     if (t.ai) { t.ai.last.set(u.x, 0, u.z); t.ai.goal.set(u.x, 0, u.z); t.ai.face = u.h; }
     t.input.aim.set(u.x + Math.sin(u.h) * 100, t.pos.y + 2, u.z + Math.cos(u.h) * 100);
   }
+  // 勢力の練度を1両に当てる（出撃の最初の装填も直す）
+  function rank(t, sk) { t.skill = sk; t.smart = sk.smart; t.reload = t.reloadMax = t.spec.reload * sk.reload; }
   function spawn(u, team) {
     const t = api.spawnAt(u.id, team, u.x, u.z, u.h);
     place(t, u);
-    const sk = TK.hmap.data.skill;                                // 部隊の装填の速さ [味方, 敵]（小さいほど速い）
-    if (sk) t.skill = { reload: sk[team], react: 1 };
+    if (SK) rank(t, SK[team]);
     t.unit = u; t.ai.free = true; t.ai.near = 4; t.step = 0; t.born = M.t;
     // もう通り過ぎている最初の点は飛ばす
     const P = u.path;
@@ -56,6 +57,8 @@ TK.scenario = (function () {
     const D = TK.hmap.data, p = phaseNow();
     for (const t of B.tanks) {
       if (t.dorm && t.unit && M.t - t.born > t.unit.delay) t.dorm = false;
+      const br = D.bridge;                                         // 橋の上の残骸（道の片付けは橋の上に届かない）
+      if (br && t.dead && !t.gone && t !== B.player && t !== B.lead && Math.abs(t.pos.x - br.x) < br.width + 3 && Math.abs(t.pos.z) < br.half + 14 && (t.wreckT = (t.wreckT || 0) + dt) > 6) { t.gone = true; api.emit('remove', t); }
       if (t.dead && !t.gone && t !== B.player && t !== B.lead && (TK.hmap.roadDist(t.pos.x, t.pos.z) < 4 || nearGap(t.pos)) && (t.wreckT = (t.wreckT || 0) + dt) > 10) { t.gone = true; api.emit('remove', t); }
       const R = D.breach;                                          // 一度でも線を越えた敵は数え続ける
       if (R && t.team === 1 && !t.dead && !t.spec.fixed && (t.pos[R.axis || 'z'] - R.at) * R.dir > 0) t.broke = true;
@@ -70,7 +73,9 @@ TK.scenario = (function () {
         next(M.phase + 1, q.text);
       }
     }
-    M.ringOn = !!phaseNow().goto;
+    const S = D.survive, lead = B.lead;                          // 守り切る面: 円の中にいた時間を数える
+    if (S && lead && !lead.dead && Math.hypot(lead.pos.x - S.x, lead.pos.z - S.z) < S.r) M.held += dt;
+    M.ringOn = !!(phaseNow().goto || S);
   }
   // 突破した敵の数（breach={axis:'x'|'z', at, dir, n}: at の線を dir の向きに越えた敵が、合わせて n 両で負け）
   const breached = () => B.tanks.filter(t => t.broke).length;
@@ -80,14 +85,20 @@ TK.scenario = (function () {
     if (D.breach && breached() >= D.breach.n) return { state: 'lose', reason: 'breach' };
     if (M.phase === D.phases.length) {
       const g = p.goto;
-      if (g ? live().length <= (g.left || 0) && lead && Math.hypot(lead.pos.x - g.x, lead.pos.z - g.z) < g.r : !live().length) return { state: 'win' };
+      // 守り切る面では、敵がいなくなっても一度は陣地（円）に入ること（放っておいて味方だけで勝たないように）
+      if (g ? live().length <= (g.left || 0) && lead && Math.hypot(lead.pos.x - g.x, lead.pos.z - g.z) < g.r : !live().length && (!D.survive || M.held > 0)) return { state: 'win' };
     }
-    return M.t > M.limit ? { state: 'lose', reason: 'late' } : null;
+    // 守り切る面（survive={t, need, x, z, r}）: t 秒持ちこたえ、そのあいだに円（守る陣地）の中に合わせて need 秒いれば勝ち
+    const S = D.survive;
+    if (S && M.t >= S.t && M.held >= S.need) return { state: 'win' };
+    return M.t > M.limit ? { state: 'lose', reason: S ? 'absent' : 'late' } : null;
   }
   function fieldStatus() {
     const p = phaseNow(), s = Math.max(0, Math.ceil(M.limit - M.t)), n = live().length, R = TK.hmap.data.breach;
     let out = '残り ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + '　' + p.label + '　敵 ' + n + ' 両';
     if (p.goto && n <= (p.goto.left || 0)) out += '　黄色の円へ行け';
+    const S = TK.hmap.data.survive;
+    if (S) out += '　持ちこたえ ' + Math.min(S.t, Math.floor(M.t)) + '/' + S.t + '秒　黄色の円の中 ' + Math.min(S.need, Math.floor(M.held)) + '/' + S.need + '秒';
     if (R) { const k = breached(); if (k) out += '　突破された敵 ' + k + '/' + R.n; }
     return out;
   }
@@ -96,6 +107,8 @@ TK.scenario = (function () {
     let o = null, bd = 1e9;
     for (const q of live()) { if (q.dorm) continue; const d = t.pos.distanceTo(q.pos); if (d < bd) { bd = d; o = q; } }
     if (p.goto && live().length <= (p.goto.left || 0)) return set(p.goto.x, p.goto.z);
+    const S = TK.hmap.data.survive;                              // 守り切る面: まず陣地に入り、そこで迎え撃つ
+    if (S) return Math.hypot(t.pos.x - S.x, t.pos.z - S.z) > S.r * 0.6 ? set(S.x, S.z) : set(t.pos.x, t.pos.z);
     const see = o && B.canSee(t, o);
     if (p.hold) {                                                // 待ち場所で迎え撃ち、近くに来た敵だけ詰める
       if (o && see && bd < 160) return set(t.pos.x, t.pos.z);
@@ -107,13 +120,16 @@ TK.scenario = (function () {
     set(t.pos.x + (o.pos.x - t.pos.x) * k, t.pos.z + (o.pos.z - t.pos.z) * k);
   }
 
-  function start(b, a, m) {
-    B = b; api = a; M = m;
+  let SK = null;                                                  // 勢力の練度の腕前 [味方, 敵]
+  function start(b, a, m, opt) {
+    B = b; api = a; M = m; SK = opt && opt.history && opt.history.skill || null;
     const D = TK.hmap.data;
-    Object.assign(M, { phase: 1, phaseT: 0, plant: 0, fuse: 0, after: 0, shell: 6, night: false, limit: D.limit || LIMIT, trucks: [] });
-    if (D.phases) Object.assign(M, { name: D.kindName, goal: D.goal, shell: (D.phases[0].barrage || {}).after || 8, ringAt: (D.phases.find(p => p.goto) || {}).goto || null, ringOn: false });
+    B.sight = D.sight || null;
+    Object.assign(M, { phase: 1, phaseT: 0, plant: 0, fuse: 0, after: 0, held: 0, shell: 6, night: false, limit: D.limit || LIMIT, trucks: [] });
+    if (D.phases) Object.assign(M, { name: D.kindName, goal: D.goal, shell: (D.phases[0].barrage || {}).after || 8, ringAt: D.survive || (D.phases.find(p => p.goto) || {}).goto || null, ringOn: false });
     const crew = [B.lead].concat(B.tanks.filter(t => t.team === 0 && t.slot));
     crew.forEach((t, i) => { if (D.crew[i]) place(t, D.crew[i]); });
+    if (SK) { B.fairAI = true; crew.forEach(t => { if (!t.isPlayer) rank(t, SK[0]); }); }   // 敵味方とも同じ条件
     M.friends = D.friends.filter(u => !u.wave || u.wave === 1).map(u => spawn(u, 0));
     for (const u of D.foes) if (!u.wave || u.wave === 1) spawn(u, 1);
     TK.hmap.navBuild();
@@ -138,8 +154,7 @@ TK.scenario = (function () {
     }
     if (best !== ai.target) { ai.target = best; ai.seen = 0; }
     if (best) {
-      const skill = TK.hmap.data.err || [1.1, 1];                  // 照準のぶれ [味方, 敵]
-      const d = t.pos.distanceTo(best.pos), j = DIFF.easy.err * (1 + d / 90) * skill[t.team];
+      const d = t.pos.distanceTo(best.pos), j = DIFF.normal.err * (t.skill ? t.skill.aim : 1) * (1 + d / 90);
       ai.err.set((rand() - 0.5) * j, (rand() - 0.4) * j * 0.45, (rand() - 0.5) * j);
     }
   }

@@ -12,14 +12,14 @@
     id: 'golan', half: 200, stage: 'golan',
     kindName: '射撃陣地の防衛', banner: '稜線の陣地から撃ち、突破させるな',
     goal: '3回の波を食い止め、敵が残り6両以下になったら自分が射撃陣地（黄色の円）へ戻る。敵5両に稜線の後ろへ抜けられたら負け（10分以内）',
-    limit: 600, rim: 14, err: [1.3, 0.9], skill: [1.2, 0.75], stop: 100,
+    limit: 600, rim: 14, stop: 100,
     breach: { axis: 'x', at: 92, dir: 1, n: 5 },
     // 東の低地から西の稜線へ登り、その後ろは少し下る。北はヘルモニット、南はブースターの丘
     terrain(x, z) {
       let h = 2 + 8 * smooth(-12, 52, x) - 4.5 * smooth(68, 128, x) + waves(x, z, 0.5) * (1 - 0.6 * smooth(20, 45, x) * (1 - smooth(70, 90, x)));
       h += bump(x, z, 50, 178, 70, 34, 16) + bump(x, z, 80, -176, 55, 34, 11) + smooth(150, 280, -x) * 10;
       // 壕の西側の土手
-      if (Math.abs(z) < 150 && PASS.every(p => Math.abs(z - p) > 6)) h += 0.9 * Math.exp(-(((x - DITCH_X - 5.2) / 1.2) ** 2));
+      if (Math.abs(z) < 150 && (this.pass || PASS).every(p => Math.abs(z - p) > 6)) h += 0.9 * Math.exp(-(((x - DITCH_X - 5.2) / 1.2) ** 2));
       for (const rz of RAMP) h += bump(x, z, 47, rz, 2.6, 5, 0.75);                              // 射撃陣地の土の盛り
       return h;
     },
@@ -40,9 +40,9 @@
       wave(10, 't62', -168, -88, 19, 3)
     ),
     phases: [
-      { label: '① 第1波を食い止めろ', hold: [56, 8], clear: 3, time: 100, barrage: { team: 0, every: 24, after: 14, dmg: 16, name: 'シリア軍の砲撃', from: [-260, 0] } },
-      { label: '② 第2波を食い止めろ', text: '敵の第2波が壕を越えて来る！', wave: 2, hold: [56, 8], clear: 4, time: 120, barrage: { team: 0, every: 26, after: 18, dmg: 16, name: 'シリア軍の砲撃', from: [-260, 0] } },
-      { label: '③ 第3波。陣地を取り戻せ', text: '増援の戦車が着いた。射撃陣地へ戻れ', wave: 3, goto: { x: 58, z: 0, r: 20, left: 6 }, barrage: { team: 0, every: 30, after: 20, dmg: 16, name: 'シリア軍の砲撃', from: [-260, 0] } }
+      { label: '① 第1波を食い止めろ', hold: [56, 8], clear: 3, time: 100, barrage: { team: 0, every: 24, after: 14, dmg: 16, name: 'シリア軍の野砲', from: [-260, 0] } },
+      { label: '② 第2波を食い止めろ', text: '敵の第2波が壕を越えて来る！', wave: 2, hold: [56, 8], clear: 4, time: 120, barrage: { team: 0, every: 26, after: 18, dmg: 16, name: 'シリア軍の野砲', from: [-260, 0] } },
+      { label: '③ 第3波。陣地を取り戻せ', text: '増援の戦車が着いた。射撃陣地へ戻れ', wave: 3, goto: { x: 58, z: 0, r: 20, left: 6 }, barrage: { team: 0, every: 30, after: 20, dmg: 16, name: 'シリア軍の野砲', from: [-260, 0] } }
     ]
   };
 })();

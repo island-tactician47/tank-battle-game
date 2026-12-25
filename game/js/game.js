@@ -268,6 +268,7 @@ TK.game = (function () {
   // 迎撃戦: 勝敗が決まった後、結果が出る前に抜けても、その勝敗を数える
   function keepResult() {
     if (camp && camp.siege && !campDone && (B.state === 'win' || B.state === 'lose')) { campDone = true; TK.siege.finish(B); }
+    if (camp && camp.history && !campDone && B.state === 'win') { campDone = true; TK.history.finish(B, camp.history.battle); }   // 勝ってすぐ抜けても記録と報酬を残す
   }
   // キャンペーン中はキャンペーンの画面へ戻る（main のときはモード選択のメニューへ）
   function toMenu(main) {

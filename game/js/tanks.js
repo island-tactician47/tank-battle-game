@@ -29,7 +29,7 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
   T('t10', 'jp', 'modern', 2012, '10式戦車', 6.9, 3.24, 2.30, 70, 5.3, 46,
     { n: 5, wr: 0.36, rr: 2, tt: 'wedge', ts: [3.8, 3.0, 0.68], tz: -0.15, muzzle: 'sleeve', skirt: 1, smoke: 1, panel: 1, color: JGSDF, camo: JCAMO });
 
-  // 架空の試作車。proto: 店では買えるが、敵の顔ぶれと抽選には入れない
+  // 架空の試作車。proto: 史実モードの全面クリアの報酬だけ（店に並ばず、売れない）。敵の顔ぶれと抽選にも入れない
   T('railgun', 'jp', 'modern', 2035, '試製レールガン戦車（架空）', 7.6, 3.5, 2.7, 65, 6.0, 40,
     { n: 5, wr: 0.36, rr: 2, tt: 'wedge', ts: [3.8, 3.0, 0.8], tz: -0.15, muzzle: 'sleeve', skirt: 1, color: 0x4b5560 });
   list[list.length - 1].proto = true;
@@ -162,6 +162,14 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
   T('mgtruck', 'su', 'modern', 1964, '機関銃を積んだトラック', 5.805, 2.322, 2.52, 90, 1.45, 40,
     { n: 2, wr: 0.55, rr: 0, tt: 'square', ts: [0.5, 0.5, 0.4], tz: -0.55, color: 0x9a8660 });
   Object.assign(list[list.length - 1], { hist: true, noBlow: true, fixHp: 35, fixDmg: 5, fixReload: 1.2, ends: [2.9, 2.4] });   // ends: 車体の当たり判定の半分の長さと高さ（運転台まで）
+
+  // 第四次中東戦争の渡河の部隊（史実の地図だけ）。形は model の車両を借りる。unarmed は撃たない
+  T('mtu20', 'su', 'cold', 1967, 'MTU-20 架橋戦車', 6.2, 3.27, 2.4, 45, 4.8, 24, Object.assign({}, list.find(t => t.id === 't55').m));
+  Object.assign(list[list.length - 1], { hist: true, noBlow: true, model: 't55', unarmed: true });
+  T('dozer', 'su', 'cold', 1958, 'T-55 地雷処理車・ブルドーザー', 6.2, 3.27, 2.4, 40, 4.8, 24, Object.assign({}, list.find(t => t.id === 't55').m));
+  Object.assign(list[list.length - 1], { hist: true, noBlow: true, model: 't55', unarmed: true });
+  T('btr50', 'su', 'cold', 1954, 'BTR-50 装甲兵員車', 7.08, 3.14, 2.0, 44, 1.2, 36, Object.assign({}, list.find(t => t.id === 'bmp1').m));
+  Object.assign(list[list.length - 1], { hist: true, noBlow: true, model: 'bmp1', fixHp: 80, fixDmg: 5, fixReload: 1.6 });
 
   // 敵専用の車両（enemy/roster.js）
   for (const f of TK.FOE_ROSTER) { list.push(f); (TK.SPECS = TK.SPECS || {})[f.id] = f.spec; delete f.spec; }

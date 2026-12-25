@@ -74,10 +74,10 @@ TK.campaignUI = (function () {
     for (const g of s.garage) {
       const t = TK.byId[g.id], hold = K.holder(g.uid) || '';
       h += '<div class="card"><b>' + t.name + '</b><small>' + stats(t) + '</small><div class="cRow"><span class="rider">' + (hold ? '乗る人: ' + esc(who(g.uid)) : '空き（出撃画面で選べます）') + '</span>' +
-        (hold === 'player' ? '' : D.PRICE[g.id] === undefined ? '<span class="rider">限定車両（売れません）</span>' : '<button data-act="sell" data-v="' + g.uid + '">売る ' + yen(Math.round(D.PRICE[g.id] * D.SELL / 10) * 10) + '</button>') + '</div></div>';
+        (hold === 'player' ? '' : D.PRICE[g.id] === undefined || t.proto ? '<span class="rider">限定車両（売れません）</span>' : '<button data-act="sell" data-v="' + g.uid + '">売る ' + yen(Math.round(D.PRICE[g.id] * D.SELL / 10) * 10) + '</button>') + '</div></div>';
     }
     h += '</div><h4>購入（国の縛りなし・安い順）</h4><div class="cGrid">';
-    const list = TK.TANKS.slice().sort((a, b) => D.PRICE[a.id] - D.PRICE[b.id]);
+    const list = TK.TANKS.filter(t => !t.proto).sort((a, b) => D.PRICE[a.id] - D.PRICE[b.id]);      // proto は史実モード全クリアの報酬だけ
     for (const t of list) {
       const p = D.PRICE[t.id], can = s.money >= p;
       h += '<div class="card' + (can ? '' : ' dimc') + '"><b>' + t.name + '</b><small>' + TK.NATIONS[t.nation] + '・' + TK.ERAS[t.era] + '</small><small>' + stats(t) + '</small>' +

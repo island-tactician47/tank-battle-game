@@ -18,7 +18,7 @@
     id: 'normandy', half: 200, stage: 'normandy',
     kindName: '交差点の防衛', banner: '生け垣のすき間で待ち、横から撃て',
     goal: '交差点を守って反撃を食い止め、敵が残り3両以下になったら自分が交差点の南（黄色の円）まで押し返す。敵4両に北へ抜けられたら負け（10分以内）',
-    limit: 600, rim: 5, err: [1.3, 0.8], skill: [1.2, 0.7], stop: 75,
+    limit: 600, rim: 5, stop: 75,
     breach: { axis: 'z', at: 112, dir: 1, n: 4 },
     terrain(x, z) { return 3 + waves(x, z, 0.35) + bump(x, z, -140, -130, 70, 60, 5) + z * 0.006; },
     roadColor: 0x6e5c40,

@@ -10,7 +10,7 @@
     id: 'kursk', half: 200, stage: 'kursk',
     kindName: '高地への突撃', banner: '全速で高地へ。近づいて横から撃て',
     goal: '252.2高地の敵を崩して反撃を退け、敵が残り5両以下になったら自分がオクチャブリスキー農場（黄色の円）へ入る（10分以内）',
-    limit: 600, rim: 6, err: [1.9, 0.65], skill: [1.3, 0.65], stop: 85,
+    limit: 600, rim: 6, stop: 85,
     terrain(x, z) {
       let h = 3 + waves(x, z, 0.7) + bump(x, z, 0, -78, 100, 36, 7) + bump(x, z, -30, 60, 60, 28, -1.6) + bump(x, z, -125, 30, 30, 60, -2.4);
       const e = Math.abs(x - 138);
@@ -35,7 +35,7 @@
     foes: [].concat(
       row('pz4h', 7, -60, -62, 20, 0, N, 'hold', { unit: 'LSSAH 第6中隊' }),
       [u('pak40', -42, -50, N, 'gun', { unit: '対戦車砲' }), u('pak40', 24, -50, N, 'gun', { unit: '対戦車砲' }), u('pak40', 74, -58, N, 'gun', { unit: '対戦車砲' })],
-      row('pz4h', 6, -52, -100, 21, 0, N, 'hold', (i, x) => ({ go: 2, unit: 'LSSAH 戦車連隊', path: counter(x + 4) })),
+      row('pz4h', 6, -45, -100, 21, 0, N, 'hold', (i, x) => ({ go: 2, unit: 'LSSAH 戦車連隊', path: counter(x + 4) })),
       row('pz3', 2, 78, -92, 14, 0, N, 'hold', (i, x) => ({ go: 2, unit: 'LSSAH 戦車連隊', path: counter(x) })),
       [u('grille', -12, -120, N, 'hold', { unit: '自走歩兵砲' }), u('grille', 18, -122, N, 'hold', { unit: '自走歩兵砲' })],
       [u('sdkfz251', -82, -100, N, 'hold', { unit: '第2装甲擲弾兵連隊' }), u('sdkfz251', 48, -108, N, 'hold', { unit: '第2装甲擲弾兵連隊' })]

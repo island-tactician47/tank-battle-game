@@ -109,7 +109,7 @@ TK.missions = (function () {
     const kind = KINDS[opt.mission] ? opt.mission : 'destroy';
     M = B.mission = { kind, name: KINDS[kind].name, goal: KINDS[kind].goal, t: 0, limit: LIMIT[kind] || 0 };
     const crew = B.tanks.filter(t => t.team === 0), lead = B.lead, rand = api.rand;
-    if (kind === 'bridge' || kind === 'field') { TK.scenario.start(B, api, M); api.emit('mission', M); return M; }   // 史実の固定地図の戦い（history/scenario.js）
+    if (kind === 'bridge' || kind === 'field') { TK.scenario.start(B, api, M, opt); api.emit('mission', M); return M; }   // 史実の固定地図の戦い（history/scenario.js）
     if (kind === 'dora') { TK.dora.start(B, api, M); return; }
     if (kind === 'yamato') { M.items = []; TK.landship.start(B, api, M); api.emit('mission', M); return; }
     // 敵を足す（先頭の1両＝いちばん強い車両は増やさない）

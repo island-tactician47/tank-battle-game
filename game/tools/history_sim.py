@@ -1,5 +1,5 @@
 # 史実モードの各戦いを画面なしで戦わせ、決着するか・勝てる見込みがあるか・放置で勝てないかを確かめる。
-# 自分の車両も AI が動かす（腕前は仲間と同じ Lv3 相当）。使い方: python tools/history_sim.py [各戦いの回数（既定 3）]
+# 自分の車両も AI が動かす（腕前はその面の自分の側の練度）。使い方: python tools/history_sim.py [各戦いの回数（既定 3）]
 import asyncio, json, sys
 from cdp import Page
 
@@ -9,12 +9,12 @@ SETUP = r"""
   TK.combat.on = {};
   window.HS = {
     fight(i, idle, seed) {
-      const B = TK.combat, opt = TK.history.battleOpt(i);
+      const B = TK.combat, opt = TK.history.battleOpt(i, { force: true });
       opt.seed = seed;
-      if (!idle) { opt.bots = true; opt.roster.botSkill = TK.CAMPAIGN.skill(3); }
+      if (!idle) { opt.bots = true; }
       B.start(opt);
       let n = 0, bad = 0;
-      for (; n < 60 * 660 && B.state === 'fight'; n++) {
+      for (; n < 60 * 760 && B.state === 'fight'; n++) {
         B.update(1 / 60);
         if (n % 60 === 0) for (const t of B.tanks) if (!t.dead && ![t.pos.x, t.pos.z].every(Number.isFinite)) bad++;
       }
