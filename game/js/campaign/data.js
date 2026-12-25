@@ -14,8 +14,8 @@ TK.CAMPAIGN = (function () {
   }
   const ANCHORS = [['chiha', 800], ['m4', 3000], ['tiger', 9000], ['tiger2', 18000], ['t72', 45000], ['t90jp', 80000], ['leo2', 150000]]
     .map(([id, yen]) => [power(TK.byId[id]), Math.log(yen)]);
-  function price(t) {                          // 戦力を横軸に、値段を対数で直線補間（両端は端の傾きで伸ばす）
-    const p = power(t);
+  const price = t => yenOf(power(t));
+  function yenOf(p) {                          // 戦力を横軸に、値段を対数で直線補間（両端は端の傾きで伸ばす）
     let i = 0; while (i < ANCHORS.length - 2 && p > ANCHORS[i + 1][0]) i++;
     const [a, u] = ANCHORS[i], [b, v] = ANCHORS[i + 1], yen = Math.exp(u + (v - u) * (p - a) / (b - a));
     return Math.round(yen / (yen < 10000 ? 50 : 500)) * (yen < 10000 ? 50 : 500);
@@ -139,5 +139,5 @@ TK.CAMPAIGN = (function () {
   // ---- ほかのモードが開くのに要るクリア面数（仮）。チーム戦をいちばん先にする
   const UNLOCK = { team: 5, siege: 8, solo: 10, history: 16 };
 
-  return { UNLOCK, power, PRICE, SELL, RANKS, MERIT, CREW, MAX_LEVEL, XP, levelOf, nextXp, skill, STAGES, KILL_PAY, LOSE_PAY, START };
+  return { UNLOCK, power, price, yenOf, PRICE, SELL, RANKS, MERIT, CREW, MAX_LEVEL, XP, levelOf, nextXp, skill, STAGES, KILL_PAY, LOSE_PAY, START };
 })();

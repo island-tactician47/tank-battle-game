@@ -1,7 +1,7 @@
 // 戦車戦 - 車両データ。寸法・速度・見た目はここ、重量・主砲・装甲は車種ごとの js/specs/<id>.js（実車の諸元の概数）
 window.TK = window.TK || {};
 
-TK.NATIONS = { jp: '日本', us: 'アメリカ', su: 'ソ連／ロシア', de: 'ドイツ', uk: 'イギリス', fr: 'フランス' };
+TK.NATIONS = { jp: '日本', us: 'アメリカ', su: 'ソ連／ロシア', de: 'ドイツ', uk: 'イギリス', fr: 'フランス', kr: '韓国', it: 'イタリア', cn: '中国', il: 'イスラエル' };
 TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
 
 (function () {
@@ -85,7 +85,7 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
   T('leclerc', 'fr', 'modern', 1992, 'ルクレール', 6.88, 3.6, 2.92, 71, 6.2, 44,
     { n: 6, wr: 0.36, rr: 3, tt: 'slab', ts: [4.0, 3.1, 0.8], tz: -0.2, muzzle: 'sleeve', skirt: 1, smoke: 1, panel: 1, color: NATO, camo: NCAMO });
 
-  // 史実モードだけに出る車両（自由戦・キャンペーン・車両の一覧には出さない）。models/far.js に形が無いもの（bt7・t70）は寸法から作る簡易版
+  // 史実モードの車両（hist: 自由戦・敵の抽選・他のモードには出さない。走れるものは店でも買える）。models/far.js に形が無いもの（bt7・t70）は寸法から作る簡易版
   T('bt7', 'su', 'ww2', 1937, 'BT-7', 5.66, 2.29, 2.42, 52, 2.1, 20,
     { n: 4, wr: 0.40, rr: 0, tt: 'round', ts: [1.9, 1.75, 0.6], tz: 0.35, rivet: 1, color: SOV });
   list[list.length - 1].hist = true;
@@ -171,6 +171,123 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
   T('btr50', 'su', 'cold', 1954, 'BTR-50 装甲兵員車', 7.08, 3.14, 2.0, 44, 1.2, 36, Object.assign({}, list.find(t => t.id === 'bmp1').m));
   Object.assign(list[list.length - 1], { hist: true, noBlow: true, model: 'bmp1', fixHp: 80, fixDmg: 5, fixReload: 1.6 });
 
+  // 店だけに出る車両（js/campaign/shop.js）。自由戦・キャンペーンの敵の抽選・解放・値段の元（TK.TANKS）には入れない
+  //  arc は砲が左右に振れる角度 [左, 右]（ヘッツァー・SU-100・SU-152・ヤークトパンター・ナースホルン・III突は公開資料、ヴェスペ・CAESAR・スメルチは推定）、artyKind は曲射（spg）と斉射（rocket）。noBlow は砲塔が吹き飛ばない
+  T('ariete', 'it', 'modern', 1995, 'C1 アリエテ', 7.59, 3.61, 2.45, 65, 4.6, 40,
+    { n: 7, wr: 0.335, rr: 4, tt: 'arrow', ts: [3.2, 4.4, 0.78], tz: -0.05, muzzle: 'sleeve', skirt: 1, smoke: 1, mg: 1, color: 0x555f3f });
+  Object.assign(list[list.length - 1], { shopOnly: true });
+  T('caesar', 'fr', 'modern', 2008, 'CAESAR 6x6', 10, 2.55, 3.7, 100, 8.06, 20,
+    { n: 3, wr: 0.66, rr: 0, tt: 'box', ts: [1.4, 2.6, 1.9], tz: -2.85, color: 0x4d5836 });
+  Object.assign(list[list.length - 1], { shopOnly: true, noBlow: true, arc: [17, 17], artyKind: 'spg', onWheels: true });
+  T('chally1', 'uk', 'cold', 1983, 'チャレンジャー1', 8.33, 3.52, 2.95, 56, 6.6, 26,
+    { n: 6, wr: 0.4, rr: 3, tt: 'box', ts: [3.1, 4.7, 0.82], tz: 0, muzzle: 'bore', color: 0x4a5440 });
+  Object.assign(list[list.length - 1], { shopOnly: true });
+  T('comet', 'uk', 'ww2', 1944, 'コメット', 6.4, 3, 2.68, 52, 4.1, 24,
+    { n: 5, wr: 0.405, rr: 4, tt: 'hex', ts: [2, 2.6, 0.84], tz: 0.28, color: 0x55572f });
+  Object.assign(list[list.length - 1], { shopOnly: true });
+  T('cromwell', 'uk', 'ww2', 1944, 'クロムウェル Mk.IV', 6.35, 2.91, 2.49, 64, 2.7, 26,
+    { n: 5, wr: 0.405, rr: 0, tt: 'box', ts: [1.9, 2, 0.73], tz: 0.3, color: 0x55572f });
+  Object.assign(list[list.length - 1], { shopOnly: true });
+  T('firefly', 'uk', 'ww2', 1944, 'シャーマン・ファイアフライ Vc', 6.06, 2.64, 2.74, 36, 4.8, 24,
+    { n: 6, wr: 0.255, rr: 3, tt: 'cast', ts: [1.9, 2.6, 0.72], tz: 0.16, color: 0x54542f });
+  Object.assign(list[list.length - 1], { shopOnly: true });
+  T('hago', 'jp', 'ww2', 1935, '九五式軽戦車 ハ号', 4.38, 2.06, 2.13, 45, 0.6, 30,
+    { n: 4, wr: 0.285, rr: 2, tt: 'round', ts: [1.1, 1.05, 0.45], tz: 0.22, color: 0x6b6a3a, rivet: 1, offsetX: 0.1 });
+  Object.assign(list[list.length - 1], { shopOnly: true });
+  T('hetzer', 'de', 'ww2', 1944, 'ヘッツァー(38式駆逐戦車)', 4.87, 2.63, 2.17, 42, 3.6, 10,
+    { n: 4, wr: 0.41, rr: 1, tt: 'casemate', ts: [2.5, 3, 0.93], tz: 0, skirt: 1, color: 0xa58f56 });
+  Object.assign(list[list.length - 1], { shopOnly: true, noBlow: true, arc: [5, 11] });
+  T('himars', 'us', 'modern', 2005, 'M142 HIMARS', 6.94, 2.44, 3.18, 94, 4.3, 20,
+    { n: 3, wr: 0.6, rr: 0, tt: 'box', ts: [2.4, 4.3, 1.3], tz: -1.75, color: 0x525a40 });
+  Object.assign(list[list.length - 1], { shopOnly: true, noBlow: true, artyKind: 'rocket', onWheels: true, salvo: 6, gap: 0.4, sdmg: 45 });
+  T('is3', 'su', 'ww2', 1945, 'IS-3 重戦車', 6.9, 3.07, 2.45, 37, 5.25, 12,
+    { n: 6, wr: 0.275, rr: 3, tt: 'cast', ts: [2.32, 2.56, 0.86], tz: 0.35, color: 0x4a5732 });
+  Object.assign(list[list.length - 1], { shopOnly: true });
+  T('jagdpanther', 'de', 'ww2', 1944, 'ヤークトパンター', 6.87, 3.42, 2.71, 46, 6.25, 10,
+    { n: 8, wr: 0.43, rr: 0, tt: 'casemate', ts: [3.2, 4.5, 1.33], tz: 0, skirt: 1, color: 0xa58f56 });
+  Object.assign(list[list.length - 1], { shopOnly: true, noBlow: true, arc: [12, 12] });
+  T('k2', 'kr', 'modern', 2014, 'K2 黒豹', 7.5, 3.6, 2.4, 70, 5.8, 40,
+    { n: 6, wr: 0.36, rr: 3, tt: 'arrow', ts: [3.2, 4.4, 0.72], tz: 0, muzzle: 'sleeve', skirt: 1, smoke: 1, mg: 1, color: 0x4b5438 });
+  Object.assign(list[list.length - 1], { shopOnly: true });
+  T('k9', 'kr', 'modern', 1999, 'K9 サンダー', 7.44, 3.4, 2.73, 67, 8.06, 24,
+    { n: 6, wr: 0.35, rr: 3, tt: 'box', ts: [3.2, 4.3, 1.06], tz: -1.05, color: 0x55603a });
+  Object.assign(list[list.length - 1], { shopOnly: true, artyKind: 'spg' });
+  T('kv1', 'su', 'ww2', 1941, 'KV-1 重戦車 1941年型', 6.75, 3.32, 2.71, 35, 3.16, 14,
+    { n: 6, wr: 0.3, rr: 3, tt: 'box', ts: [2, 2.25, 0.8], tz: 0.35, color: 0x4a5732 });
+  Object.assign(list[list.length - 1], { shopOnly: true });
+  T('kv2', 'su', 'ww2', 1940, 'KV-2 重戦車', 6.75, 3.32, 3.25, 34, 3.7, 6,
+    { n: 6, wr: 0.3, rr: 3, tt: 'box', ts: [2.08, 2.5, 1.46], tz: 0.3, color: 0x4a5732 });
+  Object.assign(list[list.length - 1], { shopOnly: true });
+  T('leo2a4', 'de', 'cold', 1985, 'レオパルト2A4', 7.72, 3.7, 2.48, 70, 5.3, 40,
+    { n: 7, wr: 0.35, rr: 4, tt: 'box', ts: [3.3, 3.6, 0.78], tz: -0.15, muzzle: 'bore', color: 0x45513a });
+  Object.assign(list[list.length - 1], { shopOnly: true });
+  T('m18', 'us', 'ww2', 1943, 'M18 ヘルキャット', 5.28, 2.87, 2.57, 89, 4.1, 24,
+    { n: 5, wr: 0.325, rr: 4, tt: 'cast', ts: [2.05, 2.6, 0.68], tz: -0.2, color: 0x555a32, open: 1 });
+  Object.assign(list[list.length - 1], { shopOnly: true });
+  T('m24', 'us', 'ww2', 1944, 'M24 チャーフィー', 5.03, 3, 2.77, 56, 2.6, 24,
+    { n: 5, wr: 0.318, rr: 3, tt: 'cast', ts: [2.05, 2.45, 0.72], tz: 0.12, color: 0x555a32 });
+  Object.assign(list[list.length - 1], { shopOnly: true });
+  T('m36', 'us', 'ww2', 1944, 'M36 ジャクソン', 5.97, 3.05, 3.28, 42, 3.4, 24,
+    { n: 6, wr: 0.255, rr: 3, tt: 'cast', ts: [2.9, 2.1, 0.88], tz: 0, color: 0x555a32, open: 1 });
+  Object.assign(list[list.length - 1], { shopOnly: true });
+  T('m3half', 'us', 'ww2', 1941, 'M3 半装軌車', 6.17, 2.22, 2.26, 72, 0.9, 60,
+    { n: 4, wr: 0.135, rr: 1, tt: 'mg', ts: [0.5, 0.3, 0.75], tz: -0.3, color: 0x555a32, halftrack: 1, open: 1 });
+  Object.assign(list[list.length - 1], { shopOnly: true, noBlow: true });
+  T('m3stuart', 'us', 'ww2', 1942, 'M5A1 スチュアート', 4.84, 2.29, 2.57, 58, 1.2, 30,
+    { n: 4, wr: 0.245, rr: 3, tt: 'cast', ts: [1.7, 1.45, 0.57], tz: 0.05, color: 0x555a32 });
+  Object.assign(list[list.length - 1], { shopOnly: true });
+  T('m48', 'us', 'cold', 1963, 'M48A3 パットン', 6.87, 3.63, 3.1, 48, 4.3, 24,
+    { n: 6, wr: 0.33, rr: 5, tt: 'dome', ts: [2.4, 3.1, 0.87], tz: 0.22, muzzle: 'brake', color: 0x4d5236 });
+  Object.assign(list[list.length - 1], { shopOnly: true });
+  T('m4a3e8', 'us', 'ww2', 1944, 'M4A3E8 シャーマン', 6.27, 3, 2.97, 42, 4, 24,
+    { n: 6, wr: 0.262, rr: 5, tt: 'cast', ts: [2.05, 2.7, 0.84], tz: 0.22, color: 0x555a32 });
+  Object.assign(list[list.length - 1], { shopOnly: true });
+  T('merkava4', 'il', 'modern', 2011, 'メルカバMk.4M', 7.6, 3.72, 2.66, 64, 4.34, 40,
+    { n: 6, wr: 0.39, rr: 2, tt: 'wedge', ts: [3.4, 4.6, 0.92], tz: -0.45, muzzle: 'sleeve', skirt: 1, smoke: 1, mg: 1, color: 0x8b8062 });
+  Object.assign(list[list.length - 1], { shopOnly: true });
+  T('nashorn', 'de', 'ww2', 1943, 'ナースホルン', 6.2, 2.95, 2.65, 42, 6.25, 10,
+    { n: 8, wr: 0.235, rr: 4, tt: 'casemate', ts: [2.9, 4.3, 1.3], tz: -0.35, color: 0xa58f56 });
+  Object.assign(list[list.length - 1], { shopOnly: true, noBlow: true, arc: [15, 15] });
+  T('smerch', 'su', 'cold', 1987, 'BM-30 スメルチ（9A52-2）', 12, 3.05, 3.05, 60, 7.6, 20,
+    { n: 4, wr: 0.74, rr: 0, tt: 'box', ts: [1.9, 7.6, 1.2], tz: -3.55, color: 0x4b5634 });
+  Object.assign(list[list.length - 1], { shopOnly: true, noBlow: true, arc: [30, 30], artyKind: 'rocket', onWheels: true, salvo: 12, gap: 0.3, sdmg: 24 });
+  T('stug3', 'de', 'ww2', 1944, 'III号突撃砲G型', 5.45, 3.4, 2.16, 40, 3.6, 10,
+    { n: 6, wr: 0.26, rr: 3, tt: 'casemate', ts: [2.6, 2.1, 0.74], tz: 0.1, skirt: 1, color: 0xa58f56 });
+  Object.assign(list[list.length - 1], { shopOnly: true, noBlow: true, arc: [10, 10] });
+  T('su100', 'su', 'ww2', 1944, 'SU-100 駆逐戦車', 6.1, 3, 2.245, 50, 5.35, 10,
+    { n: 5, wr: 0.41, rr: 0, tt: 'casemate', ts: [2.8, 3.4, 0.9], tz: 0.4, color: 0x4a5732 });
+  Object.assign(list[list.length - 1], { shopOnly: true, noBlow: true, arc: [8, 8] });
+  T('su152', 'su', 'ww2', 1943, 'SU-152 重自走砲', 6.75, 3.25, 2.45, 43, 4.4, 10,
+    { n: 6, wr: 0.3, rr: 3, tt: 'casemate', ts: [2.76, 3.4, 1.12], tz: 0.6, color: 0x4a5732 });
+  Object.assign(list[list.length - 1], { shopOnly: true, noBlow: true, arc: [6, 6] });
+  T('t26', 'su', 'ww2', 1933, 'T-26 軽戦車 (1933年型)', 4.65, 2.44, 2.24, 31, 2.07, 24,
+    { n: 8, wr: 0.15, rr: 4, tt: 'round', ts: [1.32, 1.64, 0.58], tz: 0.12, color: 0x4a5732 });
+  Object.assign(list[list.length - 1], { shopOnly: true });
+  T('t54', 'su', 'cold', 1951, 'T-54', 6.04, 3.27, 2.4, 50, 5.4, 16,
+    { n: 5, wr: 0.41, rr: 0, tt: 'dome', ts: [2.3, 2.5, 0.79], tz: 0.36, muzzle: 'bore', color: 0x4b5732 });
+  Object.assign(list[list.length - 1], { shopOnly: true });
+  T('t64', 'su', 'cold', 1969, 'T-64A', 6.54, 3.415, 2.17, 60, 6, 20,
+    { n: 6, wr: 0.29, rr: 4, tt: 'dome', ts: [2.55, 2.5, 0.67], tz: 0.25, muzzle: 'bore', color: 0x4a5533 });
+  Object.assign(list[list.length - 1], { shopOnly: true });
+  T('t80', 'su', 'cold', 1978, 'T-80B', 6.98, 3.58, 2.2, 70, 6.1, 24,
+    { n: 6, wr: 0.34, rr: 5, tt: 'dome', ts: [2.65, 2.65, 0.66], tz: 0.22, muzzle: 'bore', color: 0x55603a });
+  Object.assign(list[list.length - 1], { shopOnly: true });
+  T('t90m', 'su', 'modern', 2017, 'T-90M プロルィフ', 6.86, 3.78, 2.22, 60, 5.05, 40,
+    { n: 6, wr: 0.375, rr: 3, tt: 'hex', ts: [2.9, 3, 0.76], tz: 0.15, muzzle: 'sleeve', skirt: 1, smoke: 1, mg: 1, color: 0x4b5336, era: 2 });
+  Object.assign(list[list.length - 1], { shopOnly: true });
+  T('tos1a', 'su', 'modern', 2001, 'TOS-1A ソルンツェペク', 6.95, 3.6, 3.1, 60, 3.7, 24,
+    { n: 6, wr: 0.375, rr: 3, tt: 'box', ts: [2.6, 3.7, 1], tz: -0.55, color: 0x4d5a34 });
+  Object.assign(list[list.length - 1], { shopOnly: true, artyKind: 'rocket', salvo: 24, gap: 0.1, sdmg: 12, reach: [40, 200] });
+  T('type96', 'cn', 'modern', 2006, '96A式戦車', 6.33, 3.45, 2.3, 65, 5, 40,
+    { n: 6, wr: 0.345, rr: 3, tt: 'arrow', ts: [3.2, 3.8, 0.72], tz: 0.05, muzzle: 'sleeve', skirt: 1, smoke: 1, mg: 1, color: 0x3f5537, era: 1 });
+  Object.assign(list[list.length - 1], { shopOnly: true });
+  T('wespe', 'de', 'ww2', 1943, 'ヴェスペ', 4.81, 2.28, 2.3, 40, 2.94, 10,
+    { n: 5, wr: 0.275, rr: 3, tt: 'casemate', ts: [2.2, 3.2, 0.84], tz: -0.6, color: 0xa58f56 });
+  Object.assign(list[list.length - 1], { shopOnly: true, noBlow: true, arc: [17, 17], artyKind: 'spg' });
+  T('ztz99', 'cn', 'modern', 2011, '99A式戦車', 7.6, 3.7, 2.35, 76, 6.1, 40,
+    { n: 6, wr: 0.385, rr: 3, tt: 'arrow', ts: [3.4, 4.6, 0.8], tz: -0.1, muzzle: 'sleeve', skirt: 1, smoke: 1, mg: 1, color: 0x52643a, era: 2 });
+  Object.assign(list[list.length - 1], { shopOnly: true });
+
   // 敵専用の車両（enemy/roster.js）
   for (const f of TK.FOE_ROSTER) { list.push(f); (TK.SPECS = TK.SPECS || {})[f.id] = f.spec; delete f.spec; }
 
@@ -207,9 +324,10 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
     t.shell = Math.round(120 + s.gun.v0 * 0.15);                                                  // 弾速は初速を縮めて使う（見えて、落ちるように）
     t.rico = t.era === 'ww2' ? 70 : t.era === 'cold' ? 75 : 80;                                    // これより浅い角度（法線から）は跳弾
     if (s.game) { t.dmg = s.game.dmg; t.reload = s.game.reload; t.emg = true; t.rico = 85; }   // 電磁砲
-    t.wheels = t.foe === 'wheeled' || (t.foe === 'rocket' && t.id !== 'm270');   // 装輪車（M270 は履帯）
-    if (t.foe === 'spg') {
-      // 曲射: r=爆風の半径、dur=着弾まで（秒）、min・max=撃てる距離
+    t.wheels = t.foe === 'wheeled' || (t.foe === 'rocket' && t.id !== 'm270') || !!t.onWheels;   // 装輪車（M270 は履帯）
+    if (t.foe === 'spg' || t.artyKind === 'spg') {
+      // 曲射: r=爆風の半径、dur=着弾まで（秒）、min・max=撃てる距離（店の自走砲も限定車両と同じ数）
+      if (t.artyKind) t.elev = 38;
       t.hp = Math.round(80 + t.ton * 1.5);
       t.reload = t.era === 'ww2' ? 9 : t.era === 'cold' ? 8 : 7;
       t.arty = { r: t.era === 'modern' ? 8 : 7, dur: 3.5, dmg: t.era === 'ww2' ? 45 : t.era === 'cold' ? 55 : 65, min: 60, max: 320 };
@@ -217,6 +335,11 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
       // 斉射: n 発を gap 秒おきに撃ち、狙った点のまわり spread の中にばらまく
       t.hp = 20; t.reload = 18;
       t.arty = { r: 6, spread: 13, n: t.salvo, gap: t.gap, dur: 3.5, dmg: t.sdmg, min: 60, max: 320 };
+    } else if (t.artyKind === 'rocket') {
+      // 店のロケット砲: 斉射の合計は M270（12発×26）より少なく。耐久は自走砲と同じ式
+      t.hp = Math.round(80 + t.ton * 1.5); t.reload = 18; t.elev = 45;
+      const [min, max] = t.reach || [60, 320];
+      t.arty = { r: 6, spread: 13, n: t.salvo, gap: t.gap, dur: 3.5, dmg: t.sdmg, min, max };
     } else if (t.foe === 'wheeled') {
       t.hp = t.fixHp; t.accel = 4; t.brake = 6; t.turn = 1.1; t.turnAcc = 4; t.range = 230;
       if (t.runGun) t.trav = 70;                                                  // 走りながら撃つ車両は砲塔が速く追う
@@ -232,7 +355,7 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
     if (t.fixReload) t.reload = t.fixReload;
     if (t.fixed && t.hist) { t.speed = t.speedRoad = t.accel = t.turn = 0; t.range = 300; }
   }
-  TK.TANKS = list.filter(t => !t.hist && !t.foe);
+  TK.TANKS = list.filter(t => !t.hist && !t.foe && !t.shopOnly);
   TK.FOE_TANKS = list.filter(t => t.foe);
   TK.byId = Object.fromEntries(list.map(t => [t.id, t]));
 })();

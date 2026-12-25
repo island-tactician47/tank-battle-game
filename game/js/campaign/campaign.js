@@ -59,6 +59,7 @@ TK.campaign = (function () {
   function buy(id) {
     const st = state(), p = D.PRICE[id];
     if ((TK.byId[id] || {}).proto) return '史実モードの全クリア報酬で、買えません';
+    if (!TK.SHOP.card(id)) return '店にない車両です';
     if (st.money < p) return '資金が足りません';
     st.money -= p; const g = add(st, id); save(); return g;
   }

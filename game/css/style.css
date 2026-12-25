@@ -107,6 +107,40 @@ body.playing #rotate.show{display:block;bottom:auto;top:96px}
 .dim{font-size:12.5px;opacity:.8;margin-bottom:6px}
 .team{list-style:none;padding:0;margin:0 0 8px;font-size:13.5px}.team li{padding:3px 0;border-bottom:1px solid rgba(255,255,255,.1)}
 .cGo{font-size:22px;font-weight:800;padding:12px 44px;background:#b9331f;border-color:#ffb9a0;margin-top:6px}
+.sNat{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px}
+.sNat button{font-size:13px;padding:6px 11px}
+.sNat button.on,.sVar button.on{background:#6d7f35;border-color:#d8e59a;font-weight:700}
+.shop{display:flex;gap:10px;align-items:flex-start}
+.sList{flex:1;min-width:0}
+.sRow{display:flex;gap:6px;margin-bottom:6px}
+.sRow>em{width:24px;flex:none;align-self:flex-start;padding-top:20px;text-align:center;font-style:normal;font-weight:800;color:#e8d38a}
+.sCards{flex:1;display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:6px;align-items:stretch}
+.sCard{position:relative;background:rgba(255,255,255,.06);border:2px solid rgba(255,255,255,.14);border-radius:8px;padding:4px;display:flex;flex-direction:column;gap:3px;min-width:0}
+.sCard.on{border-color:#ffd866}
+.sCard.dimc{opacity:.6}
+.sPick{display:block;width:100%;padding:0;background:none;border:0;color:inherit;text-align:left;cursor:pointer}
+.sPick img,.sSide img{display:block;width:100%;aspect-ratio:8/5;border-radius:5px;background:#93a0aa;object-fit:contain}
+.sPick i{position:absolute;top:7px;right:7px;font-style:normal;font-size:10px;background:rgba(20,24,18,.8);border-radius:4px;padding:1px 5px}
+.sPick b{display:block;font-size:12px;line-height:1.3;margin-top:2px;overflow-wrap:anywhere}
+.sVar{display:flex;gap:3px;flex-wrap:wrap}
+.sVar button{font-size:10.5px;padding:2px 5px}
+.sCard span{font-size:12px;color:#f2d16b;margin-top:auto}
+.sSide{width:min(34%,320px);flex:none;position:sticky;top:6px;max-height:calc(100vh - 12px);max-height:calc(100dvh - 12px);overflow-y:auto;background:#141912;border:1px solid rgba(255,255,255,.18);border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:3px}
+.sSide>*{flex:none}
+.sSide img{max-height:26vh;background:#93a0aa}
+.sSide small{font-size:11px;opacity:.8}
+.sSide table{width:100%;border-collapse:collapse;font-size:12.5px}
+.sSide th,.sSide td{border-bottom:1px solid rgba(255,255,255,.12);padding:0 2px;text-align:right;font-weight:400;line-height:1.35}
+.sSide th{text-align:left;opacity:.85}
+.sSide u{text-decoration:none;opacity:.6}
+.sSide u.up{color:#7fe06a;opacity:1}.sSide u.down{color:#ff7a68;opacity:1}
+.sSide .cGo{margin:4px 0 0;padding:7px;font-size:14px;width:100%;position:sticky;bottom:-8px}
+.sSide .cGo:disabled{filter:grayscale(.8);opacity:.7}
+/* 横にした電話では見出しを詰めて、店の一覧と詳細が1画面に入るようにする */
+@media (max-height:520px){#camp.inShop h1,#camp.inShop .cHead>div:first-child{display:none}#camp.inShop .cHead{justify-content:flex-end;margin:0 0 -28px;height:28px;pointer-events:none}#camp.inShop .money{font-size:17px}
+  #camp.inShop .cTabs,#camp.inShop .sNat{margin-bottom:4px}#camp.inShop .cTabs button,#camp.inShop .sNat button{padding:4px 11px;font-size:12.5px}
+  #camp.inShop .sSide img{max-height:22vh}#camp.inShop .sSide th,#camp.inShop .sSide td{line-height:1.25}}
+@media (orientation:portrait){.shop{flex-direction:column}.sList{width:100%}.sSide{width:100%;order:-1;position:static;max-height:none}}
 .cGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:8px}
 .card{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:3px}
 .card b{font-size:14px}.card small{font-size:11.5px;opacity:.8}

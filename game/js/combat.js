@@ -114,6 +114,21 @@ TK.combat = (function () {
     return Math.hypot(wrap(wantY - t.ty), wantP - t.pitch);
   }
 
+  // 砲の振れる範囲が限られた車両: 移動も旋回もしていないときに照準が範囲の外なら、車体ごとそちらへ回る
+  //  入力（t.input）は書き換えない（通信プレイのホストでも同じに動く）
+  function turnToAim(t, dt) {
+    const inp = t.input, arc = t.spec.arc;
+    if (inp.throttle || inp.steer) return drive(t, dt);
+    const rel = wrap(Math.atan2(inp.aim.x - t.pos.x, inp.aim.z - t.pos.z) - t.heading), edge = 1 * DEG;
+    const over = rel > arc[0] * DEG - edge ? rel - (arc[0] * DEG - edge) : rel < -(arc[1] * DEG - edge) ? rel + (arc[1] * DEG - edge) : 0;
+    inp.steer = clamp(-over * 4, -1, 1);
+    drive(t, dt);
+    inp.steer = 0;
+  }
+
+  // 砲の振れる範囲が限られた車両で、人が操作しているときと、仲間（任務ごとの自前の移動で止まる面がある）は、照準へ車体を回す。史実の部隊（t.unit）と敵はそのまま
+  const move = (t, dt) => t.spec.arc && (!t.ai || (t.team === 0 && !t.unit)) ? turnToAim(t, dt) : drive(t, dt);
+
   function fire(t) {
     if (t.dead || t.reload > 0) return false;
     const m = muzzlePoint(t);
@@ -400,7 +415,7 @@ TK.combat = (function () {
           if (clearAhead(t, h, 14, wrecks)) { want = h; break; }
         }
       }
-    } else if (!thr) want = via && via.wait ? Math.atan2(dx, dz) : o ? Math.atan2(o.pos.x - t.pos.x, o.pos.z - t.pos.z) + (t.smart ? TK.smartAI.angle(t) : 0) : ai.face;   // 止まったら正面を向ける（強いAIは少し傾ける）
+    } else if (!thr) want = via && via.wait ? Math.atan2(dx, dz) : o ? Math.atan2(o.pos.x - t.pos.x, o.pos.z - t.pos.z) + (t.smart && !(t.spec.arc && !t.unit) ? TK.smartAI.angle(t) : 0) : ai.face;   // 止まったら正面を向ける（強いAIは少し傾ける。砲の振れる範囲が狭い車両は傾けると撃てないので傾けない）
     const dh = wrap(want - t.heading);
     inp.steer = clamp(-dh * 2.2, -1, 1);
     inp.throttle = thr * (Math.abs(dh) > 1.2 ? 0.15 : 1);
@@ -571,7 +586,7 @@ TK.combat = (function () {
       if (t.ai) { if (B.state === 'fight' && !t.dorm) (t.unit ? TK.scenario.ai(t, dt) : t.convoy ? TK.missions.truckAI(t, dt) : B.dora && t.team === 0 ? TK.dora.ai(t, dt) : B.yamato && t.team === 0 ? TK.landship.ai(t, dt) : t.spec.arty ? TK.foes.spgAI(t, dt, B, steer) : t.squad ? TK.squad.ai(t, dt, B) : runAI(t, dt)); else { t.input.throttle = t.input.steer = 0; } }
       if (t.spec.fixed) { t.v = 0; t.moved = 0; t.input.throttle = t.input.steer = 0; orient(t); }
       else if (t.spec.rail) t.input.throttle = t.input.steer = 0;       // 列車の位置は trainUpdate が決める
-      else drive(t, dt);
+      else move(t, dt);
       const off = layGun(t, dt);
       t.off = off;
       if (B.state !== 'fight') continue;
@@ -586,6 +601,6 @@ TK.combat = (function () {
     judge();
   }
 
-  Object.assign(B, { arty: [], start, update, fire, muzzlePoint, hitTank, canSee, expect, makeTank, drive, layGun });
+  Object.assign(B, { arty: [], start, update, fire, muzzlePoint, hitTank, canSee, expect, makeTank, drive, move, layGun });
   return B;
 })();

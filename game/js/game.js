@@ -77,7 +77,7 @@ TK.game = (function () {
     $('rowSize').hidden = sel.mode === 'solo';
     chips('mStage', Object.entries(TK.STAGES).filter(([, v]) => !v.hidden).map(([k, v]) => [k, v.name]), 'stage');
     chips('mDiff', [['easy', 'やさしい'], ['normal', 'ふつう'], ['hard', 'むずかしい']], 'difficulty');
-    chips('mFoe', [['', 'おまかせ']].concat(Object.entries(TK.NATIONS)), 'enemyNation');
+    chips('mFoe', [['', 'おまかせ']].concat(Object.entries(TK.NATIONS).filter(([k]) => TK.TANKS.some(t => t.nation === k))), 'enemyNation');   // 抽選に出る車両がある国だけ
     chips('mTank', list.map(t => [t.id, t.name]), 'tank');
     const t = TK.byId[sel.tank];
     const bar = (label, v, max, text) => '<div class="stat"><span>' + label + '</span><em><i style="width:' + Math.max(0, Math.min(100, v / max * 100)) + '%"></i></em><b>' + text + '</b></div>';
@@ -389,7 +389,7 @@ TK.game = (function () {
     }
     const a = TK.foes.aimAt(p);
     artyRing.visible = true; artyRing.position.set(a.x, W.height(a.x, a.z) + 0.4, a.z);
-    artyRing.scale.setScalar(p.spec.arty.r);
+    artyRing.scale.setScalar(p.spec.arty.r + (p.spec.arty.spread || 0));   // 斉射はばらける広さまで
     artyRing.material.color.setHex((p.off || 0) > 0.2 ? 0xff5040 : 0x6fff8a);
   }
 

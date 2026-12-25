@@ -22,11 +22,12 @@ TK.campaignUI = (function () {
     const bar = n ? '<em><i style="width:' + Math.min(100, (s.merit - r.merit) / (n.merit - r.merit) * 100) + '%"></i></em><small>次の ' + n.name + ' まで 戦功 ' + (n.merit - s.merit) + '</small>' : '<small>最高の階級</small>';
     return '<div class="cHead"><div><b class="rank">' + r.name + '</b> 戦車長<div class="merit">' + bar + '</div></div>' +
       '<div class="money">' + yen(s.money) + '</div></div>' +
-      '<div class="cTabs">' + [['sortie', '出撃'], ['garage', '車庫・購入'], ['crew', '仲間']].map(([k, l]) => '<button data-act="tab" data-v="' + k + '"' + (tab === k ? ' class="on"' : '') + '>' + l + '</button>').join('') + '</div>' +
+      '<div class="cTabs">' + [['sortie', '出撃'], ['garage', '車庫'], ['shop', '購入'], ['crew', '仲間']].map(([k, l]) => '<button data-act="tab" data-v="' + k + '"' + (tab === k ? ' class="on"' : '') + '>' + l + '</button>').join('') + '</div>' +
       (note ? '<p class="cNote">' + esc(note) + '</p>' : '');
   }
   const tname = id => TK.byId[id].name;
   function stats(t) {
+    if (t.arty) return '威力 ' + t.arty.dmg + (t.arty.n ? '×' + t.arty.n : '') + '・射程 ' + t.arty.max + 'm・耐久 ' + t.hp + '・' + t.kmh + 'km/h・装填 ' + t.reload.toFixed(1) + '秒';
     return '貫徹 ' + t.pen + '・正面 ' + Math.round(t.armor[3]) + '・耐久 ' + t.hp + '・' + t.kmh + 'km/h・装填 ' + t.reload.toFixed(1) + '秒';
   }
 
@@ -64,10 +65,10 @@ TK.campaignUI = (function () {
       h += c ? row(c.uid, esc(c.name), c.tank, 'Lv' + K.level(c))
         : '<div class="seat lock"><div class="who"><b>' + m.name + '</b><small>未加入</small></div><div class="pick"><small>' + m.after + '面をクリアすると加わります</small></div></div>';
     }
-    return h + '</div><p class="dim">戦車は「車庫・購入」で買えます。</p>';
+    return h + '</div><p class="dim">戦車は「購入」で買えます。</p>';
   }
 
-  // ---- 車庫・購入: 持っている戦車を見る・売る。全30両から買う
+  // ---- 車庫: 持っている戦車を見る・売る
   function garage() {
     const s = K.state();
     let h = '<h4>車庫（' + s.garage.length + '両）</h4><div class="cGrid">';
@@ -76,14 +77,56 @@ TK.campaignUI = (function () {
       h += '<div class="card"><b>' + t.name + '</b><small>' + stats(t) + '</small><div class="cRow"><span class="rider">' + (hold ? '乗る人: ' + esc(who(g.uid)) : '空き（出撃画面で選べます）') + '</span>' +
         (hold === 'player' ? '' : D.PRICE[g.id] === undefined || t.proto ? '<span class="rider">限定車両（売れません）</span>' : '<button data-act="sell" data-v="' + g.uid + '">売る ' + yen(Math.round(D.PRICE[g.id] * D.SELL / 10) * 10) + '</button>') + '</div></div>';
     }
-    h += '</div><h4>購入（国の縛りなし・安い順）</h4><div class="cGrid">';
-    const list = TK.TANKS.filter(t => !t.proto).sort((a, b) => D.PRICE[a.id] - D.PRICE[b.id]);      // proto は史実モード全クリアの報酬だけ
-    for (const t of list) {
-      const p = D.PRICE[t.id], can = s.money >= p;
-      h += '<div class="card' + (can ? '' : ' dimc') + '"><b>' + t.name + '</b><small>' + TK.NATIONS[t.nation] + '・' + TK.ERAS[t.era] + '</small><small>' + stats(t) + '</small>' +
-        '<div class="cRow"><button data-act="buy" data-v="' + t.id + '"' + (can ? '' : ' disabled') + '>買う ' + yen(p) + '</button></div></div>';
-    }
     return h + '</div>';
+  }
+
+  // ---- 店: 国のタブ → tier の段 → カード（型違いは1枚にまとめる）。右に選んだ車両の絵と、今の自分の戦車との差
+  const S = TK.SHOP;
+  let nat = '', sel = '', chosen = {};               // chosen: カードごとに最後に選んだ型
+  const img = (id, cls) => TK.SHOPIMG && TK.SHOPIMG[id] ? '<img class="' + (cls || '') + '" alt="" src="' + TK.SHOPIMG[id] + '">' : '';
+  // 短い名前: 「九七式中戦車 チハ」は愛称だけ、「KV-1 重戦車 1941年型」「M26 パーシング」などは型の名前を残す
+  const short = id => tname(id).replace(/ ?[（(].*$/, '').replace(/^.*式(中|軽|重)戦車 (?=[ァ-ヶー]{2,}$)/, '')
+    .replace(/ (重戦車|中戦車|軽戦車|駆逐戦車|重自走砲)( .*)?$/, '').replace(/ (エイブラムス|パットン|シャーマン)$/, '');
+  const price = id => D.PRICE[id].toLocaleString('ja-JP') + '円';
+  function shop() {
+    const s = K.state(), mine = TK.byId[K.tankOf(s.player).id];
+    if (!nat) { const c = S.card(mine.id); nat = c ? c.tab : 'jp'; if (c) { sel = mine.id; chosen[c.ids[0]] = mine.id; } }
+    const cards = S.cards.filter(c => c.tab === nat);
+    if (!cards.some(c => c.ids.includes(sel))) sel = cards[0].ids[0];
+    const has = id => s.garage.filter(g => g.id === id).length;
+    const card = c => {
+      const id = c.ids.includes(sel) ? sel : chosen[c.ids[0]] || c.ids[0], n = has(id);
+      return '<div class="sCard' + (c.ids.includes(sel) ? ' on' : '') + (!n && s.money < D.PRICE[id] ? ' dimc' : '') + '"><button class="sPick" data-act="pick" data-v="' + id + '">' + img(id) +
+        '<i>' + c.role + '</i><b>' + short(id) + '</b></button>' +
+        (c.ids.length > 1 ? '<div class="sVar">' + c.ids.map(v => '<button data-act="pick" data-v="' + v + '"' + (v === id ? ' class="on"' : '') + '>' + short(v) + '</button>').join('') + '</div>' : '') +
+        '<span>' + (n ? '所持' + (n > 1 ? ' ' + n + '両' : '') + '・' : '') + price(id) + '</span></div>';
+    };
+    let h = '<div class="sNat">' + S.TABS.map(([k, l]) => '<button data-act="nat" data-v="' + k + '"' + (k === nat ? ' class="on"' : '') + '>' + l + '</button>').join('') + '</div><div class="shop"><div class="sList">';
+    for (let r = 0; r < S.ROMAN.length; r++) {
+      const row = cards.filter(c => c.tier === r).sort((a, b) => D.PRICE[a.ids[0]] - D.PRICE[b.ids[0]]);
+      if (row.length) h += '<div class="sRow"><em>' + S.ROMAN[r] + '</em><div class="sCards">' + row.map(card).join('') + '</div></div>';
+    }
+    const arty = cards.filter(c => c.tier < 0);
+    if (arty.length) h += '<h4>自走砲・ロケット砲</h4><div class="sRow"><em></em><div class="sCards">' + arty.map(card).join('') + '</div></div>';
+    return h + '</div>' + detail(TK.byId[sel], mine, has(sel)) + '</div>';
+  }
+  // 差は、良くなる方を緑、悪くなる方を赤。装填は小さいほど良い
+  function detail(t, mine, n) {
+    const front = v => Math.round((v.armor[0] + v.armor[3]) / 2), side = v => Math.round((v.armor[1] + v.armor[4]) / 2);
+    const row = (label, value, diff, less) => {
+      const d = diff === null ? '' : diff === 0 ? '<u>±0</u>' : '<u class="' + ((diff > 0) !== !!less ? 'up' : 'down') + '">' + (diff > 0 ? '+' : '') + diff + '</u>';
+      return '<tr><th>' + label + '</th><td>' + value + '</td><td>' + d + '</td></tr>';
+    };
+    const a = t.arty, direct = !a && !mine.arty;
+    let rows = a ? row('威力', a.dmg + (a.n ? ' ×' + a.n : ''), null) + row('爆風', a.r + 'm', null) + row('射程', a.min + '〜' + a.max + 'm', null)
+      : row('火力', t.dmg, direct ? t.dmg - mine.dmg : null);
+    rows += row('装填(秒)', t.reload.toFixed(1), Math.round((t.reload - mine.reload) * 10) / 10, true);
+    if (!a) rows += row('貫徹', t.pen, direct ? t.pen - mine.pen : null);
+    rows += row('耐久', t.hp, t.hp - mine.hp) + row('正面装甲', front(t), front(t) - front(mine)) + row('側面装甲', side(t), side(t) - side(mine)) + row('速さ', t.kmh, t.kmh - mine.kmh);
+    const note = [a ? '曲射: 照準した地点へ撃ちます。仲間は乗れません' : t.id === 'grille' ? '直射の自走砲（曲射はしません）' : '', t.arc ? '砲が振れるのは左' + t.arc[0] + '°・右' + t.arc[1] + '°（外は車体ごと向く）' : ''].filter(Boolean).join('。');
+    return '<div class="sSide">' + img(t.id, 'big') + '<b>' + t.name + '</b><small>' + TK.NATIONS[t.nation] + '・' + t.year + '年・今の ' + short(mine.id) + ' との差</small>' +
+      '<table>' + rows + '</table>' + (note ? '<small>' + note + '</small>' : '') +
+      '<button class="cGo" data-act="buy" data-v="' + t.id + '"' + (K.state().money < D.PRICE[t.id] ? ' disabled' : '') + '>買う ' + price(t.id) + '</button></div>';
   }
 
   // ---- 仲間: 経験値と階位、雇う・別れる
@@ -103,7 +146,8 @@ TK.campaignUI = (function () {
   }
 
   function draw() {
-    const body = tab === 'garage' ? garage() : tab === 'crew' ? crew() : sortie();
+    const body = tab === 'garage' ? garage() : tab === 'shop' ? shop() : tab === 'crew' ? crew() : sortie();
+    $('camp').classList.toggle('inShop', tab === 'shop');
     $('campBody').innerHTML = head() + body;
     note = '';
     const on = document.querySelector('#camp .stg.on'); if (on) on.scrollIntoView({ block: 'nearest' });
@@ -125,6 +169,8 @@ TK.campaignUI = (function () {
   function act(a, v, el) {
     let r = true;
     if (a === 'tab') tab = v;
+    else if (a === 'nat') nat = v;
+    else if (a === 'pick') { sel = v; chosen[S.card(v).ids[0]] = v; }
     else if (a === 'stage') pick = +v;
     else if (a === 'go') { close(); TK.game.start(K.battleOpt(pick)); return; }
     else if (a === 'buy') { r = K.buy(v); if (typeof r !== 'string') note = tname(v) + ' を買いました。出撃画面で乗る人を選べます。'; }

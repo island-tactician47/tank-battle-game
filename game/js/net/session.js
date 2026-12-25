@@ -178,7 +178,7 @@ TK.net.session = (function () {
     const f = sent.get(tag); if (!f) return;
     const thr = t.input.throttle, str = t.input.steer;
     t.input.throttle = f[0]; t.input.steer = f[1];
-    B.drive(t, dt);
+    B.move(t, dt);                      // ホストと同じに、固定戦闘室の車両は照準へ車体が回る
     t.input.throttle = thr; t.input.steer = str;
   }
   function predict(p, dt) {
