@@ -29,6 +29,11 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
   T('t10', 'jp', 'modern', 2012, '10式戦車', 6.9, 3.24, 2.30, 70, 5.3, 46,
     { n: 5, wr: 0.36, rr: 2, tt: 'wedge', ts: [3.8, 3.0, 0.68], tz: -0.15, muzzle: 'sleeve', skirt: 1, smoke: 1, panel: 1, color: JGSDF, camo: JCAMO });
 
+  // 架空の試作車。proto: 店では買えるが、敵の顔ぶれと抽選には入れない
+  T('railgun', 'jp', 'modern', 2035, '試製レールガン戦車（架空）', 7.6, 3.5, 2.7, 65, 6.0, 40,
+    { n: 5, wr: 0.36, rr: 2, tt: 'wedge', ts: [3.8, 3.0, 0.8], tz: -0.15, muzzle: 'sleeve', skirt: 1, color: 0x4b5560 });
+  list[list.length - 1].proto = true;
+
   T('m4', 'us', 'ww2', 1942, 'M4A3 シャーマン', 5.9, 2.62, 2.74, 42, 2.8, 30,
     { n: 6, wr: 0.27, rr: 3, bogie: 1, tt: 'cast', ts: [2.2, 1.85, 0.82], tz: 0.25, high: 1, star: 1, color: USG });
   T('m26', 'us', 'ww2', 1945, 'M26 パーシング', 6.33, 3.51, 2.78, 40, 4.6, 24,
@@ -120,6 +125,7 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
     t.trav = Math.min(t.trav, 2 * 360 / mv.trav);                                               // 砲塔 度/秒
     t.shell = Math.round(120 + s.gun.v0 * 0.15);                                                  // 弾速は初速を縮めて使う（見えて、落ちるように）
     t.rico = t.era === 'ww2' ? 70 : t.era === 'cold' ? 75 : 80;                                    // これより浅い角度（法線から）は跳弾
+    if (s.game) { t.dmg = s.game.dmg; t.reload = s.game.reload; t.emg = true; t.rico = 85; }   // 電磁砲
     t.wheels = t.foe === 'wheeled' || (t.foe === 'rocket' && t.id !== 'm270');   // 装輪車（M270 は履帯）
     if (t.foe === 'spg') {
       // 曲射: r=爆風の半径、dur=着弾まで（秒）、min・max=撃てる距離

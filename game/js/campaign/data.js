@@ -74,7 +74,7 @@ TK.CAMPAIGN = (function () {
   const foeCount = i => FOES[i];
   const HORDE_AT = 29, SWEEP_AT = 32;                      // 大群の面（30面）と掃討の面（33面）
   const BATTERY_AT = 39, FORTRESS_AT = 40;                 // 砲兵陣地の面（40面）と要塞の面（41面）。陸上大和はその後の42面
-  const sorted = era => TK.TANKS.filter(t => t.era === era).sort((x, y) => power(x) - power(y)).map(t => t.id);
+  const sorted = era => TK.TANKS.filter(t => t.era === era && !t.proto).sort((x, y) => power(x) - power(y)).map(t => t.id);
   function lineUp(i) {
     // 大群: 1世代前（冷戦）の戦車が15両。冷戦の弱い方から中ほどまで
     if (i === HORDE_AT) { const old = sorted('cold'), from = Math.floor(old.length * 0.3); return Array.from({ length: 18 }, (_, k) => old[from + (k * 3) % (old.length - from)]); }
@@ -84,7 +84,7 @@ TK.CAMPAIGN = (function () {
       return top.concat(Array.from({ length: 10 }, (_, k) => low[(k * 5 + 2) % low.length]), ['m270', 'mgs']);
     }
     const era = ERA_OF(i), [a, b] = SPAN[era], p = Math.min(1, (i - a) / (b - a - 1));
-    const list = TK.TANKS.filter(t => t.era === era).sort((x, y) => power(x) - power(y)).map(t => t.id);
+    const list = TK.TANKS.filter(t => t.era === era && !t.proto).sort((x, y) => power(x) - power(y)).map(t => t.id);
     // 陸上大和（42面）は40面だったときの顔ぶれのまま（限定車両の交換条件が変わらないように）
     let s = (i === 41 ? 39 : i) * 7919 + 13; const rnd = () => (s = s * 48271 % 2147483647) / 2147483647;
     const q = era === 'ww2' ? p : 0.25 + 0.75 * p;        // 冷戦・現代の最初の面から、時代の中ほどの車両も混ぜる

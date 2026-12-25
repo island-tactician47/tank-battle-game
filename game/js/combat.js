@@ -415,7 +415,7 @@ TK.combat = (function () {
   }
 
   // ------------------------------------------------ 戦いの組み立て
-  function pool(era) { return TK.TANKS.filter(t => t.era === era); }
+  function pool(era) { return TK.TANKS.filter(t => t.era === era && !t.proto); }
   function pick(list) { return list[Math.floor(rand() * list.length)]; }
   function spawnAt(id, team, x, z, heading, isPlayer) {
     let px = x, pz = z;

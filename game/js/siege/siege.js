@@ -96,7 +96,7 @@ TK.siege = (function () {
     const pick = list => list[Math.floor(rand() * list.length)];
     // 戦車は1両ごとに時代を引く。同じ時代の中では、ゲージが上がるほど強い車両まで出る（400で一番強い車両まで）
     const pools = {};
-    for (const e of ERA_LIST) pools[e] = TK.TANKS.filter(t => t.era === e && t.id !== 'maus').sort((a, b) => D.power(a) - D.power(b));
+    for (const e of ERA_LIST) pools[e] = TK.TANKS.filter(t => t.era === e && t.id !== 'maus' && !t.proto).sort((a, b) => D.power(a) - D.power(b));
     const q = Math.min(1, g / 250);
     const tank = () => {
       const e = drawEra(g, rand), list = pools[e];

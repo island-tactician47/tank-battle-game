@@ -4,7 +4,7 @@ window.TK = window.TK || {};
 TK.fx = (function () {
   let scene = null, puffTex = null;
   const parts = [], tracers = new Map();
-  let tracerGeo, tracerMat;
+  let tracerGeo, tracerMat, emgMat;
 
   function init(sc) {
     scene = sc;
@@ -16,6 +16,7 @@ TK.fx = (function () {
     puffTex = new THREE.CanvasTexture(c);
     tracerGeo = new THREE.CylinderGeometry(0.07, 0.07, 3.2, 5).rotateX(Math.PI / 2);
     tracerMat = new THREE.MeshBasicMaterial({ color: 0xffd27a, fog: false });
+    emgMat = new THREE.MeshBasicMaterial({ color: 0x9fe8ff, fog: false });
   }
   function puff(pos, color, size, life, vel, opt) {
     if (parts.length > 420) return;
@@ -32,6 +33,12 @@ TK.fx = (function () {
     puff(pos.clone().addScaledVector(dir, 0.4), 0xffd070, 3.2 * big, 0.09, null, { add: true });
     puff(pos.clone().addScaledVector(dir, 1.2), 0xff8a30, 2.2 * big, 0.14, null, { add: true });
     for (let i = 0; i < 7; i++) puff(pos.clone().addScaledVector(dir, i * 0.35), 0xb9b2a4, 1.2 * big, 1.1 + Math.random(), V(dir.x * (7 - i) + R(2), 0.5 + R(1), dir.z * (7 - i) + R(2)), { opacity: 0.55 });
+  }
+  // 電磁砲の発射: 青白い閃光と、砲身のまわりに散る火花
+  function emg(pos, dir) {
+    puff(pos.clone().addScaledVector(dir, 0.4), 0xbfefff, 5, 0.12, null, { add: true });
+    puff(pos.clone().addScaledVector(dir, 1.6), 0x3fa8ff, 3.4, 0.22, null, { add: true });
+    for (let i = 0; i < 18; i++) puff(pos.clone().addScaledVector(dir, -i * 0.2), 0x8fdcff, 0.3, 0.18 + Math.random() * 0.2, V(R(14), R(10) + 2, R(14)), { add: true, grow: 0 });
   }
   function impact(pos, kind) {
     if (kind === 'ground') {
@@ -65,8 +72,10 @@ TK.fx = (function () {
     const live = new Set(shells);
     for (const s of shells) {
       let m = tracers.get(s);
-      if (!m) { m = new THREE.Mesh(tracerGeo, tracerMat); tracers.set(s, m); scene.add(m); }
+      const emg = s.from && s.from.spec && s.from.spec.emg;
+      if (!m) { m = new THREE.Mesh(tracerGeo, emg ? emgMat : tracerMat); if (emg) m.scale.set(2.5, 2.5, 5); tracers.set(s, m); scene.add(m); }
       m.position.copy(s.pos); m.lookAt(s.pos.clone().add(s.vel));
+      if (emg) puff(s.pos.clone(), 0x66ccff, 1.3, 0.35, null, { add: true, opacity: 0.8 });   // 青白い尾
       // 要塞砲と列車の弾は太く、煙の尾を引く（どこから撃たれたか分かるように）
       if (s.from && s.from.spec && (s.from.spec.foe === 'fort' || s.from.spec.foe === 'train')) { m.scale.set(4, 4, 2); puff(s.pos.clone(), 0xffb060, 1.6, 0.12, null, { add: true }); puff(s.pos.clone(), 0xded8cc, 0.9, 0.7, null, { opacity: 0.55 }); }
     }
@@ -78,7 +87,7 @@ TK.fx = (function () {
     for (const m of tracers.values()) scene.remove(m);
     tracers.clear();
   }
-  return { init, muzzle, impact, explode, smoke, dust, update, clear, puff, count: () => parts.length };
+  return { init, muzzle, emg, impact, explode, smoke, dust, update, clear, puff, count: () => parts.length };
 })();
 
 TK.audio = (function () {
@@ -114,6 +123,7 @@ TK.audio = (function () {
     // 敵の大きな砲の腹に響く発射音
     // ロケットが1発ずつ飛び出す音
     rocket: v => { burst(v * 0.6, 1600, 0.5, 'bandpass'); burst(v * 0.35, 300, 0.4); },
+    rail: v => { burst(v, 3200, 0.12, 'bandpass'); burst(v * 0.9, 1400, 0.35, 'bandpass'); burst(v * 0.8, 120, 1.1); },
     heavy: v => { burst(v, 260, 1.4); burst(v * 0.9, 70, 2.2); burst(v * 0.5, 1200, 0.18, 'bandpass'); },
     // 落ちてくる砲弾の音。dur 秒かけて高い音から下がり、大きくなる。pan は -1（左）〜1（右）
     whistle(dur, vol, pan) {

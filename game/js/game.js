@@ -78,7 +78,7 @@ TK.game = (function () {
     chips('mFoe', [['', 'おまかせ']].concat(Object.entries(TK.NATIONS)), 'enemyNation');
     chips('mTank', list.map(t => [t.id, t.name]), 'tank');
     const t = TK.byId[sel.tank];
-    const bar = (label, v, max, text) => '<div class="stat"><span>' + label + '</span><em><i style="width:' + Math.min(100, v / max * 100) + '%"></i></em><b>' + text + '</b></div>';
+    const bar = (label, v, max, text) => '<div class="stat"><span>' + label + '</span><em><i style="width:' + Math.max(0, Math.min(100, v / max * 100)) + '%"></i></em><b>' + text + '</b></div>';
     $('spec').innerHTML = '<h3>' + t.name + '<small>' + TK.NATIONS[t.nation] + '・' + t.year + '年</small></h3>' +
       bar('主砲', t.cal, 125, t.cal + 'mm') + bar('貫徹', t.pen, 800, String(t.pen)) + bar('正面装甲', t.armor[3], 950, String(t.armor[3])) +
       bar('速度', t.kmh, 72, t.kmh + 'km/h') + bar('装填', 9 - t.reload, 7, t.reload.toFixed(1) + '秒') + bar('重量', t.ton, 65, t.ton + 't');
@@ -111,6 +111,7 @@ TK.game = (function () {
     const vol = p => Math.max(0, 1 - camera.position.distanceTo(p) / 320);
     B.on.fire = (t, pos, dir) => {
       const big = t.spec.foe === 'fort' || t.spec.foe === 'train' || t.spec.foe === 'dora';
+      if (t.spec.emg) { FX.emg(pos, dir); A.rail(t.isPlayer ? 1 : vol(pos)); return; }
       FX.muzzle(pos, dir, (0.6 + t.spec.cal / 160) * (big ? 1.6 : 1));
       if (big) A.heavy(Math.max(0.3, vol(pos))); else A.cannon(t.isPlayer ? 1 : vol(pos) * 0.8);
     };
