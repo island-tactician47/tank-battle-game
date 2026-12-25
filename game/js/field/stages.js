@@ -12,6 +12,14 @@ TK.STAGES = {
   // 草原と市街地は 2026-12-23 に暗め・くすんだ色へ
   // 16面（列車砲ドーラ）専用の谷。hidden はメニューのステージに出さない。valley は谷の半分の幅（手前 w0、奥 w1）
   valley: { name: '要塞の谷', hidden: 1, valley: { z0: -190, w0: 95, z1: 70, w1: 44 }, sky: 0x9aa4ae, fog: [240, 900], sun: 0xf2ead8, low: 0x55583c, high: 0x77705a, rock: 0x6c675c, amp: 0.7, rocks: 0, trees: 0, leaf: 0, ground: 'dirt', grass: 700 },
+  // 史実モードのスタヴロー専用。12月18〜19日は曇りと霧雨、足もとは泥（深い雪の記録は無い）。地形は history/map.js が作る
+  stavelot: { name: 'スタヴローの町と川', hidden: 1, sky: 0x9aa3a9, fog: [120, 520], sun: 0xd8dade, low: 0x454a32, high: 0x626246, rock: 0x6c675c, amp: 0, rocks: 0, trees: 0, leaf: 0x2c3b26, leaf2: 0x5a4a38, ground: 'mud', grass: 1300, dense: 1, dead: 1 },
+  // 史実モードの固定地図（history/maps/）。起伏は地図のデータが作る
+  nomonhan: { name: 'ハルハ河東岸の草原と砂丘', hidden: 1, sky: 0xa9c4da, fog: [180, 700], sun: 0xfff0d0, low: 0x6e6c3c, high: 0xa8945e, rock: 0x7d6c4c, amp: 3, rocks: 0, trees: 0, leaf: 0x5a6432, leaf2: 0x6a7438, ground: 'grass', grass: 1800 },
+  kursk: { name: 'プロホロフカの麦畑と高地', hidden: 1, sky: 0x96a6b4, fog: [150, 600], sun: 0xeee6d2, low: 0x55602e, high: 0x8d8248, rock: 0x6c675c, amp: 4, rocks: 0, trees: 0, leaf: 0x3a5224, leaf2: 0x4c6230, ground: 'grass', grass: 2200 },
+  normandy: { name: 'ノルマンディーの生け垣の畑', hidden: 1, sky: 0x9fabb3, fog: [130, 520], sun: 0xe4e2d8, low: 0x3f5428, high: 0x657238, rock: 0x6c675c, amp: 2, rocks: 0, trees: 0, leaf: 0x35502a, leaf2: 0x4a6430, ground: 'mud', grass: 1700 },
+  golan: { name: 'ゴラン高原の岩の谷', hidden: 1, sky: 0xb4c6d8, fog: [220, 800], sun: 0xfff0d2, low: 0x6a5c40, high: 0x9a8a64, rock: 0x4c463e, amp: 5, rocks: 0, trees: 0, leaf: 0x586034, leaf2: 0x68703c, ground: 'dirt', grass: 700 },
+  gulf: { name: '砂嵐の砂漠', hidden: 1, sky: 0xc4a877, fog: [70, 420], sun: 0xf2d9a4, low: 0xb09058, high: 0xcfb27a, rock: 0x93764f, amp: 2, rocks: 0, trees: 0, leaf: 0, ground: 'sand', grass: 0 },
   // 41面（要塞）専用。壁は任務の側で置くので、岩も木も無い平らな地面
   fortress_field: { name: '要塞地帯', hidden: 1, sky: 0x9aa9b8, fog: [260, 1000], sun: 0xf2ead8, low: 0x5a5c3c, high: 0x7a7250, rock: 0x6c675c, amp: 0.5, rocks: 0, trees: 0, leaf: 0, ground: 'dirt', grass: 900 },
   // 42面（陸上大和）専用の荒野

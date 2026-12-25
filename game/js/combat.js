@@ -17,12 +17,15 @@ TK.combat = (function () {
   };
   let rand = Math.random, diff = DIFF.normal, cfg = null, nextWaveAt = 0;
   const emit = (name, a, b, c) => { if (B.on[name]) B.on[name](a, b, c); };
+  // 難しさの倍率をかける AI か（人の操作する戦車にはかけない。対戦モードでは味方の AI にもかける）
+  const aiK = t => !t.isPlayer && !t.human && (t.team !== 0 || B.fairAI);
 
   // ------------------------------------------------ 戦車
   function makeTank(id, team, x, z, heading, isPlayer) {
     const spec = TK.byId[id], p = TK.models.proto(id);
     const t = {
-      id, spec, p, team, isPlayer: !!isPlayer, hp: spec.hp, dead: false,
+      id, spec, p, team, isPlayer: !!isPlayer, hp: spec.hp, dead: false, nid: B.nextId++,      // nid: 通信で戦車を指す番号
+      smart: !isPlayer && !!(team === 0 ? B.smartAllies : B.smartFoes),     // 強いAI（enemy/smart.js）
       pos: new V3(x, W.height(x, z), z), heading, v: 0, quat: new THREE.Quaternion(),
       ty: 0, pitch: 0, reload: 1.0, reloadMax: spec.reload, recoil: 0,
       input: { throttle: 0, steer: 0, aim: null, fire: false },
@@ -63,7 +66,7 @@ TK.combat = (function () {
   // 自走砲の爆風で受けるダメージ
   function damage(t, from, dmg) {
     if (t.spec.weak) return;                            // ドーラは曲射の爆風では壊れない（遠くからの曲射で勝てないように）
-    if (from.team !== 0) dmg *= diff.dmg;
+    if (aiK(from)) dmg *= diff.dmg;
     dmg = Math.max(2, Math.round(dmg));
     t.hp -= dmg;
     if (t.ai) { t.ai.hitBy = from; t.ai.think = Math.min(t.ai.think, 0.3); }
@@ -114,10 +117,10 @@ TK.combat = (function () {
   function fire(t) {
     if (t.dead || t.reload > 0) return false;
     const m = muzzlePoint(t);
-    const sp = t.isPlayer ? 0.0015 : 0.004;
+    const sp = t.isPlayer || t.human ? 0.0015 : 0.004;
     m.dir.x += (rand() - 0.5) * sp; m.dir.y += (rand() - 0.5) * sp; m.dir.z += (rand() - 0.5) * sp;
     B.shells.push({ pos: m.pos.clone(), vel: m.dir.normalize().multiplyScalar(t.spec.shell), from: t, life: B.yamato ? 7 : 4 });   // 大和の戦いは遠くまで届くように
-    t.reload = t.reloadMax = t.spec.reload * (t.isPlayer || t.team === 0 ? 1 : diff.reload) * (t.skill ? t.skill.reload : 1);
+    t.reload = t.reloadMax = t.spec.reload * (aiK(t) ? diff.reload : 1) * (t.skill ? t.skill.reload : 1);
     t.recoil = 1;
     // 砲身が建物や地面に食い込んでいるときは、そこで炸裂する
     const base = new V3(0, t.p.deck + t.p.gunY, t.p.tz).applyQuaternion(t.quat).add(t.pos);
@@ -209,7 +212,7 @@ TK.combat = (function () {
     return outcome(s, d, part, face, face === 'top' ? 1 : Math.cos(pl.slope), 0.5);
   }
   // 撃破のとき砲塔が吹き飛ぶか（約3回に1回）。見た目用なので乱数は使わない（使うと以後の展開が変わる）
-  const blowsOff = (t, at) => t.id !== 'truck' && !t.spec.rail && !t.spec.weak && Math.abs(Math.round(at.x * 97 + at.z * 53 + B.time * 31)) % 3 === 0;
+  const blowsOff = (t, at) => t.id !== 'truck' && !t.spec.noBlow && !t.spec.rail && !t.spec.weak && Math.abs(Math.round(at.x * 97 + at.z * 53 + B.time * 31)) % 3 === 0;
   function applyHit(shell, t, hit, point) {
     const from = shell.from, s = from.spec;
     if (t.team === from.team) { emit('impact', point, 'armor'); return; }   // 味方撃ちは無効
@@ -220,7 +223,7 @@ TK.combat = (function () {
     if (t.spec.weak && (r.kind === 'bounce' || TK.dora.far(from, t))) { emit('impact', point, 'bounce'); emit('hit', t, from, { kind: 'bounce', dmg: 0, face: hit.face, part: hit.part, armor: Math.round(r.armor), deg: Math.round(r.deg), point: point.clone(), way: shell.vel.clone().normalize(), cal: s.cal }); return; }
     const kind = r.kind;
     let dmg = r.kind === 'pen' ? r.dmg * (0.85 + rand() * 0.3) : r.dmg;
-    if (from.team !== 0) dmg *= diff.dmg;
+    if (aiK(from)) dmg *= diff.dmg;
     if (t.spec.weak && hit.part === 'turret' && hit.face === 'front') {       // 砲の基部に正面から当てると大ダメージ
       const lp = point.clone().sub(t.pos).applyQuaternion(t.quat.clone().invert()), k = TK.dora.BASE;
       if (Math.abs(lp.x) < k.x && lp.y < t.p.deck + k.h) dmg *= 2;
@@ -283,7 +286,9 @@ TK.combat = (function () {
       if (o === t || o.gone) continue;
       const dx = t.pos.x - o.pos.x, dz = t.pos.z - o.pos.z, d = Math.hypot(dx, dz), min = (t.radius + o.radius) * 0.92;
       if (d < min && d > 1e-4) {
-        const k = (min - d) / d * (o.dead || o.spec.fixed || o.spec.rail ? 1 : 0.5);   // 要塞砲と列車は押しても動かない
+        let k = (min - d) / d * (o.dead || o.spec.fixed || o.spec.rail ? 1 : 0.5);   // 要塞砲と列車は押しても動かない
+        // 固定地図: 工兵のトラックは味方に道を譲らせる
+        if (B.map && o.team === t.team) { if (o.unit && o.unit.role === 'truck' && !o.dead && t.id !== 'truck') k = (min - d) / d; else if (t.unit && t.unit.role === 'truck' && !o.dead && o.id !== 'truck' && !o.spec.fixed) continue; }
         t.pos.x += dx * k; t.pos.z += dz * k; t.v *= 0.92;
       }
     }
@@ -300,22 +305,24 @@ TK.combat = (function () {
     const ai = t.ai;
     let best = null, score = 1e9;
     for (const o of B.tanks) {
-      if (o.dead || o.team === t.team) continue;
+      if (o.dead || o.team === t.team || o.hidden) continue;                // 隠れている待ち伏せの敵は狙えない
       const d = t.pos.distanceTo(o.pos), vis = d < 260 && canSee(t, o);
-      const sc = d * (vis ? 1 : 2.6) * (o === ai.target ? 0.75 : 1) * (o === ai.hitBy ? 0.6 : 1) * (0.85 + rand() * 0.3);
+      const sc = d * (vis ? 1 : 2.6) * (o === ai.target ? 0.75 : 1) * (o === ai.hitBy ? 0.6 : 1) * (0.85 + rand() * 0.3) * (t.smart ? TK.smartAI.pref(t, o, B) : 1);
       if (sc < score) { score = sc; best = o; }
     }
+    const same = best === ai.target;
     if (best !== ai.target) { ai.target = best; ai.seen = 0; }
     if (!best) return;
     const d = t.pos.distanceTo(best.pos);
     // 仲間（キャンペーン）は難しさに関係なく、本人の腕前で狙う
     const jitter = (t.skill ? DIFF.normal.err * t.skill.aim : diff.err) * (1 + d / 90) * (t.team === 0 ? 1.1 : 1);
-    ai.err.set((rand() - 0.5) * jitter, (rand() - 0.4) * jitter * 0.45, (rand() - 0.5) * jitter);
+    if (!(t.smart && same)) ai.err.set((rand() - 0.5) * jitter, (rand() - 0.4) * jitter * 0.45, (rand() - 0.5) * jitter);   // 強いAIは同じ相手なら撃つたびに詰めた狙いを捨てない
     // 行き先：相手から少し離れた横。見えないときは相手の方へ詰める
     const want = canSee(t, best) ? 55 + t.spec.armor[0] * 0.02 + (ai.side + 1) * 18 : 12;
     const ang = Math.atan2(t.pos.x - best.pos.x, t.pos.z - best.pos.z) + ai.side * (0.35 + rand() * 0.4);
     ai.goal.set(best.pos.x + Math.sin(ang) * want, 0, best.pos.z + Math.cos(ang) * want);
     ai.goal.x = clamp(ai.goal.x, -W.HALF + 8, W.HALF - 8); ai.goal.z = clamp(ai.goal.z, -W.HALF + 8, W.HALF - 8);
+    if (t.smart) TK.smartAI.goal(t, best, B, want);         // 回り込み・挟み撃ち・陰へ下がる
     // 拠点防衛などで攻めてくる敵: 目標が遠いうちは目指す地点（goalPoint）へ向かう
     if (t.goalPoint && d > 110) ai.goal.set(t.goalPoint.x + ai.side * 12 + (rand() - 0.5) * 10, 0, t.goalPoint.z + (rand() - 0.5) * 10);
     // キャンペーンの敵は陣地を守る: 撃たれるか、相手が陣地の近くへ来るまでは陣地から 60m 以上出ない
@@ -323,6 +330,7 @@ TK.combat = (function () {
       const g = ai.goal, hx = g.x - t.home.x, hz = g.z - t.home.z, hd = Math.hypot(hx, hz);
       if (hd > 60) { g.x = t.home.x + hx / hd * 60; g.z = t.home.z + hz / hd * 60; }
     }
+    if (t.amb) TK.ambush.goal(t);                           // 待ち伏せ中はその場で撃つ
   }
   // 進む向きに障害物や残骸がないか。残骸は近づく向きだけを塞がりと見る（接触していても離れる向きには出られる）
   function clearAhead(t, h, len, wrecks) {
@@ -340,7 +348,7 @@ TK.combat = (function () {
     const ai = t.ai;
     ai.think -= dt;
     if (ai.think <= 0 || (ai.target && ai.target.dead)) {
-      think(t); ai.think = (1.2 + rand() * 1.2) * (t.skill ? t.skill.react : 1);
+      think(t); ai.think = (1.2 + rand() * 1.2) * (t.skill ? t.skill.react : 1) * (t.smart ? 0.6 : 1);
       if (B.mission && t.crew === 'player') TK.missions.botGoal(t);       // 確認スクリプトで自分の車両を AI が動かすときだけ
     }
     if (t.spec.foe === 'wheeled' && t.team === 1) TK.foes.wheeledGoal(t, dt, B);
@@ -361,17 +369,27 @@ TK.combat = (function () {
     ai.seen = ai.vis ? ai.seen + dt : 0;
 
     // 照準：車体の中ほどと砲塔の間を狙う
-    inp.aim.set(o.pos.x, o.pos.y + o.p.deck * 0.95, o.pos.z).add(ai.err);
+    inp.aim.set(o.pos.x, o.pos.y + o.p.deck * 0.95, o.pos.z);
+    if (t.smart) TK.smartAI.aim(t, o, inp.aim);            // 抜ける所（車体か砲塔）を狙う
+    inp.aim.add(ai.err);
     const d = t.pos.distanceTo(o.pos);
     const lead = o.v * (d / t.spec.shell) * 0.8;
     inp.aim.x += Math.sin(o.heading) * lead; inp.aim.z += Math.cos(o.heading) * lead;
     }
 
     // 移動
-    const dx = ai.goal.x - t.pos.x, dz = ai.goal.z - t.pos.z, gd = Math.hypot(dx, dz);
-    const via = TK.nav.way(t, ai.goal, B.time);            // 壁がある面: まっすぐ行けないときは道をたどる
-    let want = via ? Math.atan2(via[0] - t.pos.x, via[1] - t.pos.z) : Math.atan2(dx, dz), thr = gd > (ai.near || 7) ? (ai.free ? clamp(gd / 18, 0.35, 1) * (ai.pace || 1) : 1) : 0;
-    if (thr) {
+    // 固定地図: 川の向こうへは橋を通る。建物は経路探索でよける
+    let to = ai.goal, via = null, turn = null;
+    if (B.map) {
+      via = TK.hmap.route(t, ai.goal, B);
+      to = via.direct ? via : TK.nav.way(t, via, B.time) || via;
+      if (to !== via && Array.isArray(to)) to = { x: to[0], z: to[1] };
+    } else turn = TK.nav.way(t, ai.goal, B.time);          // 壁がある面: まっすぐ行けないときは道をたどる
+    const dx = to.x - t.pos.x, dz = to.z - t.pos.z, gd = Math.hypot(dx, dz);
+    const near = via && (to !== via || !via.last) ? 1.5 : ai.near || 7;
+    let want = turn ? Math.atan2(turn[0] - t.pos.x, turn[1] - t.pos.z) : Math.atan2(dx, dz), thr = gd > near ? (ai.free && !(via && !via.last) ? clamp(gd / 18, 0.35, 1) * (ai.pace || 1) : 1) : 0;
+    if (via && via.wait) thr = 0;
+    if (thr && !(via && via.direct)) {
       if (ai.detour > 0) { ai.detour -= dt; want += ai.detourDir * 1.3; }
       // 行き先そのものが残骸に重なるときは、近くではそれを避けない（周りを回り続けないように）
       const wrecks = B.tanks.filter(o => o.dead && !o.gone && o !== t && t.pos.distanceTo(o.pos) < 26 && !(gd < 16 && Math.hypot(ai.goal.x - o.pos.x, ai.goal.z - o.pos.z) < (t.radius + o.radius) * 0.92 + 0.6));
@@ -381,13 +399,16 @@ TK.combat = (function () {
           if (clearAhead(t, h, 14, wrecks)) { want = h; break; }
         }
       }
-    } else want = o ? Math.atan2(o.pos.x - t.pos.x, o.pos.z - t.pos.z) : ai.face;   // 止まったら正面を向ける
+    } else if (!thr) want = via && via.wait ? Math.atan2(dx, dz) : o ? Math.atan2(o.pos.x - t.pos.x, o.pos.z - t.pos.z) + (t.smart ? TK.smartAI.angle(t) : 0) : ai.face;   // 止まったら正面を向ける（強いAIは少し傾ける）
     const dh = wrap(want - t.heading);
     inp.steer = clamp(-dh * 2.2, -1, 1);
     inp.throttle = thr * (Math.abs(dh) > 1.2 ? 0.15 : 1);
-    // 引っかかったら下がって向きを変える
-    if (ai.back > 0) { ai.back -= dt; inp.throttle = -1; inp.steer = ai.side; }
-    else if (inp.throttle > 0.5) {
+    // 引っかかったら下がって向きを変える。橋の上では向きを変えずにまっすぐ
+    if (via && via.direct) {
+      ai.back = 0; ai.stuck = 0;
+      if (via.back) { inp.throttle = -1; inp.steer = 0; }
+    } else if (ai.back > 0) { ai.back -= dt; inp.throttle = -1; inp.steer = ai.side; }
+    else if (inp.throttle > (B.map ? 0.3 : 0.5)) {              // 固定地図は押し合いで止まりやすいので、弱い前進でも数える
       // 動き出しは加速が遅いので、速さが出ていないうえに進んでいないときだけ数える
       ai.stuck = t.moved < t.spec.speed * dt * 0.12 && Math.abs(t.v) < 1.2 ? ai.stuck + dt : Math.max(0, ai.stuck - dt);
       if (ai.stuck > 1.6) { ai.stuck = 0; ai.back = 2.2; ai.side = -ai.side; ai.detour = 3.5; ai.detourDir = rand() < 0.5 ? -1 : 1; }   // 加速が遅いので長めに下がる
@@ -411,7 +432,7 @@ TK.combat = (function () {
       const h = hitTank(f, m.pos, end);
       if (h) return;
     }
-    if (fire(t)) ai.err.multiplyScalar(0.65);
+    if (fire(t)) { ai.err.multiplyScalar(0.65); if (t.smart) ai.think = Math.min(ai.think, 0.15); }   // 強いAIは撃ったらすぐ考え直す（陰へ下がる）
   }
 
   // ------------------------------------------------ 戦いの組み立て
@@ -443,14 +464,21 @@ TK.combat = (function () {
     s = s % 2147483646 + 1;
     rand = () => { s = (s * 48271) % 2147483647; return (s - 1) / 2147483646; };
     diff = DIFF[opt.difficulty] || DIFF.normal;
-    TK.nav.clear(); B.tanks = []; B.shells = []; B.arty = []; B.train = null; B.dora = null; B.yamato = null; B.time = 0; B.wave = 0; B.kills = 0; B.mode = opt.mode; B.state = 'fight'; B.player = null; B.lead = null; B.reason = ''; B.mission = null;
-    W.generate(opt.stage, Math.floor(rand() * 1e9) + 1, opt.mission && opt.roster ? TK.missions.halfFor(opt.mission) : 200);
+    B.tanks = []; B.shells = []; B.arty = []; B.train = null; B.dora = null; B.yamato = null; B.time = 0; B.wave = 0; B.kills = 0; B.mode = opt.mode; B.state = 'fight'; B.player = null; B.lead = null; B.reason = ''; B.mission = null;
+    B.map = opt.map || null; if (TK.nav) TK.nav.clear();
+    B.ambush = null;
+    B.smartAllies = opt.smartAllies != null ? opt.smartAllies : !opt.vs && !opt.map;        // 味方の AI は強いAI（対戦モードは両方いつもの AI）
+    B.smartFoes = opt.smartFoes != null ? opt.smartFoes : !opt.map && TK.smartAI.foesSmart(opt);   // 史実の固定地図は部隊の動きが決まっているので、いつものAI
+    TK.smartAI.init({ expect });
+    B.nextId = 1; B.rules = null; B.fairAI = false; B.winner = null; B.netStatus = null;
+    W.generate(opt.stage, Math.floor(rand() * 1e9) + 1, opt.mission && opt.roster ? TK.missions.halfFor(opt.mission) : 200, opt.map);
     if (opt.roster && opt.roster.foes.some(id => TK.byId[id].foe === 'train')) W.clearBand(TK.foes.railZ(), 5);
     emit('world');
     const me = TK.byId[opt.tank], era = me.era;
     const pz = opt.mode === 'team' ? -145 : -90;
-    if (!opt.bots) B.player = spawnAt(opt.tank, 0, 0, pz, 0, true);
-    if (opt.mode === 'team' && opt.roster) {
+    if (!opt.bots && !opt.vs) B.player = spawnAt(opt.tank, 0, 0, pz, 0, true);
+    if (opt.vs) TK.modes.vs.start(B, opt, { rand, spawnAt });          // 通信プレイの対戦（modes/vs.js）
+    else if (opt.mode === 'team' && opt.roster) {
       // キャンペーン: 味方は自分の仲間（腕前つき）、敵はステージで決まった顔ぶれ
       const R = opt.roster;
       if (B.player) B.player.crew = 'player';
@@ -458,10 +486,11 @@ TK.combat = (function () {
       modify(B.tanks.find(t => t.crew === 'player'), R.playerMod);
       B.lead = B.tanks.find(t => t.crew === 'player');            // 隊長車（自分）。やられたら隊は撤退して負け
       R.allies.forEach((a, k) => { const i = k + 1, t = spawnAt(a.id, 0, (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 14, -155, 0); t.crew = a.crew; t.skill = a.skill; t.level = a.level || 1; t.slot = i; modify(t, a.mod); });
-      (opt.mission === 'yamato' ? [] : R.foes).forEach((id, i) => { const t = spawnAt(id, 1, (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 18, 145, Math.PI); t.home = t.pos.clone(); });
+      (opt.mission === 'yamato' || opt.map ? [] : R.foes).forEach((id, i) => { const t = spawnAt(id, 1, (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 18, 145, Math.PI); t.home = t.pos.clone(); });
       TK.squad.start(B, { rand, canSee, steer, expect, DIFF });
       B.mission = null;
       if (opt.mission) TK.missions.start(B, opt, { rand, steer, emit, spawnAt, orient, blast, fire });
+      TK.ambush.start(B, opt, { rand, spawnAt, emit, blast, canSee });          // 待ち伏せ・対戦車砲・地雷原（enemy/ambush.js）
       TK.foes.trainStart(B); TK.foes.trainUpdate(B, 0, orient, emit);
     } else if (opt.mode === 'team') {
       const size = opt.size || 5;
@@ -501,6 +530,7 @@ TK.combat = (function () {
   }
   function judge() {
     if (B.state !== 'fight') return;
+    if (B.rules) { B.rules.judge(B); if (B.state !== 'fight') emit('end', B.state); return; }   // 対戦モードの勝ち負け（modes/vs.js）
     const alive = [0, 0];
     for (const t of B.tanks) if (!t.dead) alive[t.team]++;
     B.alive = alive;
@@ -527,7 +557,9 @@ TK.combat = (function () {
     if (B.state !== 'fight') emit('end', B.state);
   }
 
-  function update(dt) {
+  // 通信プレイ中は net/session.js が間に入る（ホストは入力を流し込んでから計算、ゲストは届いた写しを描くだけ）
+  function update(dt) { if (B.net) B.net.update(dt, step); else step(dt); }
+  function step(dt) {
     if (B.state === 'idle') return;
     if (B.state === 'fight') B.time += dt;
     TK.foes.trainUpdate(B, dt, orient, emit);
@@ -535,7 +567,7 @@ TK.combat = (function () {
       if (t.dead) continue;
       t.reload = Math.max(0, t.reload - dt);
       t.recoil = Math.max(0, t.recoil - dt * 3);
-      if (t.ai) { if (B.state === 'fight' && !t.dorm) (t.convoy ? TK.missions.truckAI(t, dt) : B.dora && t.team === 0 ? TK.dora.ai(t, dt) : B.yamato && t.team === 0 ? TK.landship.ai(t, dt) : t.spec.arty ? TK.foes.spgAI(t, dt, B, steer) : t.squad ? TK.squad.ai(t, dt, B) : runAI(t, dt)); else { t.input.throttle = t.input.steer = 0; } }
+      if (t.ai) { if (B.state === 'fight' && !t.dorm) (t.unit ? TK.scenario.ai(t, dt) : t.convoy ? TK.missions.truckAI(t, dt) : B.dora && t.team === 0 ? TK.dora.ai(t, dt) : B.yamato && t.team === 0 ? TK.landship.ai(t, dt) : t.spec.arty ? TK.foes.spgAI(t, dt, B, steer) : t.squad ? TK.squad.ai(t, dt, B) : runAI(t, dt)); else { t.input.throttle = t.input.steer = 0; } }
       if (t.spec.fixed) { t.v = 0; t.moved = 0; t.input.throttle = t.input.steer = 0; orient(t); }
       else if (t.spec.rail) t.input.throttle = t.input.steer = 0;       // 列車の位置は trainUpdate が決める
       else drive(t, dt);
@@ -549,9 +581,10 @@ TK.combat = (function () {
     updateShells(dt);
     TK.foes.update(dt, B, damage, emit);
     if (B.mission) TK.missions.update(dt);
+    if (B.ambush) TK.ambush.update(dt);
     judge();
   }
 
-  Object.assign(B, { arty: [], start, update, fire, muzzlePoint, hitTank, canSee, expect });
+  Object.assign(B, { arty: [], start, update, fire, muzzlePoint, hitTank, canSee, expect, makeTank, drive, layGun });
   return B;
 })();

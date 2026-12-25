@@ -20,7 +20,9 @@ TK.missions = (function () {
     dora: { name: '列車砲', goal: '10分以内に、谷の奥の80cm列車砲ドーラを撃ち壊す（遠くからは抜けない。壁の陰を伝って近づけ。砲の基部が弱い）' },
     siege: { name: '迎撃戦', goal: '3波の敵を凌ぎ切る（1波75秒。敵が多い波は出きってから30秒。全滅させると次の波が早く来る。自分がやられたら負け）' },
     flagship: { name: '旗艦撃破', goal: '12分以内に、戦場の奥にいる敵の旗艦（大きい目印）を撃破する' },
-    capture: { name: '占領', goal: '12分以内に3か所の拠点を占領する（敵を追い出して、自分が5秒とどまる）' }
+    capture: { name: '占領', goal: '12分以内に3か所の拠点を占領する（敵を追い出して、自分が5秒とどまる）' },
+    field: { name: '史実の戦い', goal: '' },                     // 中身は地図（history/maps/）の phases
+    bridge: { name: '橋の攻防と爆破', goal: '町を取り返し、橋を渡って来る敵を防ぎ、工兵のトラックを橋まで守って橋を爆破する（10分以内。爆破には自分が近くにいること）' }
   };
   const DEF = { zone: { x: 0, z: -55, r: 28 }, time: 180, capture: 20, waves: [0, 50, 100], need: 0.5 };
   const ESC = { gates: [-60, 30], stopEnemy: 70, stopLead: 110, extra: 2, wreck: 10, lane: 9 };      // 先頭のトラックが gates を越えると増援
@@ -107,6 +109,7 @@ TK.missions = (function () {
     const kind = KINDS[opt.mission] ? opt.mission : 'destroy';
     M = B.mission = { kind, name: KINDS[kind].name, goal: KINDS[kind].goal, t: 0, limit: LIMIT[kind] || 0 };
     const crew = B.tanks.filter(t => t.team === 0), lead = B.lead, rand = api.rand;
+    if (kind === 'bridge' || kind === 'field') { TK.scenario.start(B, api, M); api.emit('mission', M); return M; }   // 史実の固定地図の戦い（history/scenario.js）
     if (kind === 'dora') { TK.dora.start(B, api, M); return; }
     if (kind === 'yamato') { M.items = []; TK.landship.start(B, api, M); api.emit('mission', M); return; }
     // 敵を足す（先頭の1両＝いちばん強い車両は増やさない）
@@ -239,6 +242,7 @@ TK.missions = (function () {
   }
 
   function update(dt) {
+    if (M.kind === 'bridge' || M.kind === 'field') { if (B.state === 'fight') TK.scenario.update(dt); return; }
     if (M.kind === 'dora') { M.t += dt; TK.dora.update(dt); return; }
     if (M.kind === 'yamato') { M.t += dt; TK.landship.update(dt); return; }
     if (!M || B.state !== 'fight') return;
@@ -355,6 +359,7 @@ TK.missions = (function () {
     const allDead = !alive[1];
     switch (M.kind) {
       case 'dora': return TK.dora.judge();
+      case 'bridge': case 'field': return TK.scenario.judge();
       case 'yamato': return TK.landship.judge();
       case 'defend':
         if (M.capture >= 1) return { state: 'lose', reason: 'captured' };
@@ -402,6 +407,7 @@ TK.missions = (function () {
     const lead = B.lead;
     switch (M.kind) {
       case 'dora': return TK.dora.status();
+      case 'bridge': case 'field': return TK.scenario.status();
       case 'yamato': return TK.landship.status();
       case 'defend': {
         const inside = lead && inZone(lead, M.zone);
@@ -448,6 +454,7 @@ TK.missions = (function () {
   function botGoal(t) {
     if (!M) return;
     const ai = t.ai, set = (x, z) => ai.goal.set(x, 0, z);
+    if (M.kind === 'bridge' || M.kind === 'field') { TK.scenario.botGoal(t); ai.free = true; return; }
     if (M.kind === 'defend') set(M.zone.x + (t.ai.side * 8), M.zone.z + 6);
     else if (M.kind === 'recon') { const p = M.points.find(q => !q.done); if (p) set(p.x, p.z); }
     else if (M.kind === 'capture' || M.kind === 'flagship') {

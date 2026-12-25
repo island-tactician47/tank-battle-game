@@ -18,7 +18,7 @@ TK.history = (function () {
   function battleOpt(i) {
     const h = TK.HISTORY[i], sk = TK.CAMPAIGN.skill(3);
     return {
-      mode: 'team', stage: h.stage, difficulty: 'easy', tank: h.player, size: 1 + h.allies.length, mission: h.mission,
+      mode: 'team', stage: h.stage, difficulty: 'easy', tank: h.player, size: 1 + h.allies.length, mission: h.mission, map: h.map,
       roster: { allies: h.allies.map((id, k) => ({ id, crew: 'h' + k, level: 3, skill: sk })), foes: h.foes.slice() },
       history: { battle: i }, seed: Math.floor(Math.random() * 1e9) + 1
     };

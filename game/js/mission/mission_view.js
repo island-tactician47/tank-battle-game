@@ -27,15 +27,52 @@ TK.missionView = (function () {
     g.add(pole, cloth); g.userData.cloth = cloth; group.add(g);
     return g;
   }
-  // 要塞の壁: コンクリートの区切りと、上の胸壁
+  // 要塞の壁: コンクリートの区切りと、上の胸壁。2026-12-25 コンクリートの模様・銃眼・壁の前の対戦車障害物・鉄条網・砲撃の穴を足した（見た目だけ。当たり判定は変えない）
   function walls(list) {
-    const W = TK.world, mat = new THREE.MeshStandardMaterial({ color: lin(0x8d8a7e), roughness: 1 }), cap = new THREE.MeshStandardMaterial({ color: lin(0x6f6c62), roughness: 1 });
+    const W = TK.world, tex = TK.fieldTex.concrete();
+    const mat = new THREE.MeshStandardMaterial({ color: lin(0x9a968a), map: tex, roughness: 1 }), cap = new THREE.MeshStandardMaterial({ color: lin(0x7a766a), map: tex, roughness: 1 });
+    const dark = new THREE.MeshBasicMaterial({ color: 0x0c0b0a }), steel = new THREE.MeshStandardMaterial({ color: lin(0x4a4540), roughness: 0.8, metalness: 0.3 });
+    const front = new Map();                                           // 壁ごとに、攻め手（z が小さい側）の面
     for (const o of list) {
-      const body = new THREE.Mesh(new THREE.BoxGeometry(o.hx * 2 - 0.15, o.h, o.hz * 2), mat); body.position.set(o.x, o.y + o.h / 2, o.z);
+      const box = new THREE.BoxGeometry(o.hx * 2 - 0.15, o.h, o.hz * 2), uv = box.attributes.uv, n = box.attributes.normal, q = box.attributes.position;
+      for (let i = 0; i < uv.count; i++) {                             // 模様が引き伸ばされないよう、面の大きさに合わせて繰り返す（約4m）
+        const ax = Math.abs(n.getX(i)) > 0.5 ? [q.getZ(i), q.getY(i)] : Math.abs(n.getY(i)) > 0.5 ? [q.getX(i), q.getZ(i)] : [q.getX(i), q.getY(i)];
+        uv.setXY(i, (ax[0] + o.x) / 4, ax[1] / 4);
+      }
+      const body = new THREE.Mesh(box, mat); body.position.set(o.x, o.y + o.h / 2, o.z);
       body.castShadow = body.receiveShadow = true; group.add(body);
       for (let x = -o.hx + 1.2; x < o.hx; x += 3.2) {
         const m = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.9, o.hz * 2 - 1), cap); m.position.set(o.x + x, o.y + o.h + 0.45, o.z); m.castShadow = true; group.add(m);
       }
+      for (let x = -o.hx + 4; x < o.hx - 2; x += 8) {                  // 銃眼（両面）
+        for (const side of [-1, 1]) { const sl = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.35), dark); sl.position.set(o.x + x, o.y + o.h * 0.68, o.z + side * (o.hz + 0.02)); if (side < 0) sl.rotation.y = Math.PI; group.add(sl); }
+      }
+      if (!front.has(o.z)) front.set(o.z, []);
+      front.get(o.z).push(o);
+    }
+    // 壁の手前 5〜9m に、鉄骨を組んだ対戦車障害物と鉄条網（壁が続く所だけ。門の前は空ける）
+    const beam = new THREE.BoxGeometry(0.22, 0.22, 2.3), hedge = new THREE.Group();
+    [[0, 0, 0.6], [Math.PI / 2, 0, 0.6], [0, Math.PI / 2, -0.6]].forEach(([a, b, c]) => { const m = new THREE.Mesh(beam, steel); m.rotation.set(a + 0.62, b, c); m.position.y = 0.75; m.castShadow = true; hedge.add(m); });
+    const post = new THREE.CylinderGeometry(0.06, 0.06, 1.3, 4).translate(0, 0.65, 0), wire = new THREE.LineBasicMaterial({ color: 0x3a3630 });
+    for (const [z, segs] of front) {
+      for (const o of segs) {
+        for (let x = o.x - o.hx + 2.5; x < o.x + o.hx - 1.5; x += 5) {
+          const h = hedge.clone(), hz = z - o.hz - 5.5 - ((x * 7) % 3);
+          h.position.set(x, W.height(x, hz), hz); h.rotation.y = x * 1.3; group.add(h);
+        }
+        const pts = [], wz = z - o.hz - 9.5;
+        for (let x = o.x - o.hx + 1; x <= o.x + o.hx - 1; x += 1.4) pts.push(new THREE.Vector3(x, W.height(x, wz) + 0.45 + 0.35 * Math.abs(Math.sin(x * 2.3)), wz + 0.25 * Math.sin(x * 4.1)));
+        group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), wire));
+        const top = pts.map(v => v.clone().setY(v.y + 0.5)); group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(top), wire));
+        for (let x = o.x - o.hx + 1; x <= o.x + o.hx - 1; x += 4.2) { const m = new THREE.Mesh(post, steel); m.position.set(x, W.height(x, wz), wz); group.add(m); }
+      }
+    }
+    // 攻め手側の野原に、砲撃でできた穴（地面に沿わせた焦げ跡）
+    const zs = [...front.keys()], z0 = Math.min(...zs), scar = new THREE.MeshBasicMaterial({ map: TK.fieldTex.scorch(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+    for (let i = 0; i < 70; i++) {
+      const x = Math.sin(i * 12.989) * W.HALF * 0.8, z = z0 - 20 - Math.abs(Math.sin(i * 78.233)) * 220, r = 2.5 + (i % 5) * 0.9;
+      const g = drape(new THREE.PlaneGeometry(r * 2, r * 2, 4, 4).rotateX(-Math.PI / 2), x, z, 0.06);
+      const m = new THREE.Mesh(g, scar); m.position.set(x, 0, z); m.renderOrder = 1; group.add(m);
     }
   }
   // 艦砲塔の砲台: 車両の形を隠して、大和の主砲塔を小さくしたものと、コンクリートの台座を付ける
@@ -64,6 +101,8 @@ TK.missionView = (function () {
   function attach(sc, m) {
     detach(); scene = sc; M = m; flags = [];
     group = new THREE.Group(); scene.add(group);
+    if (M.kind === 'bridge') { const b = TK.hmap.data.bridge; M.ring = ring(b.x, b.half + 9, 7, 0xe8b53a); M.ring.visible = false; group.children[group.children.length - 1].visible = false; M.fill = group.children[group.children.length - 1]; }
+    if (M.kind === 'field' && M.ringAt) { const g = M.ringAt; M.ring = ring(g.x, g.z, g.r, 0xe8b53a); M.fill = group.children[group.children.length - 1]; M.ring.visible = M.fill.visible = false; }
     if (M.kind === 'defend') ring(M.zone.x, M.zone.z, M.zone.r, 0xe8b53a);
     if (M.kind === 'recon') { for (const p of M.points) { ring(p.x, p.z, p.r, 0x49b6ff); flags.push(flag(p.x, p.z, 0x49b6ff)); } }
     if (M.kind === 'capture') for (const p of M.points) { ring(p.x, p.z, p.r, 0xe8b53a); flags.push(flag(p.x, p.z, 0xe8b53a)); }
@@ -88,6 +127,8 @@ TK.missionView = (function () {
   function drop(g) { group.remove(g); g.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }
   function update() {
     if (!M || !group) return;
+    if (M.kind === 'bridge') { M.ring.visible = M.fill.visible = M.phase === 3; }
+    if (M.kind === 'field' && M.ring) M.ring.visible = M.fill.visible = M.ringOn;
     if (M.items) {                                             // 掃討と40面
       for (const it of M.items) { let g = items.get(it); if (!g) items.set(it, g = itemMesh(it)); g.userData.body.rotation.y = performance.now() / 600; g.position.set(it.x, TK.world.height(it.x, it.z), it.z); }
       for (const [it, g] of items) if (!M.items.includes(it)) { drop(g); items.delete(it); }

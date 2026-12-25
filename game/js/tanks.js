@@ -89,6 +89,79 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
   T('bt7', 'su', 'ww2', 1937, 'BT-7', 5.66, 2.29, 2.42, 52, 2.1, 20,
     { n: 4, wr: 0.40, rr: 0, tt: 'round', ts: [1.9, 1.75, 0.6], tz: 0.35, rivet: 1, color: SOV });
   list[list.length - 1].hist = true;
+  // IV号戦車H型と、スタヴローの半装軌車・牽引砲（3両目まで史実モードだけ）。custom: models.js が専用の簡易形を作る（models/far.js に形ができたらそちらを使う。今は牽引砲 atgun だけ）
+  //  fixHp・fixDmg・fixReload は式の代わりの値。fixed は動けない砲、noBlow は砲塔が吹き飛ばない
+  T('pz4h', 'de', 'ww2', 1943, 'IV号戦車H型', 5.89, 2.88, 2.68, 38, 3.6, 16,
+    { n: 8, wr: 0.235, rr: 4, tt: 'horseshoe', ts: [2.4, 2.1, 0.78], tz: -0.1, skirt: 1, color: DGE, camo: CAMO3 });
+  Object.assign(list[list.length - 1], { hist: true });
+  T('sdkfz251', 'de', 'ww2', 1943, 'Sd.Kfz.251 半装軌車', 5.8, 2.1, 1.75, 52, 0.9, 40,
+    { n: 6, wr: 0.33, rr: 0, tt: 'square', ts: [0.9, 0.3, 0.45], tz: 0.72, color: DGE, camo: CAMO3 });
+  Object.assign(list[list.length - 1], { hist: true, noBlow: true, fixHp: 70, fixDmg: 6, fixReload: 1.6 });
+  T('at3in', 'us', 'ww2', 1943, '3インチ対戦車砲 M5', 4.2, 2.2, 1.6, 1, 3.8, 10,
+    { n: 1, wr: 0.45, rr: 0, tt: 'square', ts: [0.7, 1.9, 0.9], tz: 0, custom: 'atgun', color: USG });
+  Object.assign(list[list.length - 1], { hist: true, noBlow: true, fixed: true, arc: [45, 45], fixHp: 90, fixReload: 4.2 });
+
+  // 史実モードの固定地図の車両（形は寸法から作る簡易版。同じ id の形が models/far.js にできたら自動でそちらを使う。model は形を借りる車両で、本物の形ができたら外す）
+  T('type89', 'jp', 'ww2', 1934, '八九式中戦車 乙', 5.73, 2.15, 2.56, 26, 0.7, 18,
+    { n: 9, wr: 0.135, rr: 5, tt: 'round', ts: [1.36, 1.34, 0.52], tz: 0.38, rivet: 1, skirt: 1, color: IJA, camo: JWW });
+  Object.assign(list[list.length - 1], { hist: true, fixHp: 135 });
+  T('type94', 'jp', 'ww2', 1934, '九四式軽装甲車', 3.36, 1.62, 1.63, 40, 0.5, 20,
+    { n: 3, wr: 0.22, rr: 2, tt: 'round', ts: [0.8, 0.85, 0.4], tz: 0.1, rivet: 1, color: IJA, camo: JWW });
+  Object.assign(list[list.length - 1], { hist: true, noBlow: true, fixHp: 55, fixDmg: 5, fixReload: 1.6 });
+  T('teke', 'jp', 'ww2', 1937, '九七式軽装甲車', 3.7, 1.9, 1.79, 42, 1.1, 20,
+    { n: 4, wr: 0.22, rr: 2, tt: 'round', ts: [1.0, 1.0, 0.45], tz: 0.1, rivet: 1, color: IJA, camo: JWW });
+  Object.assign(list[list.length - 1], { hist: true, noBlow: true, fixHp: 70 });
+  T('bt5', 'su', 'ww2', 1933, 'BT-5', 5.58, 2.23, 2.23, 52, 2.07, 24,
+    { n: 4, wr: 0.41, rr: 0, tt: 'round', ts: [1.32, 1.64, 0.58], tz: 0.38, color: 0x4a5732 });
+  Object.assign(list[list.length - 1], { hist: true });
+  T('m42at', 'su', 'ww2', 1938, '45mm対戦車砲', 3.4, 1.6, 1.2, 1, 2.1, 30,
+    { n: 1, wr: 0.4, rr: 0, tt: 'square', ts: [0.6, 1.3, 0.6], tz: 0, custom: 'atgun', color: SOV });
+  Object.assign(list[list.length - 1], { hist: true, noBlow: true, fixed: true, arc: [30, 30], fixHp: 60, fixReload: 3 });
+  T('t34_76', 'su', 'ww2', 1942, 'T-34-76', 5.92, 3, 2.45, 53, 3.16, 26,
+    { n: 5, wr: 0.41, rr: 0, tt: 'hex', ts: [1.72, 1.74, 0.72], tz: 0.35, color: 0x4a5732 });
+  Object.assign(list[list.length - 1], { hist: true });
+  T('t70', 'su', 'ww2', 1942, 'T-70', 4.29, 2.42, 2.04, 42, 2.07, 16,
+    { n: 5, wr: 0.27, rr: 3, tt: 'hex', ts: [1.3, 1.2, 0.55], tz: 0.1, color: SOV });
+  Object.assign(list[list.length - 1], { hist: true, fixHp: 110 });
+  T('su76', 'su', 'ww2', 1943, 'SU-76M', 4.97, 2.72, 2.2, 45, 3.17, 10,
+    { n: 6, wr: 0.27, rr: 3, tt: 'box', ts: [2.1, 2.4, 0.77], tz: -1.1, color: 0x4a5732 });
+  Object.assign(list[list.length - 1], { hist: true, noBlow: true, arc: [18, 18], fixHp: 100 });
+  T('pz3', 'de', 'ww2', 1942, 'III号戦車L型', 5.56, 2.9, 2.5, 40, 2.8, 24,
+    { n: 6, wr: 0.26, rr: 3, tt: 'hex', ts: [1.9, 1.75, 0.58], tz: 0.05, color: DGE, camo: CAMO3 });
+  Object.assign(list[list.length - 1], { hist: true });
+  T('grille', 'de', 'ww2', 1943, 'グリレ（15cm自走歩兵砲）', 4.95, 2.15, 2.4, 42, 1.7, 10,
+    { n: 4, wr: 0.33, rr: 2, tt: 'box', ts: [2.0, 2.0, 0.9], tz: -0.7, color: DGE, camo: CAMO3 });
+  Object.assign(list[list.length - 1], { hist: true, noBlow: true, arc: [10, 10], fixHp: 100 });
+  T('pak40', 'de', 'ww2', 1942, '7.5cm PaK40 対戦車砲', 3.6, 2.08, 1.23, 0, 3.45, 8,
+    { n: 1, wr: 0.44, rr: 0, tt: 'square', ts: [1.64, 0.5, 0.62], tz: 0.9, color: DGE });
+  Object.assign(list[list.length - 1], { hist: true, noBlow: true, fixed: true, arc: [32, 32], fixHp: 75 });
+  T('m10', 'us', 'ww2', 1942, 'M10 駆逐戦車', 5.97, 3.05, 2.9, 48, 2.6, 6,
+    { n: 6, wr: 0.255, rr: 3, tt: 'cast', ts: [2.6, 2.0, 0.75], tz: -0.05, open: 1, color: USG });
+  Object.assign(list[list.length - 1], { hist: true });
+  T('m57', 'us', 'ww2', 1941, '57mm対戦車砲 M1', 3.5, 1.9, 1.3, 1, 2.6, 30,
+    { n: 1, wr: 0.42, rr: 0, tt: 'square', ts: [0.6, 1.5, 0.65], tz: 0, custom: 'atgun', color: USG });
+  Object.assign(list[list.length - 1], { hist: true, noBlow: true, fixed: true, arc: [45, 45], fixHp: 70, fixReload: 3.5 });
+  T('shot', 'uk', 'cold', 1970, 'ショット・カル', 7.6, 3.39, 3.01, 35, 4.9, 24,
+    { n: 6, wr: 0.40, rr: 3, tt: 'bins', ts: [3.3, 2.5, 0.8], tz: 0.15, muzzle: 'bore', skirt: 1, bustle: 1, gl: 1.7, side: 0.28, color: 0x9a8a5e });
+  Object.assign(list[list.length - 1], { hist: true, model: 'centurion' });
+  T('t62', 'su', 'cold', 1961, 'T-62', 6.63, 3.3, 2.4, 50, 5.5, 22,
+    { n: 5, wr: 0.41, rr: 0, gap: 1, tt: 'dome', ts: [2.6, 2.4, 0.72], tz: 0.3, muzzle: 'bore', drums: 1, color: 0x8a7a52 });
+  Object.assign(list[list.length - 1], { hist: true, model: 't55' });
+  T('bmp1', 'su', 'cold', 1966, 'BMP-1', 6.74, 2.94, 2.07, 65, 1.6, 40,
+    { n: 6, wr: 0.30, rr: 0, tt: 'round', ts: [1.4, 1.5, 0.45], tz: 0.1, sloped: 1, color: 0x8a7a52 });
+  Object.assign(list[list.length - 1], { hist: true, noBlow: true, fixHp: 110, fixReload: 5 });
+  T('m1a1', 'us', 'modern', 1985, 'M1A1 エイブラムス', 7.9, 3.66, 2.44, 67, 5.3, 40,
+    { n: 7, wr: 0.32, rr: 2, tt: 'abrams', ts: [4.3, 3.4, 0.74], tz: -0.15, muzzle: 'sleeve', skirt: 1, smoke: 1, mg: 1, color: 0xa89668 });
+  Object.assign(list[list.length - 1], { hist: true, model: 'm1a2' });
+  T('m3a2', 'us', 'modern', 1988, 'M3A2 ブラッドレー', 6.55, 3.3, 3, 56, 2, 30,
+    { n: 6, wr: 0.30, rr: 2, tt: 'box', ts: [2.0, 1.8, 0.7], tz: 0.0, muzzle: 'none', skirt: 1, color: 0xa89668 });
+  Object.assign(list[list.length - 1], { hist: true, noBlow: true, fixHp: 130, fixDmg: 14, fixReload: 1.1 });
+  T('zsu234', 'su', 'modern', 1965, 'ZSU-23-4 シルカ', 6.54, 3.13, 2.6, 50, 1.9, 40,
+    { n: 6, wr: 0.33, rr: 0, tt: 'box', ts: [2.8, 2.6, 0.9], tz: 0, color: 0xb39a68 });
+  Object.assign(list[list.length - 1], { hist: true, noBlow: true, fixHp: 90, fixDmg: 6, fixReload: 0.8 });
+  T('mgtruck', 'su', 'modern', 1980, '機関銃を積んだトラック', 5.6, 2.3, 2.5, 60, 1, 40,
+    { n: 3, wr: 0.45, rr: 0, tt: 'square', ts: [0.5, 0.5, 0.4], tz: -1.0, color: 0x9a8660 });
+  Object.assign(list[list.length - 1], { hist: true, model: 'truck', noBlow: true, fixHp: 35, fixDmg: 5, fixReload: 1.2 });
 
   // 敵専用の車両（enemy/roster.js）
   for (const f of TK.FOE_ROSTER) { list.push(f); (TK.SPECS = TK.SPECS || {})[f.id] = f.spec; delete f.spec; }
@@ -146,6 +219,10 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
       Object.assign(t, t.fix);
       t.rail = true; t.accel = t.turn = 0; t.range = 300; t.rail_speed = t.kmh / 3.6;
     }
+    if (t.fixHp && t.hist) t.hp = t.fixHp;                          // 史実モードだけの軽い車両と砲
+    if (t.fixDmg) t.dmg = t.fixDmg;
+    if (t.fixReload) t.reload = t.fixReload;
+    if (t.fixed && t.hist) { t.speed = t.speedRoad = t.accel = t.turn = 0; t.range = 300; }
   }
   TK.TANKS = list.filter(t => !t.hist && !t.foe);
   TK.FOE_TANKS = list.filter(t => t.foe);

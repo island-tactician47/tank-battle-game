@@ -25,14 +25,15 @@ TK.historyUI = (function () {
     TK.HISTORY.forEach((b, i) => {
       const r = rec[b.id];
       h += '<button class="stg' + (i === pick ? ' on' : '') + '" data-act="pick" data-v="' + i + '"><span>' + (i + 1) + '. ' + b.name + (r && r.wins ? ' ✓' : '') + '</span>' +
-        '<small>' + b.when + '・' + TK.missions.KINDS[b.mission].name + '</small></button>';
+        '<small>' + b.when + '・' + (b.map && TK.HMAPS[b.map].kindName || TK.missions.KINDS[b.mission].name) + '</small></button>';
     });
-    const b = TK.HISTORY[pick], r = rec[b.id], K = TK.missions.KINDS[b.mission];
+    const b = TK.HISTORY[pick], r = rec[b.id], D = b.map ? TK.HMAPS[b.map] : null, K = D && D.phases ? { name: D.kindName, goal: D.goal } : TK.missions.KINDS[b.mission];
     h += '</div><div class="cSide"><h3>' + b.name + '</h3>' +
       '<p class="dim">' + b.when + '　' + b.place + '</p>' +
       '<p>' + esc(b.story) + '</p>' +
       '<p class="mGoal">任務: ' + K.name + '　' + K.goal + '</p>' +
       '<h4>自分の側: ' + b.side + '</h4><p>自分 ' + TK.byId[b.player].name + '　仲間 ' + group(b.allies) + '</p>' +
+      (D ? '<h4>味方の部隊</h4><p>' + group(D.friends.concat(D.engineers || []).map(x => x.id)) + '</p>' : '') +
       '<h4>敵</h4><p>' + group(b.foes) + '</p>' +
       '<p class="dim">地形: ' + TK.STAGES[b.stage].name + '</p>' +
       '<p class="dim">史実との違い: ' + esc(b.note) + '</p>' +

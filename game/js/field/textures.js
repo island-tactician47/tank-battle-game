@@ -130,5 +130,61 @@ TK.fieldTex = (function () {
     return tex(cache.planks);
   }
 
-  return { ground, road, sidewalk, wall, planks };
+  // ---- 2026-12-25 追加: 草の株（透明の地に葉を描く。色は材質の色と掛け合わせる）
+  function blades() {
+    if (!cache.blades) {
+      s = 1717; const [c, g] = canvas(128);
+      for (let i = 0; i < 46; i++) {
+        const x = 10 + rnd() * 108, top = 8 + rnd() * 50, lean = (rnd() - 0.5) * 40, w = 2 + rnd() * 3, k = 150 + rnd() * 105;
+        const gr = g.createLinearGradient(0, 128, 0, top); gr.addColorStop(0, rgba(k * 0.7, k * 0.72, k * 0.55, 1)); gr.addColorStop(1, rgba(k, k, k * 0.82, 1));
+        g.fillStyle = gr; g.beginPath(); g.moveTo(x - w, 128); g.quadraticCurveTo(x + lean * 0.3, (128 + top) / 2, x + lean, top); g.lineTo(x + w, 128); g.closePath(); g.fill();
+      }
+      cache.blades = c;
+    }
+    const t = new THREE.CanvasTexture(cache.blades); t.encoding = THREE.sRGBEncoding; return t;
+  }
+  // ---- 煙の粒（ふちが乱れた雲の形）
+  function smoke() {
+    if (!cache.smoke) {
+      s = 2323; const [c, g] = canvas(128);
+      for (let i = 0; i < 26; i++) {
+        const a = rnd() * 6.28, d = rnd() * 30, x = 64 + Math.cos(a) * d, y = 64 + Math.sin(a) * d, r = 18 + rnd() * 22;
+        const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(255,255,255,0.32)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+        g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+      }
+      const im = g.getImageData(0, 0, 128, 128), d = im.data;      // 粒々の濃淡と、外側を消す
+      for (let i = 0; i < d.length; i += 4) { const px = (i / 4) % 128 - 64, py = Math.floor(i / 512) - 64, e = Math.max(0, 1 - Math.hypot(px, py) / 63); d[i + 3] = g255(d[i + 3] * (0.75 + rnd() * 0.5) * Math.min(1, e * 2.2)); }
+      g.putImageData(im, 0, 0);
+      cache.smoke = c;
+    }
+    return new THREE.CanvasTexture(cache.smoke);
+  }
+  // ---- 着弾の焦げ跡・砲撃の穴（地面に貼る）
+  function scorch() {
+    if (!cache.scorch) {
+      s = 3131; const [c, g] = canvas(128);
+      const gr = g.createRadialGradient(64, 64, 4, 64, 64, 62);
+      gr.addColorStop(0, 'rgba(18,15,12,0.92)'); gr.addColorStop(0.45, 'rgba(35,28,20,0.7)'); gr.addColorStop(0.75, 'rgba(70,58,42,0.3)'); gr.addColorStop(1, 'rgba(70,58,42,0)');
+      g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+      for (let i = 0; i < 60; i++) { const a = rnd() * 6.28, d = 20 + rnd() * 40, r = 1 + rnd() * 3; g.fillStyle = rgba(40, 32, 24, 0.5 + rnd() * 0.4); g.beginPath(); g.arc(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, r, 0, 7); g.fill(); }   // 飛び散った土
+      cache.scorch = c;
+    }
+    const t = new THREE.CanvasTexture(cache.scorch); t.encoding = THREE.sRGBEncoding; return t;
+  }
+  // ---- 要塞のコンクリート（型枠の継ぎ目・雨だれ・欠け）。1枚が約4m四方
+  function concrete() {
+    if (!cache.concrete) {
+      s = 4545; const [c, g] = canvas(256);
+      g.fillStyle = '#c9c6bc'; g.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 5000; i++) { const k = 150 + rnd() * 90; g.fillStyle = rgba(k, k - 3, k - 10, 0.35); g.fillRect(rnd() * 256, rnd() * 256, 1.5, 1.5); }
+      g.strokeStyle = 'rgba(70,66,58,0.55)'; g.lineWidth = 2;
+      for (let y = 0; y <= 256; y += 64) { g.beginPath(); g.moveTo(0, y); g.lineTo(256, y); g.stroke(); }
+      for (let i = 0; i < 14; i++) { const x = rnd() * 256, gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, 'rgba(50,45,38,0.35)'); gr.addColorStop(1, 'rgba(50,45,38,0)'); g.fillStyle = gr; g.fillRect(x, 0, 2 + rnd() * 7, 140 + rnd() * 116); }
+      for (let i = 0; i < 12; i++) { g.fillStyle = 'rgba(90,85,75,0.6)'; g.beginPath(); g.arc(rnd() * 256, rnd() * 256, 2 + rnd() * 5, 0, 7); g.fill(); }   // 弾の当たった欠け
+      cache.concrete = c;
+    }
+    return tex(cache.concrete);
+  }
+
+  return { ground, road, sidewalk, wall, planks, blades, smoke, scorch, concrete };
 })();

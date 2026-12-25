@@ -1,0 +1,44 @@
+// 戦車戦 - ミニマップに任務の目標を描く（範囲のある目標は範囲円、地点は印と短い名前）
+//  拠点防衛の拠点（黄）、偵察・占領の地点（済んだら緑）、撤退先（緑）、車列護衛の目的地（緑）
+//  描く中身は TK.missions.current から読むだけ。通信プレイのゲストも、同期された中身をそのまま描く
+window.TK = window.TK || {};
+
+TK.missionMini = (function () {
+  const YELLOW = '#ffd24a', BLUE = '#49b6ff', GREEN = '#6fe35a';
+  // 範囲円（中を薄く塗る）。小さすぎる円は見えるだけの大きさにする
+  function ring(g, X, Y, s, x, z, r, color, fill) {
+    g.beginPath(); g.arc(X(x), Y(z), Math.max(4, r * s), 0, Math.PI * 2);
+    g.globalAlpha = fill ? 0.28 : 0.14; g.fillStyle = color; g.fill();
+    g.globalAlpha = 0.95; g.lineWidth = 1.6; g.strokeStyle = color; g.stroke();
+    g.globalAlpha = 1;
+  }
+  // 地点の名前（地図は回るので、文字だけ回し戻して読めるようにする）
+  function label(g, X, Y, x, z, text, color, yaw, up) {
+    g.save(); g.translate(X(x), Y(z)); g.rotate(-yaw);
+    g.font = 'bold 10px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.75)'; g.strokeText(text, 0, -(up || 0));
+    g.fillStyle = color; g.fillText(text, 0, -(up || 0));
+    g.restore();
+  }
+  function draw(g, X, Y, s, yaw) {
+    const A = TK.combat.ambush;                                  // 踏んで分かった地雷原（赤）
+    if (A) for (const f of A.fields) if (f.known) { ring(g, X, Y, s, f.x, f.z, f.r, '#ff5540', true); label(g, X, Y, f.x, f.z, '地雷', '#ff5540', yaw); }
+    const M = TK.missions && TK.missions.current;
+    if (!M) return;
+    if (M.kind === 'defend' && M.zone) { ring(g, X, Y, s, M.zone.x, M.zone.z, M.zone.r, YELLOW, true); label(g, X, Y, M.zone.x, M.zone.z, '拠点', YELLOW, yaw, M.zone.r * s < 14 ? M.zone.r * s + 8 : 0); }
+    if ((M.kind === 'recon' || M.kind === 'capture') && M.points) M.points.forEach((p, i) => {
+      const c = p.done ? GREEN : M.kind === 'recon' ? BLUE : YELLOW;
+      ring(g, X, Y, s, p.x, p.z, p.r, c, !p.done);
+      label(g, X, Y, p.x, p.z, p.done ? '済' : (M.kind === 'recon' ? '偵察' : '占領') + (i + 1), c, yaw, p.r * s < 14 ? p.r * s + 8 : 0);   // 小さい円は名前を円の上に
+    });
+    if (M.kind === 'withdraw' && M.exit) { ring(g, X, Y, s, M.exit.x, M.exit.z, M.exit.r, GREEN, true); label(g, X, Y, M.exit.x, M.exit.z, '撤退先', GREEN, yaw, M.exit.r * s + 8); }
+    if (M.kind === 'escort') {
+      // トラックは北の端（z 168 より先）に着けばよい。道の先に目的地の線と印
+      const z = 172, x = TK.world.pathX(z), w = 26;
+      g.strokeStyle = GREEN; g.lineWidth = 2.5; g.beginPath(); g.moveTo(X(x - w), Y(z)); g.lineTo(X(x + w), Y(z)); g.stroke();
+      g.fillStyle = GREEN; g.beginPath(); g.arc(X(x), Y(z), 3.5, 0, Math.PI * 2); g.fill();
+      label(g, X, Y, x, z - 16, '目的地', GREEN, yaw);
+    }
+  }
+  return { draw };
+})();

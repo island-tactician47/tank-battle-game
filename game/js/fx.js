@@ -2,7 +2,8 @@
 window.TK = window.TK || {};
 
 TK.fx = (function () {
-  let scene = null, puffTex = null;
+  let scene = null, puffTex = null, smokeTex = null, flash = null, flashT = 0, scarMat = null;
+  const scars = [];                                       // 地面の焦げ跡（古い物から消す）
   const parts = [], tracers = new Map();
   let tracerGeo, tracerMat, emgMat;
 
@@ -14,13 +15,17 @@ TK.fx = (function () {
     r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.45, 'rgba(255,255,255,0.6)'); r.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = r; g.fillRect(0, 0, 64, 64);
     puffTex = new THREE.CanvasTexture(c);
+    smokeTex = TK.fieldTex.smoke();
+    // 発砲・爆発で周りを一瞬照らす光（いつも置いておき、明るさだけ変える。足し引きすると画面の描き直しが重くなる）
+    flash = new THREE.PointLight(0xffb060, 0, 38, 2); scene.add(flash);
+    scarMat = new THREE.MeshBasicMaterial({ map: TK.fieldTex.scorch(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
     tracerGeo = new THREE.CylinderGeometry(0.07, 0.07, 3.2, 5).rotateX(Math.PI / 2);
     tracerMat = new THREE.MeshBasicMaterial({ color: 0xffd27a, fog: false });
     emgMat = new THREE.MeshBasicMaterial({ color: 0x9fe8ff, fog: false });
   }
   function puff(pos, color, size, life, vel, opt) {
     if (parts.length > 420) return;
-    const m = new THREE.SpriteMaterial({ map: puffTex, color, transparent: true, depthWrite: false, opacity: opt && opt.opacity || 0.9, blending: opt && opt.add ? THREE.AdditiveBlending : THREE.NormalBlending });
+    const m = new THREE.SpriteMaterial({ map: opt && opt.add || size < 0.6 ? puffTex : smokeTex, color, rotation: Math.random() * 6.28, transparent: true, depthWrite: false, opacity: opt && opt.opacity || 0.9, blending: opt && opt.add ? THREE.AdditiveBlending : THREE.NormalBlending });
     const s = new THREE.Sprite(m);
     s.position.copy(pos); s.scale.setScalar(size);
     scene.add(s);
@@ -29,10 +34,24 @@ TK.fx = (function () {
   const R = k => (Math.random() - 0.5) * k;
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
+  function light(pos, power) { if (power > flash.intensity) { flash.position.copy(pos); flash.intensity = power; flashT = 0; } }
+  // 地面の焦げ跡: 地形に沿わせた小さな板
+  function scar(pos, r) {
+    const W = TK.world; if (!W || !scarMat) return;
+    const g = new THREE.PlaneGeometry(r * 2, r * 2, 3, 3).rotateX(-Math.PI / 2).rotateY(Math.random() * 6.28), q = g.attributes.position;
+    for (let i = 0; i < q.count; i++) q.setY(i, W.height(pos.x + q.getX(i), pos.z + q.getZ(i)) + 0.05);
+    const m = new THREE.Mesh(g, scarMat); m.position.set(pos.x, 0, pos.z); m.renderOrder = 1; scene.add(m); scars.push(m);
+    if (scars.length > 40) { const o = scars.shift(); scene.remove(o); o.geometry.dispose(); }
+  }
   function muzzle(pos, dir, big) {
     puff(pos.clone().addScaledVector(dir, 0.4), 0xffd070, 3.2 * big, 0.09, null, { add: true });
     puff(pos.clone().addScaledVector(dir, 1.2), 0xff8a30, 2.2 * big, 0.14, null, { add: true });
+    puff(pos.clone().addScaledVector(dir, 2.4), 0xffe0a0, 1.4 * big, 0.07, null, { add: true });
     for (let i = 0; i < 7; i++) puff(pos.clone().addScaledVector(dir, i * 0.35), 0xb9b2a4, 1.2 * big, 1.1 + Math.random(), V(dir.x * (7 - i) + R(2), 0.5 + R(1), dir.z * (7 - i) + R(2)), { opacity: 0.55 });
+    // 砲口の下の地面から舞い上がる砂ぼこり（爆風）
+    const W = TK.world, g = pos.clone().addScaledVector(dir, 2.5);
+    if (W) { g.y = W.height(g.x, g.z) + 0.6; for (let i = 0; i < 6; i++) { const a = Math.random() * 6.28; puff(g, 0xa8987a, 1.3 * big, 1.2 + Math.random() * 0.6, V(Math.cos(a) * 6 + dir.x * 4, 0.6, Math.sin(a) * 6 + dir.z * 4), { opacity: 0.4, grow: 2.2 }); } }
+    light(pos.clone().addScaledVector(dir, 1.5), 5 * big);
   }
   // 電磁砲の発射: 青白い閃光と、砲身のまわりに散る火花
   function emg(pos, dir) {
@@ -43,7 +62,10 @@ TK.fx = (function () {
   function impact(pos, kind) {
     if (kind === 'ground') {
       for (let i = 0; i < 10; i++) puff(pos, 0x8a7656, 1.2 + Math.random(), 0.9 + Math.random() * 0.6, V(R(7), 2 + Math.random() * 7, R(7)), { gravity: 9, opacity: 0.85 });
+      for (let i = 0; i < 8; i++) puff(pos, 0x3e3226, 0.45, 0.7 + Math.random() * 0.5, V(R(10), 5 + Math.random() * 9, R(10)), { gravity: 22, grow: 0, opacity: 1 });   // 飛び散る土の塊
+      puff(pos, 0x6e6250, 2.2, 2.4, V(R(1), 1.2, R(1)), { opacity: 0.5, grow: 2.2 });     // 残って流れる土煙
       puff(pos, 0xffa040, 3, 0.12, null, { add: true });
+      scar(pos, 1.4 + Math.random() * 0.8); light(pos, 2.5);
     } else {
       puff(pos, 0xfff0b0, kind === 'bounce' || kind === 'armor' ? 1.8 : 3.8, 0.12, null, { add: true });
       for (let i = 0; i < 14; i++) puff(pos, 0xffc060, 0.3, 0.3 + Math.random() * 0.3, V(R(22), R(16) + 4, R(22)), { add: true, grow: 0, gravity: 18 });
@@ -51,7 +73,12 @@ TK.fx = (function () {
     }
   }
   function explode(pos) {
-    for (let i = 0; i < 12; i++) puff(pos.clone().add(V(R(2), R(1) + 1.5, R(2))), i % 2 ? 0xff9a30 : 0xffd060, 3 + Math.random() * 3, 0.35 + Math.random() * 0.3, V(R(6), 2 + R(5), R(6)), { add: true });
+    light(pos.clone().setY(pos.y + 3), 9); scar(pos, 4.2);
+    for (let i = 0; i < 14; i++) { const a = i / 14 * 6.28; puff(pos.clone().setY(pos.y + 0.5), 0x9a8a6c, 2.2, 1.4, V(Math.cos(a) * 14, 0.4, Math.sin(a) * 14), { opacity: 0.45, grow: 2 }); }   // 地を這う爆風の輪
+    for (let i = 0; i < 6; i++) puff(pos.clone().add(V(0, 2, 0)), 0x1c1915, 3, 6 + Math.random() * 3, V(R(2), 4 + Math.random() * 2, R(2)), { opacity: 0.7, grow: 3 });           // 高く上る黒煙
+    // 火の玉: 光る芯は少なめにして白く飛ばないようにし、まわりは濃い橙の炎で形を見せる
+    for (let i = 0; i < 5; i++) puff(pos.clone().add(V(R(1.5), R(1) + 1.5, R(1.5))), 0xff9a30, 2.2 + Math.random() * 1.5, 0.25 + Math.random() * 0.2, V(R(5), 2 + R(4), R(5)), { add: true, opacity: 0.7 });
+    for (let i = 0; i < 9; i++) puff(pos.clone().add(V(R(3), R(1.5) + 1.8, R(3))), i % 3 ? 0xe8661a : 0xc23a0c, 2.5 + Math.random() * 2.5, 0.45 + Math.random() * 0.35, V(R(7), 3 + R(5), R(7)), { opacity: 0.95, grow: 1.2 });
     for (let i = 0; i < 16; i++) puff(pos.clone().add(V(R(2), 1.5, R(2))), 0x26221e, 2.5 + Math.random() * 2, 2 + Math.random() * 2, V(R(5), 2 + Math.random() * 5, R(5)), { opacity: 0.75 });
     for (let i = 0; i < 20; i++) puff(pos.clone().add(V(0, 1.5, 0)), 0xffb040, 0.35, 0.8 + Math.random(), V(R(24), 6 + Math.random() * 14, R(24)), { add: true, grow: 0, gravity: 20 });
   }
@@ -59,6 +86,7 @@ TK.fx = (function () {
   function dust(pos, color) { puff(pos, color, 1.0, 0.9, V(R(1), 0.7, R(1)), { opacity: 0.35, grow: 2.5 }); }
 
   function update(dt, shells) {
+    if (flash && flash.intensity > 0) { flashT += dt; flash.intensity = Math.max(0, flash.intensity * Math.pow(0.0005, dt) - dt * 2); }
     for (let i = parts.length - 1; i >= 0; i--) {
       const p = parts[i];
       p.age += dt;
@@ -86,6 +114,8 @@ TK.fx = (function () {
     parts.length = 0;
     for (const m of tracers.values()) scene.remove(m);
     tracers.clear();
+    for (const o of scars) { scene.remove(o); o.geometry.dispose(); }
+    scars.length = 0; if (flash) flash.intensity = 0;
   }
   return { init, muzzle, emg, impact, explode, smoke, dust, update, clear, puff, count: () => parts.length };
 })();

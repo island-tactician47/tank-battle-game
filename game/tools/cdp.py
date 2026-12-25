@@ -1,5 +1,5 @@
 # ヘッドレス Edge を DevTools プロトコルで操作する小さな道具（要 websockets）
-import asyncio, base64, json, pathlib, shutil, subprocess, tempfile, urllib.request
+import asyncio, base64, json, os, pathlib, shutil, subprocess, tempfile, urllib.request
 import websockets
 
 EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
@@ -8,7 +8,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 class Page:
     def __init__(self, port=9339):
-        self.port, self.n, self.logs = port, 0, []
+        self.port, self.n, self.logs = int(os.environ.get('TK_PORT') or port), 0, []   # TK_PORT: 同時に動かす別の作業とぶつけないとき
 
     async def __aenter__(self):
         self.profile = tempfile.mkdtemp(prefix="tankcdp")

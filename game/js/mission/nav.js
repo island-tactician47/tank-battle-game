@@ -2,11 +2,13 @@
 window.TK = window.TK || {};
 
 TK.nav = (function () {
-  const CELL = 8, R = 3.5;
+  let CELL = 8, R = 3.5;
   let n = 0, half = 0, wall = null;                              // wall が null なら使わない
   const clear = () => { wall = null; };
   // 戦場に壁を置き終わってから呼ぶ
-  function build() {
+  // cell・r は格子の細かさと車両の太さ（省略時は要塞の値。史実の固定地図は町の道に合わせて細かくする）
+  function build(cell, r) {
+    CELL = cell || 8; R = r || 3.5;
     const W = TK.world;
     half = W.HALF; n = Math.ceil(half * 2 / CELL);
     wall = new Uint8Array(n * n);
