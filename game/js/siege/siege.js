@@ -6,8 +6,7 @@ TK.siege = (function () {
   const K = TK.campaign, D = TK.CAMPAIGN;
   const ERAS = ['ww2', 'cold', 'modern'];
   const GAUGE = { win: 12, lose: 6, max: 400 };
-  // 改造（車庫の1両ごと）。迎撃戦は8段まで、キャンペーンは3段目まで効く
-  // 改造（車庫の1両ごと、50段までは1段で1%、限界突破した51段目からは0.5%）。上限はなく、迎撃戦では全段、キャンペーンでは10段まで効く
+  // 改造（車庫の1両ごと、50段までは1段で1%、限界突破した51段目からは0.5%）。上限はなく、迎撃戦でもキャンペーンでも全段効く
   const UPGRADES = { reload: { name: '装填', note: '撃てる回数が増える' }, power: { name: '火力', note: '威力と貫徹が上がる' }, armor: { name: '防御', note: '耐久が上がる。1段ごとに機動が0.5%下がる' }, speed: { name: '機動', note: '速度と旋回が上がる（防御で下がった分を差し引いて+100%まで）' } };
   const BREAK_AT = 50, SPEED_MAX = 100, LEVEL_LIMIT = 100000;
   const pct = lv => Math.min(lv, BREAK_AT) + Math.max(0, lv - BREAK_AT) * 0.5;      // lv 段で何%上がるか
@@ -31,13 +30,15 @@ TK.siege = (function () {
   // 1波の敵は少しずつ出る（batch 両ずつ every 秒ごと。全部倒せばすぐ次）。lo・hi は車両の強さの範囲がゲージで上がる幅
 
   // ---- 限定車両: 敵専用の装輪戦車と自走砲。勲章と交換する（資金では買えない・売れない）
-  const COST = { wheeled: { ww2: 30, cold: 45, modern: 60 }, spg: { ww2: 40, cold: 60, modern: 80 } };
+  const COST = { wheeled: { ww2: 30, cold: 45, modern: 60 } };      // 自走砲の勲章は戦力の順（stock.js の price）
   const limited = () => TK.FOE_TANKS.filter(t => t.foe === 'wheeled' || t.foe === 'spg');
-  const price = id => { const t = TK.byId[id]; return t && COST[t.foe] ? COST[t.foe][t.era] : undefined; };
+  const price = id => { const t = TK.byId[id]; return t && COST[t.foe] ? COST[t.foe][t.era] : TK.stock ? TK.stock.price(id) : undefined; };
+  // 勲章ショップに並ぶもの全部: 前からの限定車両と、在庫から入れた車両
+  const medalShop = () => limited().concat(TK.stock ? TK.stock.medalList() : []);
 
   // 交換できるのは、キャンペーンでその車両が敵に出る面をクリアしてから
   const needs = id => D.STAGES.findIndex(s => s.foes.includes(id)) + 1;      // 面の番号（1から）
-  const released = id => needs(id) > 0 && K.state().cleared >= needs(id);
+  const released = id => (TK.stock && TK.stock.isStock(id)) || (needs(id) > 0 && K.state().cleared >= needs(id));   // 在庫の車両は条件なし
 
   const gauge = () => K.state().gauge;
   const medals = () => K.state().medals;
@@ -49,7 +50,7 @@ TK.siege = (function () {
     if (!released(id)) return 'キャンペーンの' + needs(id) + '面をクリアすると交換できます';
     if (st.garage.some(g => g.id === id)) return 'もう持っています';
     if (st.medals < p) return '勲章が足りません';
-    st.medals -= p; st.garage.push({ uid: 'g' + st.next++, id }); K.save(); return true;
+    st.medals -= p; st.garage.push({ uid: 'g' + st.next++, id, md: 1 }); K.save(); return true;      // md: 勲章で交換した（売れない）
   }
   const level = (g, key) => (g.mod && g.mod[key]) || 0;
   // count 段まで、勲章が足りるだけ上げる
@@ -141,9 +142,11 @@ TK.siege = (function () {
     const st = K.state(), team = K.team(), me = K.tankOf(st.player), seed = Math.floor(Math.random() * 1e9) + 1;
     let s = seed % 2147483646 + 1; const rand = () => (s = s * 48271 % 2147483647) / 2147483647; rand(); rand();
     const stage = (forced && forced.stage) || STAGES[Math.floor(rand() * STAGES.length)];
-    const waves = makeWaves(st.gauge, stage, rand);
+    let waves = makeWaves(st.gauge, stage, rand);
+    if (TK.stock) waves = TK.stock.swapWaves(waves, seed);            // 一部の敵を、同じ時代で戦力の近い在庫の車両に置き換える
     return {
       mode: 'team', stage, difficulty: 'easy', tank: me.id, size: 1 + team.length, mission: 'siege', seed, siege: { gauge: st.gauge }, waves, waveSec: WAVE_SEC, batch: TUNE.batch, every: TUNE.every, heal: TUNE.heal,
+      alt: TK.stock ? TK.stock.lastAlt : {},                          // 置き換えた車両 → 元の車両（読めないときに戻す）
       roster: {
         playerMod: me.mod,
         allies: team.map(c => { const g = K.tankOf(c.tank); return { id: g.id, mod: g.mod, crew: c.uid, level: K.level(c), skill: D.skill(K.level(c)) }; }),
@@ -177,5 +180,5 @@ TK.siege = (function () {
   // 改造に使った勲章の合計と、売ったときに戻る数（半分・端数は切り捨て）
   const spent = g => Object.keys(UPGRADES).reduce((n, k) => n + priceOf(0, level(g, k)), 0);
   const refund = g => Math.floor(spent(g) / 2);
-  return { spent, refund, needs, released, GAUGE, UPGRADES, BREAK_AT, pct, LEVEL_LIMIT, maxOf, move, costOf, priceOf, STAGES, COMPS, TIER_NAME, limited, price, gauge, medals, tier, trade, level, upgrade, makeWaves, mixAt, settle, battleOpt, begin, finish };
+  return { spent, refund, needs, released, GAUGE, UPGRADES, BREAK_AT, pct, LEVEL_LIMIT, maxOf, move, costOf, priceOf, STAGES, COMPS, TIER_NAME, limited, medalShop, price, gauge, medals, tier, trade, level, upgrade, makeWaves, mixAt, settle, battleOpt, begin, finish };
 })();

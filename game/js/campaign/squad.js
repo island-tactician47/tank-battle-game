@@ -64,7 +64,7 @@ TK.squad = (function () {
       const d = t.pos.distanceTo(o.pos);
       if (o.pos.distanceTo(from) > reach) continue;
       const vis = d < 260 && api.canSee(t, o);
-      let sc = d * (vis ? 1 : 2.6) * (o === ai.target ? 0.8 : 1) * (o === ai.hitBy ? 0.6 : 1) * (t.smart ? TK.smartAI.pref(t, o, B) : 1);
+      let sc = d * (vis ? 1 : 2.6) * (t.spec.atgm && d < t.spec.atgm.min + 12 ? 3 : 1) * (o === ai.target ? 0.8 : 1) * (o === ai.hitBy ? 0.6 : 1) * (t.smart ? TK.smartAI.pref(t, o, B) : 1);
       if (wise) {
         if (lead.lastHitBy === o && lead.lastHitAt > B.time - 5) sc *= 0.35;   // 隊長を守る
         if (o === lt) sc *= 0.5;                                               // 隊長の目標へ集中射撃

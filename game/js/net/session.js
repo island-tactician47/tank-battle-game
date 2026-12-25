@@ -7,7 +7,7 @@ TK.net = TK.net || {};
 TK.net.session = (function () {
   const L = TK.net.link, C = TK.net.codec, V3 = THREE.Vector3;
   const SNAP_SEC = 0.05, INPUT_SEC = 1 / 30, LOST_SEC = 3, HOST_LOST_SEC = 6, MAX_PLAYERS = 8;
-  const RELAY = ['spawn', 'remove', 'fire', 'impact', 'hit', 'kill', 'wave', 'cleared', 'objective', 'artyFire', 'artyBoom'];
+  const RELAY = ['spawn', 'remove', 'fire', 'impact', 'hit', 'kill', 'wave', 'cleared', 'objective', 'artyFire', 'artyBoom', 'atgm', 'burst'];
   const S = { role: null, room: '', link: null, me: '', host: '', players: [], setup: null, inGame: false, opt: null, on: {} };
   const tell = (name, a) => { if (S.on[name]) S.on[name](a); };
   let helloTimer = 0;
@@ -45,7 +45,7 @@ TK.net.session = (function () {
     if (S.link) { S.link.send({ type: 'bye' }); S.link.close(); }
     clearInterval(helloTimer);
     endGame();
-    Object.assign(S, { role: null, link: null, players: [], host: '', inGame: false });
+    Object.assign(S, { role: null, link: null, players: [], host: '', inGame: false, preparing: false });
   }
   const lobby = () => { S.link.send({ type: 'lobby', players: S.players, setup: S.setup }); tell('lobby', S); };
   function setSetup(patch) { if (S.role !== 'host') return; Object.assign(S.setup, patch); lobby(); }
@@ -58,7 +58,7 @@ TK.net.session = (function () {
 
   function hostMsg(m) {
     const p = S.players.find(x => x.peer === m.from);
-    if (m.type === 'hello' && !p && !S.inGame && S.players.length < MAX_PLAYERS) {
+    if (m.type === 'hello' && !p && !S.inGame && !S.preparing && S.players.length < MAX_PLAYERS) {
       S.players.push({ peer: m.from, name: String(m.name || 'ゲスト').slice(0, 12), tank: TK.byId[m.tank] ? m.tank : S.players[0].tank, team: S.players.length % 2 });
       lobby();
     } else if (m.type === 'hello' && p) lobby();
@@ -84,8 +84,14 @@ TK.net.session = (function () {
     const why = M.check(S.setup, S.players);
     if (why) return why;
     const opt = M.build(S.setup, S.players);
-    S.link.send({ type: 'start', opt });
-    tell('start', opt);
+    const send = () => { S.link.send({ type: 'start', opt }); tell('start', opt); };
+    // 読めない車両の置き換えは、配る前にホストで済ませる（ゲストと顔ぶれをそろえる）
+    //  読む間は新しい参加を受けない。部屋を出て作り直したら、古い設定は配らない
+    if (S.preparing) return null;
+    if (TK.stock && TK.stock.need(opt).length) {
+      const link = S.link; S.preparing = true;
+      TK.stock.prepare(opt).then(() => { if (S.link !== link) return; S.preparing = false; if (S.role === 'host' && !S.inGame) send(); });
+    } else send();
     return null;
   }
 
@@ -243,7 +249,7 @@ TK.net.session = (function () {
     for (const s of m.sh) {
       let o = shells.get(s[0]);
       if (!o) { o = { pos: new V3(), vel: new V3(), from: tankOf(s[7]) || null }; shells.set(s[0], o); }
-      o.pos.set(s[1], s[2], s[3]); o.vel.set(s[4], s[5], s[6]); live.add(s[0]);
+      o.pos.set(s[1], s[2], s[3]); o.vel.set(s[4], s[5], s[6]); o.guide = !!s[8]; live.add(s[0]);
     }
     for (const k of shells.keys()) if (!live.has(k)) shells.delete(k);
     B.shells = Array.from(shells.values());
@@ -296,7 +302,8 @@ TK.net.session = (function () {
       else place(t, b.r);
       if (!t.dead && Math.abs(t.v) > 1) TK.world.crush(t.pos.x, t.pos.z, t.radius, t.heading);   // 木や塀を倒すのもホストと同じに
     }
-    for (const s of B.shells) { s.vel.y -= 9.8 * dt; s.pos.addScaledVector(s.vel, dt); }
+    for (const s of B.shells) { if (!s.guide) s.vel.y -= 9.8 * dt;     // 誘導中のミサイルは落ちない
+      s.pos.addScaledVector(s.vel, dt); }
     for (const a of B.arty) a.t += dt;
   }
 

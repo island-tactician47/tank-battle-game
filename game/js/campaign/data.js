@@ -10,7 +10,13 @@ TK.CAMPAIGN = (function () {
   //  すぐ上位の戦車が使えないように、購入代は賞金より強くインフレさせる
   function power(t) {
     const front = (t.armor[0] + t.armor[3]) / 2, side = (t.armor[1] + t.armor[4]) / 2;
-    return Math.pow(t.pen, 0.8) * 14 + Math.pow(front, 0.8) * 10 + side * 6 + t.hp * 4 + t.kmh * 10 + 60 / t.reload * 60;
+    const body = Math.pow(front, 0.8) * 10 + side * 6 + t.hp * 4 + t.kmh * 10;
+    if (t.arty) {      // 曲射と斉射: 有効威力 S = 威力×発射数×当たる割合×(爆風の半径/7)、M = 毎分の S。戦車の主砲と同じ大きさになる係数
+      //  当たる割合は自走砲1。斉射は散らばる円（半径 spread）のうち爆風の半径に入る面積の割合（6/13 の2乗 = 約0.21）
+      const a = t.arty, S = a.dmg * (a.n ? a.n * Math.pow(a.r / a.spread, 2) : 1) * (a.r / 7);
+      return body + 12 * S + 5 * S * 60 / t.reload;
+    }
+    return body + Math.pow(t.pen, 0.8) * 14 + 60 / t.reload * 60;
   }
   const ANCHORS = [['chiha', 800], ['m4', 3000], ['tiger', 9000], ['tiger2', 18000], ['t72', 45000], ['t90jp', 80000], ['leo2', 150000]]
     .map(([id, yen]) => [power(TK.byId[id]), Math.log(yen)]);

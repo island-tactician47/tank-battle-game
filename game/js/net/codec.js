@@ -36,7 +36,7 @@ TK.net.codec = (function () {
     obs0.forEach((o, i) => { if (o.broken) broken.push(i); });
     return Object.assign({
       tk: B.tanks.map(tankRow),
-      sh: B.shells.map(s => [idOf(s), r2(s.pos.x), r2(s.pos.y), r2(s.pos.z), r2(s.vel.x), r2(s.vel.y), r2(s.vel.z), s.from ? s.from.nid : 0]),
+      sh: B.shells.map(s => [idOf(s), r2(s.pos.x), r2(s.pos.y), r2(s.pos.z), r2(s.vel.x), r2(s.vel.y), r2(s.vel.z), s.from ? s.from.nid : 0, s.guide ? 1 : 0]),
       ar: B.arty.map(a => [idOf(a), r2(a.x), r2(a.z), r3(a.t), a.dur, r2(a.sx), r2(a.sy), r2(a.sz), a.salvo ? idOf(a.salvo) : 0, a.r || 0]),
       br: broken, st
     }, extra);

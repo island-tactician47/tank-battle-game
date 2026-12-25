@@ -113,15 +113,18 @@ TK.game = (function () {
     B.on.remove = t => { const v = views.get(t); if (v) { drop(v); views.delete(t); } };
     const vol = p => Math.max(0, 1 - camera.position.distanceTo(p) / 320);
     B.on.fire = (t, pos, dir) => {
-      const big = t.spec.foe === 'fort' || t.spec.foe === 'train' || t.spec.foe === 'dora';
+      const big = t.spec.foe === 'fort' || t.spec.foe === 'train' || t.spec.foe === 'dora' || !!TK.HE.table[t.id] && t.spec.cal >= 150;
       if (t.spec.emg) { FX.emg(pos, dir); A.rail(t.isPlayer ? 1 : vol(pos)); return; }
+      if (t.spec.atgm) { FX.muzzle(pos, dir, 0.7); A.rocket(t.isPlayer ? 1 : vol(pos)); return; }
       FX.muzzle(pos, dir, (0.6 + t.spec.cal / 160) * (big ? 1.6 : 1));
       if (big) A.heavy(Math.max(0.3, vol(pos))); else A.cannon(t.isPlayer ? 1 : vol(pos) * 0.8);
     };
     B.on.impact = (p, kind) => {
       FX.impact(p, kind);
-      if (kind === 'ground' || kind === 'water') A.thud(vol(p)); else A.clang(vol(p));
+      if (kind === 'ground' || kind === 'water' || kind === 'dud') A.thud(vol(p)); else A.clang(vol(p));
     };
+    // 対戦車ミサイルが撃てない・不発の理由（本人にだけ出す）
+    B.on.atgm = (t, why) => { if (t.isPlayer) say(why === 'move' ? '停車してから撃つ' : '近すぎて不発（最短射程 ' + t.spec.atgm.min + 'm）', 'bounce'); };
     B.on.shipHit = (from, r) => {
       if (!from.isPlayer) return;
       say(r.gone ? '壊れた履帯（効かない）' : (r.far ? '遠すぎて効かない' : { pen: '命中！', partial: '浅い', bounce: '弾かれた' }[r.kind]) + ' ' + r.part.name + (r.dmg ? ' −' + r.dmg : ''), r.kind);
@@ -139,15 +142,21 @@ TK.game = (function () {
       const hv = views.get(t); if (hv) TK.hitfx.mark(hv, t, r);
       const face = { front: '正面', side: '側面', rear: '背面', top: '上面' }[r.face];
       const word = { pen: '貫通！', partial: '浅い', bounce: '跳弾' }[r.kind];
-      if (from.isPlayer) { t.shotAt = B.time; }
-      if (from.isPlayer) say(word + ' ' + face + ' −' + r.dmg, r.kind);
+      if (from.isPlayer && t.team !== from.team) { t.shotAt = B.time; say(word + ' ' + face + ' −' + r.dmg, r.kind); }
+      else if (from.isPlayer && t !== from) say('味方を爆風に巻き込んだ −' + r.dmg, 'bounce');
       if (t.isPlayer && !r.ram) {
         const same = salvoHit.from === from && B.time - salvoHit.at < 2;               // 斉射の連続した被弾は合計で出す
         salvoHit = { from, at: B.time, dmg: (same ? salvoHit.dmg : 0) + r.dmg };
-        say(from.spec.name + (from.spec.blast ? 'に巻き込まれた −' : (r.arty ? ' の砲撃' : ' の弾') + 'を受けた −') + salvoHit.dmg, 'pen');   // 何にやられたかを必ず出す
+        say((t === from ? '自分の爆風に巻き込まれた −' : from.spec.name + (from.spec.blast || r.own ? 'に巻き込まれた −' : (r.arty ? ' の砲撃' : ' の弾') + 'を受けた −')) + salvoHit.dmg, 'pen');   // 何にやられたかを必ず出す
         hurtTimer = 1.2;
         hurtAng = Math.atan2(from.pos.x - t.pos.x, from.pos.z - t.pos.z);
       }
+    };
+    // 大口径榴弾の炸裂（口径に合わせて大きく。予告の印は出さない）
+    B.on.burst = (from, p, r) => {
+      FX.burst(p, r);
+      const v = Math.max(0.3, vol(p));
+      if (r >= 6) { A.boom(v); A.boom(v); shake = Math.max(shake, 0.5 * v); } else if (r >= 3.5) A.boom(v); else A.heavy(v);
     };
     // 自走砲: 撃った音と煙。落ちる所の印や文字の警告は出さない。弾と音で分かるようにする
     B.on.artyFire = a => {
@@ -156,18 +165,19 @@ TK.game = (function () {
       if (!(a.from && a.from.offMap)) TK.foeView.launch(FX, at);                  // 地図の外の砲は発砲炎を出さない
       A.heavy(Math.max(0.35, vol(at)));
     };
-    B.on.artyBoom = a => { TK.foeView.boom(FX, a); const v = Math.max(0.3, vol(TK.foeView.point(a))); if (a.salvo) A.thud(v); else A.boom(v); };
+    B.on.artyBoom = a => { TK.foeView.boom(FX, a); const v = Math.max(0.3, vol(TK.foeView.point(a))); if (a.salvo) A.thud(v); else A.boom(v); if (TK.foeView.big(a)) { A.boom(v); shake = Math.max(shake, 0.5 * v); } };
     B.on.kill = (t, from) => {
       FX.explode(t.pos.clone()); A.boom(t.isPlayer ? 1 : vol(t.pos));
       const v = views.get(t);
       if (v) {
         for (const m of v.meshes) m.material = wreck;
         if (v.wreck) v.wreck(wreck);                        // 艦砲塔の砲台は足した形も焼けた色にする
-        v.turret.rotation.z = (Math.random() - 0.5) * 0.25; v.turret.position.y += 0.06; v.gun.rotation.x = 0.12;
+        if (!TK.models.fixedHouse(t.id)) { v.turret.rotation.z = (Math.random() - 0.5) * 0.25; v.turret.position.y += 0.06; }
+        v.gun.rotation.x = 0.12;
         v.marker.visible = false;
         TK.hitfx.kill(v, t);
       }
-      feed((from.isPlayer ? '★ ' : '') + from.spec.name + ' → ' + t.spec.name + ' 撃破', t.team === 0 ? 'bad' : 'good');
+      feed((from.isPlayer && t.team !== from.team ? '★ ' : '') + from.spec.name + ' → ' + t.spec.name + ' 撃破', t.team === 0 ? 'bad' : 'good');
     };
     B.on.wave = (n, count) => banner(B.mission ? '敵の増援 ' + count + ' 両が北から来る！' : '第' + n + 'ウェーブ　敵 ' + count + ' 両', 2.4);
     B.on.blast = p => {                                              // 橋の爆破
@@ -236,7 +246,19 @@ TK.game = (function () {
 
   // ------------------------------------------------ 開始と終了
   // opt.campaign があればキャンペーンの出撃（sel は自由戦の選択なので書き換えない）
+  // 在庫の車両が出る戦いは、遠景を読み終えてから始める。読む物がなければ、すぐ始まる
+  let waiting = 0;
   function start(opt) {
+    const ticket = ++waiting;
+    const what = opt || { tank: sel.tank };
+    if (TK.stock && TK.stock.need(what).length) {
+      const screens = () => ['menu', 'camp', 'hist', 'siege', 'result'].map(i => $(i).hidden).join(), was = screens();
+      TK.stock.prepare(what, !!(opt && opt.net && opt.net.role === 'guest')).then(() => { if (ticket === waiting && (net || opt && opt.net || screens() === was)) begin(opt); });
+      return;
+    }
+    begin(opt);
+  }
+  function begin(opt) {
     net = opt && opt.net || null;
     if (net) camp = net.reward ? opt : null;              // 通信プレイ: 報酬はホストだけ（net/ui.js が決める）
     else if (opt && (opt.campaign || opt.history || opt.siege)) camp = opt; else if (opt) { camp = null; Object.assign(sel, opt); }
@@ -272,6 +294,7 @@ TK.game = (function () {
   }
   // キャンペーン中はキャンペーンの画面へ戻る（main のときはモード選択のメニューへ）
   function toMenu(main) {
+    waiting++;
     keepResult();
     if (net) { net = null; camp = null; TK.net.session.endGame(); stop(); TK.netUI.open(); return; }   // 通信プレイは部屋の画面へ
     const c = camp; camp = null; stop();
@@ -299,8 +322,8 @@ TK.game = (function () {
         : camp.siege ? TK.siegeUI.result(TK.siege.finish(B)) : TK.campaignUI.result(TK.campaign.finish(B, camp.campaign.stage)));
     }
     // 撃破されたときは、何にやられたかを結果にも出す
-    const P = B.player, by = P && P.dead && P.lastHitBy;
-    if (by && by.spec) $('resText').insertAdjacentHTML('afterbegin', (P.ramHit !== undefined && P.ramHit === P.lastHitAt ? by.spec.name + ' に轢かれて' : by.spec.name + (by.spec.blast ? 'に巻き込まれて' : (by.spec.arty ? ' の砲撃' : ' の弾') + 'で')) + '撃破された<br>');
+    const P = B.player, by = P && P.dead && (P.ownBlast || P.lastHitBy);
+    if (by && by.spec) $('resText').insertAdjacentHTML('afterbegin', (by === P ? '自分の爆風に巻き込まれて' : P.ownBlast ? by.spec.name + ' の爆風に巻き込まれて' : P.ramHit !== undefined && P.ramHit === P.lastHitAt ? by.spec.name + ' に轢かれて' : by.spec.name + (by.spec.blast ? 'に巻き込まれて' : (by.spec.arty ? ' の砲撃' : ' の弾') + 'で')) + '撃破された<br>');
     C.unlock();
     $('result').hidden = false;
     A.engine(-1);
@@ -325,6 +348,7 @@ TK.game = (function () {
   // ------------------------------------------------ 照準カメラ
   const look = new V3();
   let aimed = null;                        // 照準の先にある戦車
+  let hissT = 0;                           // ミサイルの飛ぶ音を鳴らす間隔
   function aimPoint(t) {
     const from = camera.position, start = from.distanceTo(t.pos) + 3;
     const a = from.clone().addScaledVector(look, C.state.scope ? 4 : start), b = from.clone().addScaledVector(look, B.yamato ? 1000 : 600);
@@ -430,8 +454,7 @@ TK.game = (function () {
       TK.models.detail(v, camera.position.distanceTo(t.pos) < Math.min(t === aimed ? Infinity : nearLimit, (camera.fov < 40 ? 160 : 55) + (v.detailed ? 10 : 0)));   // 照準先は上限の外
       if (!t.dead) {
         if (v.tread) roll(v, t);                      // 近くの車両だけ履帯を回す
-        v.turret.rotation.y = t.ty;
-        v.gun.rotation.x = -t.pitch;
+        TK.models.lay(v, t.ty, t.pitch, TK.models.fixedHouse(t.id));
         v.barrel.position.z = -t.recoil * t.recoil * 0.45;
         if (emitDust && Math.abs(t.v) > 2 && camera.position.distanceTo(t.pos) < 120) {
           const back = new V3((Math.random() - 0.5) * t.spec.W, 0.3, -t.spec.L / 2 * Math.sign(t.v)).applyQuaternion(t.quat).add(t.pos);
@@ -456,17 +479,18 @@ TK.game = (function () {
     const load = 1 - p.reload / p.reloadMax;
     $('fire').style.setProperty('--load', (load * 360) + 'deg');
     $('fire').classList.toggle('ready', p.reload <= 0);
-    $('fireText').textContent = p.reload <= 0 ? '発射' : p.reload.toFixed(1);
+    const msl = p.spec.atgm, flying = msl && B.shells.some(s => s.from === p && s.guide), moving = msl && Math.abs(p.v) > 0.5;
+    $('fireText').textContent = flying ? '誘導中' : p.reload > 0 ? p.reload.toFixed(1) : moving ? '停車' : '発射';
     // 砲が今向いている先
     const g = $('gunmark');
     if (!p.dead) {
       const m = B.muzzlePoint(p), d = Math.max(8, m.pos.distanceTo(p.input.aim)), tm = d / p.spec.shell;
-      const end = m.pos.clone().addScaledVector(m.dir, d); end.y -= 4.9 * tm * tm;
+      const end = m.pos.clone().addScaledVector(m.dir, d); if (!msl) end.y -= 4.9 * tm * tm;
       end.project(camera);
       g.style.display = end.z < 1 ? 'block' : 'none';
       g.style.left = (end.x * 0.5 + 0.5) * innerWidth + 'px';
       g.style.top = (-end.y * 0.5 + 0.5) * innerHeight + 'px';
-      g.classList.toggle('on', p.off < 0.02 && p.reload <= 0);      // 緑は、狙いが定まって装填も済んだとき
+      g.classList.toggle('on', p.off < 0.02 && p.reload <= 0 && !flying && !moving);      // 緑は、狙いが定まって装填も済んだとき
     } else g.style.display = 'none';
     $('cross').style.display = p.dead ? 'none' : 'block';
     $('spectate').hidden = !(p.dead && B.state === 'fight');
@@ -528,6 +552,14 @@ TK.game = (function () {
         A.whistle(a.dur - a.t, 1 - d / 90, d < 1 ? 0 : -Math.sin(Math.atan2(dx, dz) - cam.yaw));
       }
       FX.update(dt, B.shells);
+      // ミサイルの飛ぶ音: 自分の戦車からの距離で大きさ、向きで左右
+      if ((hissT -= dt) <= 0 && B.player) {
+        hissT = 0.2;
+        for (const s of B.shells) if (s.from && s.from.spec.atgm) {
+          const dx = s.pos.x - B.player.pos.x, dz = s.pos.z - B.player.pos.z, d = Math.hypot(dx, dz);
+          A.hiss(1 - d / 220, d < 1 ? 0 : -Math.sin(Math.atan2(dx, dz) - cam.yaw));
+        }
+      }
       hud(dt);
       const p = B.player;
       A.engine(p && !p.dead && B.state === 'fight' ? Math.min(1, Math.abs(p.v) / p.spec.speed + Math.abs(p.input.steer) * 0.3) : -1);
@@ -549,7 +581,8 @@ TK.game = (function () {
     if (showId !== sel.tank || (show && !show.root.parent)) {
       if (show) dropShow();
       show = TK.models.build(sel.tank); showId = sel.tank; scene.add(show.root);
-      TK.models.loadNear(sel.tank);
+      const id = sel.tank, rough = TK.models.proto(id).fallback;
+      TK.models.loadNear(id).then(() => { if (rough && showId === id && !TK.models.proto(id).fallback) showId = ''; });
     }
     TK.models.detail(show, true);
     spin += dt * 0.35;

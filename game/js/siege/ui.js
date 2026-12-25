@@ -3,7 +3,7 @@ window.TK = window.TK || {};
 
 TK.siegeUI = (function () {
   const S = TK.siege, K = TK.campaign, $ = id => document.getElementById(id);
-  let tab = 'sortie', note = '';
+  let tab = 'sortie', note = '', era = 'all', nat = 'all';           // era・nat: 勲章ショップの絞り込み
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const stats = t => '貫徹 ' + t.pen + '・正面 ' + Math.round(t.armor[3]) + '・耐久 ' + t.hp + '・' + t.kmh + 'km/h・装填 ' + t.reload.toFixed(1) + '秒';
 
@@ -19,7 +19,7 @@ TK.siegeUI = (function () {
     const g = S.gauge();
     return '<div class="cHead"><div><b class="rank">' + S.TIER_NAME[S.tier(g)] + '</b> 達人ゲージ ' + g + '／' + S.GAUGE.max + '<div class="merit"><em><i style="width:' + g / S.GAUGE.max * 100 + '%"></i></em></div></div>' +
       '<div class="money">勲章 ' + S.medals() + '</div></div>' +
-      '<div class="cTabs">' + [['sortie', '出撃'], ['trade', '限定車両と交換'], ['mod', '改造']].map(([k, l]) => '<button data-act="tab" data-v="' + k + '"' + (tab === k ? ' class="on"' : '') + '>' + l + '</button>').join('') + '</div>' +
+      '<div class="cTabs">' + [['sortie', '出撃'], ['trade', '勲章ショップ'], ['mod', '改造']].map(([k, l]) => '<button data-act="tab" data-v="' + k + '"' + (tab === k ? ' class="on"' : '') + '>' + l + '</button>').join('') + '</div>' +
       (note ? '<p class="cNote">' + esc(note) + '</p>' : '');
   }
   function sortie() {
@@ -28,12 +28,17 @@ TK.siegeUI = (function () {
       '<h4>出撃する隊（' + (1 + K.team().length) + '両）</h4>' + TK.campaignUI.seats(K.state()) +
       '<button class="cGo" data-act="go">出撃</button>';
   }
+  const KIND = { zsu234: '対空戦車', m3a2: '歩兵戦闘車', bmp1: '歩兵戦闘車', grille: '自走歩兵砲' };
+  const kindName = t => KIND[t.id] ? KIND[t.id] : t.atgm ? 'ミサイル車' : t.arty ? (t.arty.n ? 'ロケット砲' : '自走砲') : t.foe === 'wheeled' || t.id === 'centauro' ? '装輪戦車' : t.casemate ? '駆逐戦車・突撃砲' : '戦車';
+  const picker = (act, list, cur) => '<div class="sNat">' + list.map(([k, l]) => '<button data-act="' + act + '" data-v="' + k + '"' + (k === cur ? ' class="on"' : '') + '>' + l + '</button>').join('') + '</div>';
   function trade() {
-    const have = new Set(K.state().garage.map(g => g.id));
-    let h = '<p class="dim">ここでしか手に入らない車両です。キャンペーンでその車両が敵に出る面をクリアすると、交換できるようになります。自走砲は、照準した地点（地面の輪）へ山なりに撃ちます。自走砲に仲間は乗れません。</p><div class="cGrid">';
-    for (const t of S.limited().slice().sort((a, b) => S.price(a.id) - S.price(b.id))) {
-      const p = S.price(t.id), owned = have.has(t.id), open = S.released(t.id);
-      h += '<div class="card' + (owned || (open && S.medals() >= p) ? '' : ' dimc') + '"><b>' + t.name + '</b><small>' + TK.NATIONS[t.nation] + '・' + TK.ERAS[t.era] + '・' + (t.foe === 'spg' ? '自走砲' : '装輪戦車') + '</small><small>' + stats(t) + '</small>' +
+    const have = new Set(K.state().garage.map(g => g.id)), main = TK.SHOP.TABS.map(x => x[0]).filter(k => k !== 'etc');
+    const list = S.medalShop().filter(t => (era === 'all' || t.era === era) && (nat === 'all' || (nat === 'etc' ? !main.includes(t.nation) : t.nation === nat)));
+    let h = '<p class="dim">資金の店は戦車・駆逐戦車・突撃砲だけです。自走砲、ロケット砲、ミサイル車、対空、歩兵戦闘車、装輪車などは、ここで勲章と交換します（交換した車両は売れません）。敵専用だった装輪戦車と自走砲は、キャンペーンでその車両が敵に出る面をクリアすると交換できます。自走砲は、照準した地点（地面の輪）へ山なりに撃ちます。自走砲に仲間は乗れません。</p>' +
+      picker('era', [['all', '全部の時代']].concat(Object.entries(TK.ERAS)), era) + picker('nat', [['all', '全部の国']].concat(TK.SHOP.TABS), nat) + '<div class="cGrid">';
+    for (const t of list.sort((a, b) => S.price(a.id) - S.price(b.id))) {
+      const p = S.price(t.id), owned = have.has(t.id), open = S.released(t.id), img = TK.SHOPIMG && TK.SHOPIMG[t.id];
+      h += '<div class="card' + (owned || (open && S.medals() >= p) ? '' : ' dimc') + '">' + (img ? '<img class="mImg" alt="" src="' + img + '">' : '') + '<b>' + t.name + '</b><small>' + TK.NATIONS[t.nation] + '・' + TK.ERAS[t.era] + '・' + kindName(t) + '</small><small>' + (t.arty ? TK.campaignUI.stats(t) : stats(t)) + '</small>' +
         '<div class="cRow">' + (owned ? '<span class="rider">車庫にあります</span>' : !open ? '<span class="rider">' + S.needs(t.id) + '面をクリアすると交換できます</span>' : '<button data-act="trade" data-v="' + t.id + '"' + (S.medals() >= p ? '' : ' disabled') + '>交換 勲章' + p + '</button>') + '</div></div>';
     }
     return h + '</div>';
@@ -55,10 +60,13 @@ TK.siegeUI = (function () {
   function draw() {
     $('siegeBody').innerHTML = head() + (tab === 'trade' ? trade() : tab === 'mod' ? mod() : sortie());
     note = '';
+    if (tab === 'trade') TK.stock.loadImages(draw);
   }
   function act(a, v, el) {
     let r = true;
     if (a === 'tab') tab = v;
+    else if (a === 'era') era = v;
+    else if (a === 'nat') nat = v;
     else if (a === 'go') { close(); TK.game.start(S.battleOpt()); return; }
     else if (a === 'trade') { r = S.trade(v); if (typeof r !== 'string') note = TK.byId[v].name + ' を車庫に入れました。出撃の画面で乗る人を選べます。'; }
     else if (a === 'mod') { const [uid, key, n] = v.split(':'); r = S.upgrade(uid, key, +n); }

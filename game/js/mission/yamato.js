@@ -508,5 +508,5 @@ TK.landship = (function () {
     ctx.restore();
   }
 
-  return { S, TH, HP, REACH, start, update, hit, ray, splash, applyHit, ai, aiFire, judge, status, view, mini, toWorld, toLocal, blind, center, get current() { return D; } };
+  return { S, TH, HP, REACH, start, update, hit, ray, splash, applyHit, ai, aiFire, aimAt, judge, status, view, mini, toWorld, toLocal, blind, center, get current() { return D; } };
 })();

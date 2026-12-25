@@ -288,11 +288,34 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
     { n: 6, wr: 0.385, rr: 3, tt: 'arrow', ts: [3.4, 4.6, 0.8], tz: -0.1, muzzle: 'sleeve', skirt: 1, smoke: 1, mg: 1, color: 0x52643a, era: 2 });
   Object.assign(list[list.length - 1], { shopOnly: true });
 
+  // 対戦車ミサイル車（誘導は combat.js。諸元の atgm）
+  T('m901', 'us', 'cold', 1979, 'M901 ITV（TOW）', 4.86, 2.69, 3.41, 64, 0.54, 40,
+    { n: 5, wr: 0.305, rr: 0, tt: 'box', ts: [1.4, 1.2, 0.9], tz: -0.45, color: 0x5a6040 });
+  Object.assign(list[list.length - 1], { shopOnly: true, noBlow: true });
+  T('brdm_at', 'su', 'cold', 1977, '9P148（BRDM-2 コンクールス）', 5.75, 2.37, 2.31, 100, 0.74, 30,
+    { n: 2, wr: 0.6, rr: 0, tt: 'box', ts: [1.6, 1.1, 0.4], tz: -0.25, color: 0x4f5a36 });
+  Object.assign(list[list.length - 1], { shopOnly: true, noBlow: true, onWheels: true });
+
+  // 在庫から入れた車両（js/stock/data.js。分け方は tools/stock_table.py）。敵には迎撃戦の置き換え（stock/stock.js）だけで出る
+  const SD = TK.STOCK_DATA || { rows: [], casemate: [], nations: {} };
+  for (const [id, nation, era, year, name, L, W, H, kmh, gunL, trav, m, flags] of SD.rows) {
+    T(id, nation, era, year, name, L, W, H, kmh, gunL, trav, m);
+    Object.assign(list[list.length - 1], { shopOnly: true, stock: true }, flags);
+  }
+  Object.assign(TK.NATIONS, SD.nations);
+
   // 敵専用の車両（enemy/roster.js）
   for (const f of TK.FOE_ROSTER) { list.push(f); (TK.SPECS = TK.SPECS || {})[f.id] = f.spec; delete f.spec; }
 
   // ゲーム内の性能は実車の諸元（js/specs/<id>.js）から作る。式はゲームとしての調整
   const FACES = ['front', 'side', 'rear', 'top'];
+  // 斉射の合計は「管の数×弾頭の重さ」の立方根（基準 M270 の 312）、装填は実車の再装填時間の立方根（基準 M270 の 18秒）。1発の威力を返す
+  function rocket(t) {
+    const A = TK.ARTY_DATA.rocket, [n, kg, min] = A[t.id], [n0, kg0, min0] = A.m270;
+    t.reload = Math.round(18 * Math.cbrt(min / min0) * 10) / 10;
+    t.dmg = t.sdmg = Math.round(312 * Math.cbrt(n * kg / (n0 * kg0)) / t.salvo);
+    return t.sdmg;
+  }
   for (const t of list) {
     const s = TK.SPECS && TK.SPECS[t.id];
     if (!s) throw new Error('諸元がありません: js/specs/' + t.id + '.js');
@@ -323,23 +346,27 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
     t.trav = Math.min(t.trav, 2 * 360 / mv.trav);                                               // 砲塔 度/秒
     t.shell = Math.round(120 + s.gun.v0 * 0.15);                                                  // 弾速は初速を縮めて使う（見えて、落ちるように）
     t.rico = t.era === 'ww2' ? 70 : t.era === 'cold' ? 75 : 80;                                    // これより浅い角度（法線から）は跳弾
+    if (s.atgm) { t.atgm = s.atgm; t.shell = s.atgm.speed; t.rico = 80; }       // 誘導ミサイル: 弾速は誘導の値。成形炸薬は浅い角度でも起爆する（80°まで）
     if (s.game) { t.dmg = s.game.dmg; t.reload = s.game.reload; t.emg = true; t.rico = 85; }   // 電磁砲
     t.wheels = t.foe === 'wheeled' || (t.foe === 'rocket' && t.id !== 'm270') || !!t.onWheels;   // 装輪車（M270 は履帯）
     if (t.foe === 'spg' || t.artyKind === 'spg') {
       // 曲射: r=爆風の半径、dur=着弾まで（秒）、min・max=撃てる距離（店の自走砲も限定車両と同じ数）
       if (t.artyKind) t.elev = 38;
       t.hp = Math.round(80 + t.ton * 1.5);
-      t.reload = t.era === 'ww2' ? 9 : t.era === 'cold' ? 8 : 7;
-      t.arty = { r: t.era === 'modern' ? 8 : 7, dur: 3.5, dmg: t.era === 'ww2' ? 45 : t.era === 'cold' ? 55 : 65, min: 60, max: 320 };
+      // 威力は口径に比例、爆風は口径の平方根（155mm が時代ごとの値）。装填は持続射撃の速さから（上限なし）
+      const A = TK.ARTY_DATA, k = t.cal / 155, ex = A.except[t.id] || {};
+      t.reload = Math.round(Math.max(6, 1.2 + 60 / (A.rof[t.id] || s.gun.rof) * 0.45) * 10) / 10;
+      t.dmg = ex.dmg || Math.round((t.era === 'ww2' ? 45 : t.era === 'cold' ? 55 : 65) * k);
+      t.arty = { r: ex.r || Math.round((t.era === 'modern' ? 8 : 7) * Math.sqrt(k) * 10) / 10, dur: 3.5, dmg: t.dmg, min: 60, max: 320 };
     } else if (t.foe === 'rocket') {
       // 斉射: n 発を gap 秒おきに撃ち、狙った点のまわり spread の中にばらまく
-      t.hp = 20; t.reload = 18;
-      t.arty = { r: 6, spread: 13, n: t.salvo, gap: t.gap, dur: 3.5, dmg: t.sdmg, min: 60, max: 320 };
+      t.hp = 20;
+      t.arty = { r: 6, spread: 13, n: t.salvo, gap: t.gap, dur: 3.5, dmg: rocket(t), min: 60, max: 320 };
     } else if (t.artyKind === 'rocket') {
-      // 店のロケット砲: 斉射の合計は M270（12発×26）より少なく。耐久は自走砲と同じ式
-      t.hp = Math.round(80 + t.ton * 1.5); t.reload = 18; t.elev = 45;
+      // 店のロケット砲。耐久は自走砲と同じ式
+      t.hp = Math.round(80 + t.ton * 1.5); t.elev = 45;
       const [min, max] = t.reach || [60, 320];
-      t.arty = { r: 6, spread: 13, n: t.salvo, gap: t.gap, dur: 3.5, dmg: t.sdmg, min, max };
+      t.arty = { r: 6, spread: 13, n: t.salvo, gap: t.gap, dur: 3.5, dmg: rocket(t), min, max };
     } else if (t.foe === 'wheeled') {
       t.hp = t.fixHp; t.accel = 4; t.brake = 6; t.turn = 1.1; t.turnAcc = 4; t.range = 230;
       if (t.runGun) t.trav = 70;                                                  // 走りながら撃つ車両は砲塔が速く追う

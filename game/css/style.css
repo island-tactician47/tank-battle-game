@@ -143,6 +143,7 @@ body.playing #rotate.show{display:block;bottom:auto;top:96px}
 @media (orientation:portrait){.shop{flex-direction:column}.sList{width:100%}.sSide{width:100%;order:-1;position:static;max-height:none}}
 .cGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:8px}
 .card{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:3px}
+.mImg{width:100%;max-width:260px;border-radius:6px;align-self:center}
 .card b{font-size:14px}.card small{font-size:11.5px;opacity:.8}
 .card.dimc{opacity:.55}
 .cRow{display:flex;gap:6px;margin-top:4px;align-items:center}

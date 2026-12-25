@@ -13,6 +13,7 @@ TK.transfer = (function () {
       m: c.money, p: c.merit, c: c.cleared, g: c.garage.map(g => g.id), me: at(c.player),
       w: c.crew.map(x => [+x.uid.slice(1), x.xp, x.tank ? at(x.tank) : -1, x.kills, x.battles]),
       s: [c.stats.battles, c.stats.wins, c.stats.kills],
+      mm: c.garage.map((g, i) => g.md ? i : -1).filter(i => i >= 0),      // 勲章で交換した車両の番号
       md: c.medals, ga: c.gauge, n42: 1, mo: c.garage.map((g, i) => [i].concat(Object.keys(TK.siege.UPGRADES).map(k => (g.mod && g.mod[k]) || 0))).filter(x => x.slice(1).some(v => v)),
       h: TK.HISTORY.filter(b => rec[b.id]).map(b => [b.id, rec[b.id].tries, rec[b.id].wins, rec[b.id].best]),
       // 史実モード: 選んだ自分の戦車（車庫の何番目か。無ければ -1）、勲章を受け取った面、全面クリアの車両を受け取ったか
@@ -33,7 +34,7 @@ TK.transfer = (function () {
     const list = (v, max) => Array.isArray(v) && v.length <= max ? v : bad();
     try {
       const d = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
-      const garage = list(d.g, 999).map((id, i) => Object.prototype.hasOwnProperty.call(D.PRICE, id) || TK.siege.limited().some(t => t.id === id) ? { uid: 'g' + (i + 1), id } : bad());
+      const garage = list(d.g, 999).map((id, i) => Object.prototype.hasOwnProperty.call(D.PRICE, id) || TK.siege.price(id) !== undefined ? { uid: 'g' + (i + 1), id } : bad());
       const n = garage.length, me = int(d.me, n - 1), cleared = !d.n42 && d.c === 40 ? 39 : int(d.c, D.STAGES.length), taken = new Set([me]);
       // 仲間はクリアした面の数で決まる
       const crew = D.CREW.map((m, k) => ({ uid: 'c' + (k + 1), name: m.name, xp: 0, tank: null, kills: 0, battles: 0, after: m.after })).filter(x => cleared >= x.after);
@@ -46,6 +47,7 @@ TK.transfer = (function () {
       const [battles, wins, total] = list(d.s, 3);
       const campaign = { v: 2, money: int(d.m), merit: int(d.p), cleared, next: n + 1, garage, crew, n42: 1, player: garage[me].uid, stats: { battles: int(battles), wins: int(wins), kills: int(total) } };
       campaign.medals = int(d.md || 0); campaign.gauge = int(d.ga || 0, TK.siege.GAUGE.max); campaign.siegeOpen = false;
+      for (const i of list(d.mm || [], 999)) garage[int(i, n - 1)].md = 1;
       for (const [i, ...lv] of list(d.mo || [], 999)) garage[int(i, n - 1)].mod = Object.fromEntries(Object.keys(TK.siege.UPGRADES).map((k, j) => [k, int(lv[j] || 0, TK.siege.LEVEL_LIMIT)]));
       if (TK.byId[garage[me].id] === undefined || crew.some(x => x.tank && TK.byId[garage.find(g => g.uid === x.tank).id].arty)) bad();
       const rec = {};

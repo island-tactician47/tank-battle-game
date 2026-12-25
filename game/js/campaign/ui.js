@@ -28,7 +28,7 @@ TK.campaignUI = (function () {
   const tname = id => TK.byId[id].name;
   function stats(t) {
     if (t.arty) return '威力 ' + t.arty.dmg + (t.arty.n ? '×' + t.arty.n : '') + '・射程 ' + t.arty.max + 'm・耐久 ' + t.hp + '・' + t.kmh + 'km/h・装填 ' + t.reload.toFixed(1) + '秒';
-    return '貫徹 ' + t.pen + '・正面 ' + Math.round(t.armor[3]) + '・耐久 ' + t.hp + '・' + t.kmh + 'km/h・装填 ' + t.reload.toFixed(1) + '秒';
+    return (t.atgm ? 'ミサイル・' : '') + '貫徹 ' + t.pen + '・正面 ' + Math.round(t.armor[3]) + '・耐久 ' + t.hp + '・' + t.kmh + 'km/h・装填 ' + t.reload.toFixed(1) + '秒';
   }
 
   // ---- 出撃: ステージを選んで出る
@@ -75,7 +75,7 @@ TK.campaignUI = (function () {
     for (const g of s.garage) {
       const t = TK.byId[g.id], hold = K.holder(g.uid) || '';
       h += '<div class="card"><b>' + t.name + '</b><small>' + stats(t) + '</small><div class="cRow"><span class="rider">' + (hold ? '乗る人: ' + esc(who(g.uid)) : '空き（出撃画面で選べます）') + '</span>' +
-        (hold === 'player' ? '' : D.PRICE[g.id] === undefined || t.proto ? '<span class="rider">限定車両（売れません）</span>' : '<button data-act="sell" data-v="' + g.uid + '">売る ' + yen(Math.round(D.PRICE[g.id] * D.SELL / 10) * 10) + '</button>') + '</div></div>';
+        (hold === 'player' ? '' : S.sellPay(g) === null ? '<span class="rider">限定車両（売れません）</span>' : '<button data-act="sell" data-v="' + g.uid + '">売る ' + yen(S.sellPay(g)) + '</button>') + '</div></div>';
     }
     return h + '</div>';
   }
@@ -122,8 +122,9 @@ TK.campaignUI = (function () {
       : row('火力', t.dmg, direct ? t.dmg - mine.dmg : null);
     rows += row('装填(秒)', t.reload.toFixed(1), Math.round((t.reload - mine.reload) * 10) / 10, true);
     if (!a) rows += row('貫徹', t.pen, direct ? t.pen - mine.pen : null);
+    if (t.atgm) rows += row('射程', t.atgm.min + '〜' + Math.min(t.atgm.max, t.atgm.speed * 10) + 'm', null);
     rows += row('耐久', t.hp, t.hp - mine.hp) + row('正面装甲', front(t), front(t) - front(mine)) + row('側面装甲', side(t), side(t) - side(mine)) + row('速さ', t.kmh, t.kmh - mine.kmh);
-    const note = [a ? '曲射: 照準した地点へ撃ちます。仲間は乗れません' : t.id === 'grille' ? '直射の自走砲（曲射はしません）' : '', t.arc ? '砲が振れるのは左' + t.arc[0] + '°・右' + t.arc[1] + '°（外は車体ごと向く）' : ''].filter(Boolean).join('。');
+    const note = [t.atgm ? '誘導ミサイル: 停車して撃ち、当たるまで照準を合わせ続ける。' + t.atgm.min + 'm より近いと不発' : '', a ? '曲射: 照準した地点へ撃ちます。仲間は乗れません' : t.id === 'grille' ? '直射の自走砲（曲射はしません）' : '', t.arc ? '砲が振れるのは左' + t.arc[0] + '°・右' + t.arc[1] + '°（外は車体ごと向く）' : ''].filter(Boolean).join('。');
     return '<div class="sSide">' + img(t.id, 'big') + '<b>' + t.name + '</b><small>' + TK.NATIONS[t.nation] + '・' + t.year + '年・今の ' + short(mine.id) + ' との差</small>' +
       '<table>' + rows + '</table>' + (note ? '<small>' + note + '</small>' : '') +
       '<button class="cGo" data-act="buy" data-v="' + t.id + '"' + (K.state().money < D.PRICE[t.id] ? ' disabled' : '') + '>買う ' + price(t.id) + '</button></div>';
@@ -148,6 +149,7 @@ TK.campaignUI = (function () {
   function draw() {
     const body = tab === 'garage' ? garage() : tab === 'shop' ? shop() : tab === 'crew' ? crew() : sortie();
     $('camp').classList.toggle('inShop', tab === 'shop');
+    if (tab === 'shop') TK.stock.loadImages(draw);
     $('campBody').innerHTML = head() + body;
     note = '';
     const on = document.querySelector('#camp .stg.on'); if (on) on.scrollIntoView({ block: 'nearest' });
@@ -157,7 +159,8 @@ TK.campaignUI = (function () {
   function sell(uid) {
     const g = K.tankOf(uid), used = g ? TK.siege.spent(g) : 0;
     if (!used) return K.sell(uid);
-    const back = TK.siege.refund(g), pay = Math.round(D.PRICE[g.id] * D.SELL / 10) * 10;
+    const back = TK.siege.refund(g), pay = TK.SHOP.sellPay(g);
+    if (pay === null) return K.sell(uid);
     TK.ask(tname(g.id) + ' は勲章で改造しています。売ると改造は消えます。使った勲章 ' + used + ' のうち、戻るのは半分の ' + back + ' です。売値は ' + yen(pay) + ' です。', '売る', () => {
       const r = K.sell(uid);
       note = typeof r === 'string' ? r : tname(g.id) + ' を売りました。勲章が ' + back + ' 戻りました（持っている数 ' + K.state().medals + '）。';
@@ -204,5 +207,5 @@ TK.campaignUI = (function () {
     return L.map(esc).join('<br>');
   }
 
-  return { open, close, init, result, draw, seats };
+  return { open, close, init, result, draw, seats, stats };
 })();

@@ -80,11 +80,13 @@ TK.foeView = (function () {
     FX.puff(pos.clone(), 0xffb050, 3, 0.15, null, { add: true });
     for (let i = 0; i < 3; i++) FX.puff(pos.clone().add(new V3((Math.random() - 0.5) * 2, -i * 0.3, (Math.random() - 0.5) * 2)), 0xe6e0d2, 1.8, 1.6, new V3((Math.random() - 0.5) * 3, 0.5, (Math.random() - 0.5) * 3), { opacity: 0.6, grow: 2.2 });
   }
+  // 大口径の自走砲の弾か（大和やドーラの砲撃は前のまま）
+  const big = s => !!(s.from && s.from.spec && s.from.spec.arty && s.from.spec.arty.r >= 8.5);
   function boom(FX, s) {
     const p = point(s);
     if (s.salvo) { FX.impact(p, 'ground'); FX.puff(p.clone().add(new V3(0, 1.2, 0)), 0xff9a30, 4.5, 0.3, null, { add: true }); return; }
-    FX.explode(p.clone());
+    if (big(s)) FX.burst(p, s.r); else FX.explode(p.clone());      // カールや 240mm は爆風の半径に合わせて大きく
     for (let i = 0; i < 6; i++) FX.impact(p.clone().add(new V3((Math.random() - 0.5) * s.r, 0.2, (Math.random() - 0.5) * s.r)), 'ground');
   }
-  return { update, clear, boom, launch, rocket, point };
+  return { update, clear, boom, big, launch, rocket, point };
 })();

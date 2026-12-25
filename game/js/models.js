@@ -434,8 +434,22 @@ TK.models = (function () {
   // 部品の原点の高さ: 車体 0、砲塔 deck、砲と砲身 deck+gunY
   const decodeAll = (data, m) => Object.fromEntries(PARTS.map((k, i) => [k, decode(data[k], [0, m.deck, m.deck + m.gunY, m.deck + m.gunY][i])]));
   // 近景は車両ごとのファイルを必要になってから読む。読めないときは遠景のまま
-  const loading = {};
+  const loading = {}, farLoading = {};
+  const addScript = src => new Promise(done => {
+    const s = document.createElement('script');
+    s.src = src;
+    s.onload = () => done(true); s.onerror = () => done(false);
+    document.head.appendChild(s);
+  });
+  // 在庫から入れた車両の遠景と寸法は1両ずつのファイル（far.js には足さない）。戦いを始める前に読む。読めたら true
+  function loadFar(id) {
+    const t = TK.byId[id];
+    if (!t || !t.stock || (TK.FAR && TK.FAR[id])) return Promise.resolve(true);
+    if (!farLoading[id]) farLoading[id] = addScript('models/far/' + id + '.js').then(ok => { if (!ok || !(TK.FAR && TK.FAR[id])) { delete farLoading[id]; return false; } return true; });
+    return farLoading[id];
+  }
   function loadNear(id) {
+    if (TK.byId[id].stock && !(TK.FAR && TK.FAR[id])) return loadFar(id).then(ok => ok ? loadNear(id) : undefined);
     if (TK.byId[id].foe === 'fort') return Promise.resolve();   // 要塞砲は遠景モデルだけ
     const file = TK.byId[id].model || id;                      // 時代違いの列車は同じ形のファイルを使う
     if (!(TK.FAR && TK.FAR[file])) return Promise.resolve();
@@ -454,8 +468,8 @@ TK.models = (function () {
   }
 
   function proto(id) {
-    if (cache[id]) return cache[id];
     const t = TK.byId[id], made = TK.FAR && TK.FAR[t.model || id];
+    if (cache[id] && !(made && cache[id].fallback)) return cache[id];     // 読み込む前に作った簡易版は、読めたら作り直す
     if (made) return (cache[id] = Object.assign({ far: decodeAll(made.far, made.meta), near: null, mat: material(t.m) }, made.meta));
     const d = dims(t);
     const hb = Bag(), tb = Bag(), gb = Bag();
@@ -463,6 +477,7 @@ TK.models = (function () {
     const info = turret(tb, t, d);
     const end = gun(gb, t, info);
     return (cache[id] = {
+      fallback: !!t.stock,
       hull: finish(hb), turret: finish(tb), gun: finish(gb), mat: material(t.m),
       deck: d.deck, th: d.th, tz: t.m.tz, gunY: info.gunY, gunZ: info.front, muzzle: end
     });
@@ -497,5 +512,16 @@ TK.models = (function () {
     v.meshes.forEach((m, i) => { m.geometry = src[PARTS[i]]; });
   }
 
-  return { build, proto, detail, loadNear };
+  // 砲の向き。fixed: 固定戦闘室は戦闘室（turret の節）を回さず、砲だけを振る。
+  //  砲の付け根は、弾の出る位置（combat.js の muzzlePoint: 砲塔の中心まわりに ty 回した所）に合わせて動かす
+  function lay(v, ty, pitch, fixed) {
+    if (!fixed) { v.turret.rotation.y = ty; v.gun.rotation.x = -pitch; return; }
+    v.gun.position.set(v.p.gunZ * Math.sin(ty), v.p.gunY, v.p.gunZ * Math.cos(ty));
+    v.gun.rotation.order = 'YXZ'; v.gun.rotation.set(-pitch, ty, 0);
+  }
+
+  // 戦闘室ごとは回らず、砲だけが左右に振れる車両（見せ方だけの区別。前からある車両は表の一覧）
+  const fixedHouse = id => !!(TK.byId[id].casemate || TK.STOCK_DATA && TK.STOCK_DATA.casemate.includes(id));      // 在庫の車両は印
+
+  return { build, proto, detail, loadNear, loadFar, lay, fixedHouse };
 })();

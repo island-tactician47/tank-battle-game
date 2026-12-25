@@ -163,8 +163,9 @@ TK.scenario = (function () {
     const ai = t.ai, u = t.unit, o = ai.target;
     ai.face = o ? Math.atan2(o.pos.x - t.pos.x, o.pos.z - t.pos.z) : u.role === 'advance' ? t.heading : u.h;
     ai.pace = 1;
-    if (u.role === 'gun' || t.spec.fixed) { ai.face = u.h; return; }
-    if ((u.role === 'hold' || u.role === 'ambush') && !(u.go && M.phase >= u.go)) { ai.goal.set(u.x, 0, u.z); return; }
+    t.stay = false;                                   // stay: 持ち場を離れない（相手が近すぎても下がらない。combat.js）
+    if (u.role === 'gun' || t.spec.fixed) { t.stay = true; ai.face = u.h; return; }
+    if ((u.role === 'hold' || u.role === 'ambush') && !(u.go && M.phase >= u.go)) { t.stay = true; ai.goal.set(u.x, 0, u.z); return; }
     const path = u.path || [];
     // 撃てる相手が近くに見えたら、止まって撃つ。撃ち続けず、少しずつ前へ出る
     const br = bridge(), nearBridge = !!br && (TK.hmap.inBridge(t.pos.x, t.pos.z) || Math.abs(t.pos.x - br.x) < 8 && Math.abs(t.pos.z) < br.half + 9);

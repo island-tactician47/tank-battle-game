@@ -5,7 +5,7 @@ TK.fx = (function () {
   let scene = null, puffTex = null, smokeTex = null, flash = null, flashT = 0, scarMat = null;
   const scars = [];                                       // 地面の焦げ跡（古い物から消す）
   const parts = [], tracers = new Map();
-  let tracerGeo, tracerMat, emgMat;
+  let tracerGeo, tracerMat, emgMat, mslGeo, mslMat, flameMat;
 
   function init(sc) {
     scene = sc;
@@ -22,6 +22,9 @@ TK.fx = (function () {
     tracerGeo = new THREE.CylinderGeometry(0.07, 0.07, 3.2, 5).rotateX(Math.PI / 2);
     tracerMat = new THREE.MeshBasicMaterial({ color: 0xffd27a, fog: false });
     emgMat = new THREE.MeshBasicMaterial({ color: 0x9fe8ff, fog: false });
+    mslGeo = new THREE.CylinderGeometry(0.08, 0.08, 1.1, 8).rotateX(Math.PI / 2);
+    mslMat = new THREE.MeshBasicMaterial({ color: 0x4a4f42 });
+    flameMat = new THREE.SpriteMaterial({ map: puffTex, color: 0xffb050, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
   }
   function puff(pos, color, size, life, vel, opt) {
     if (parts.length > 420) return;
@@ -66,6 +69,8 @@ TK.fx = (function () {
       puff(pos, 0x6e6250, 2.2, 2.4, V(R(1), 1.2, R(1)), { opacity: 0.5, grow: 2.2 });     // 残って流れる土煙
       puff(pos, 0xffa040, 3, 0.12, null, { add: true });
       scar(pos, 1.4 + Math.random() * 0.8); light(pos, 2.5);
+    } else if (kind === 'dud') {                                   // 不発のミサイル: 砕けた破片と少しの煙だけ
+      for (let i = 0; i < 5; i++) puff(pos, 0x8a8680, 0.6, 0.6, V(R(5), 1 + Math.random() * 3, R(5)), { opacity: 0.6 });
     } else {
       puff(pos, 0xfff0b0, kind === 'bounce' || kind === 'armor' ? 1.8 : 3.8, 0.12, null, { add: true });
       for (let i = 0; i < 14; i++) puff(pos, 0xffc060, 0.3, 0.3 + Math.random() * 0.3, V(R(22), R(16) + 4, R(22)), { add: true, grow: 0, gravity: 18 });
@@ -82,9 +87,35 @@ TK.fx = (function () {
     for (let i = 0; i < 16; i++) puff(pos.clone().add(V(R(2), 1.5, R(2))), 0x26221e, 2.5 + Math.random() * 2, 2 + Math.random() * 2, V(R(5), 2 + Math.random() * 5, R(5)), { opacity: 0.75 });
     for (let i = 0; i < 20; i++) puff(pos.clone().add(V(0, 1.5, 0)), 0xffb040, 0.35, 0.8 + Math.random(), V(R(24), 6 + Math.random() * 14, R(24)), { add: true, grow: 0, gravity: 20 });
   }
+  // 直射の榴弾の炸裂。r は爆風の半径(m)
+  function burst(pos, r) {
+    if (r >= 6) { explode(pos); for (let i = 0; i < 24; i++) { const a = i / 24 * 6.28; puff(pos.clone().add(V(Math.cos(a) * r * 0.5, 0.8, Math.sin(a) * r * 0.5)), 0x8a7a5c, 3.5, 1.8, V(Math.cos(a) * 9, 1.5, Math.sin(a) * 9), { opacity: 0.6, grow: 2 }); } return; }
+    light(pos.clone().setY(pos.y + 2), r); scar(pos, r * 0.6);
+    for (let i = 0; i < r * 2; i++) puff(pos.clone().add(V(R(r * 0.6), R(1) + 0.8, R(r * 0.6))), i % 3 ? 0xe8661a : 0xffb040, r * 0.5, 0.3 + Math.random() * 0.25, V(R(4), 2 + R(3), R(4)), { add: true, opacity: 0.8 });
+    for (let i = 0; i < r * 3; i++) puff(pos.clone().add(V(R(r), 0.6, R(r))), i % 2 ? 0x8a7a5c : 0x2b2723, r * 0.45, 1.2 + Math.random(), V(R(r * 2), 1.5 + Math.random() * 3, R(r * 2)), { opacity: 0.65, grow: 2 });
+  }
   function smoke(pos) { puff(pos.clone().add(V(R(1), 0, R(1))), 0x2b2723, 1.5, 3, V(R(0.8), 2.2 + Math.random(), R(0.8)), { opacity: 0.6, grow: 2.4 }); }
   function dust(pos, color) { puff(pos, color, 1.0, 0.9, V(R(1), 0.7, R(1)), { opacity: 0.35, grow: 2.5 }); }
 
+  // 対戦車ミサイル: 胴体と噴射炎。煙の尾は進んだ距離ごとに置く。自分の弾は照準の先を隠さないよう薄く短く
+  function missile(s) {
+    const g = new THREE.Group();
+    g.add(new THREE.Mesh(mslGeo, mslMat));
+    const fire = new THREE.Sprite(flameMat);
+    fire.position.z = -0.75; fire.scale.setScalar(0.9); g.add(fire);
+    g.userData = { last: s.pos.clone(), start: s.pos.clone(), fire };
+    return g;
+  }
+  function trail(m, s) {
+    const own = s.from && s.from.isPlayer, last = m.userData.last, gap = own ? 3.5 : 2;
+    const close = own && m.userData.start.distanceTo(s.pos) < 40;       // 撃った直後は、照準の先の目標を覆わない
+    m.userData.fire.scale.setScalar((close ? 0.6 : own ? 1.3 : 2.4) + Math.random() * 0.5);
+    for (let d = last.distanceTo(s.pos); d >= gap; d -= gap) {
+      last.lerp(s.pos, gap / d);
+      if (close) continue;
+      puff(last.clone(), 0xe4e0d6, own ? 0.6 : 1, own ? 0.9 : 2.4, V(R(0.4), 0.3, R(0.4)), { opacity: own ? 0.4 : 0.65, grow: own ? 1.6 : 2.4 });
+    }
+  }
   function update(dt, shells) {
     if (flash && flash.intensity > 0) { flashT += dt; flash.intensity = Math.max(0, flash.intensity * Math.pow(0.0005, dt) - dt * 2); }
     for (let i = parts.length - 1; i >= 0; i--) {
@@ -101,9 +132,19 @@ TK.fx = (function () {
     for (const s of shells) {
       let m = tracers.get(s);
       const emg = s.from && s.from.spec && s.from.spec.emg;
+      if (s.from && s.from.spec && s.from.spec.atgm) {
+        if (!m) { m = missile(s); tracers.set(s, m); scene.add(m); }
+        m.position.copy(s.pos); m.lookAt(s.pos.clone().add(s.vel)); trail(m, s);
+        continue;
+      }
       if (!m) { m = new THREE.Mesh(tracerGeo, emg ? emgMat : tracerMat); if (emg) m.scale.set(2.5, 2.5, 5); tracers.set(s, m); scene.add(m); }
       m.position.copy(s.pos); m.lookAt(s.pos.clone().add(s.vel));
       if (emg) puff(s.pos.clone(), 0x66ccff, 1.3, 0.35, null, { add: true, opacity: 0.8 });   // 青白い尾
+      // 大口径の榴弾は口径に合わせて太く見せる（380mm は煙の尾も引く）
+      if (s.from && TK.HE.table[s.from.id]) {
+        const k = s.from.spec.cal / 75; m.scale.set(k, k, Math.max(1, k * 0.6));
+        if (s.from.spec.cal >= 300) puff(s.pos.clone(), 0xded8cc, 1.1, 0.8, null, { opacity: 0.55 });
+      }
       // 要塞砲と列車の弾は太く、煙の尾を引く（どこから撃たれたか分かるように）
       if (s.from && s.from.spec && (s.from.spec.foe === 'fort' || s.from.spec.foe === 'train')) { m.scale.set(4, 4, 2); puff(s.pos.clone(), 0xffb060, 1.6, 0.12, null, { add: true }); puff(s.pos.clone(), 0xded8cc, 0.9, 0.7, null, { opacity: 0.55 }); }
     }
@@ -117,7 +158,7 @@ TK.fx = (function () {
     for (const o of scars) { scene.remove(o); o.geometry.dispose(); }
     scars.length = 0; if (flash) flash.intensity = 0;
   }
-  return { init, muzzle, emg, impact, explode, smoke, dust, update, clear, puff, count: () => parts.length };
+  return { init, muzzle, emg, impact, explode, burst, smoke, dust, update, clear, puff, count: () => parts.length };
 })();
 
 TK.audio = (function () {
@@ -153,6 +194,17 @@ TK.audio = (function () {
     // 敵の大きな砲の腹に響く発射音
     // ロケットが1発ずつ飛び出す音
     rocket: v => { burst(v * 0.6, 1600, 0.5, 'bandpass'); burst(v * 0.35, 300, 0.4); },
+    // ミサイルの飛ぶ音（近いほど大きく。pan は -1（左）〜1（右））
+    hiss(v, pan) {
+      if (!ctx || muted || v < 0.02) return;
+      const s = ctx.createBufferSource(); s.buffer = noise;
+      const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2600; f.Q.value = 1.4;
+      const g = ctx.createGain(), t = ctx.currentTime;
+      g.gain.setValueAtTime(0.001, t); g.gain.linearRampToValueAtTime(Math.min(1, v) * 0.5, t + 0.05); g.gain.linearRampToValueAtTime(0.001, t + 0.24);
+      s.connect(f); f.connect(g);
+      if (ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(master); } else g.connect(master);
+      s.start(t, Math.random()); s.stop(t + 0.25);
+    },
     rail: v => { burst(v, 3200, 0.12, 'bandpass'); burst(v * 0.9, 1400, 0.35, 'bandpass'); burst(v * 0.8, 120, 1.1); },
     heavy: v => { burst(v, 260, 1.4); burst(v * 0.9, 70, 2.2); burst(v * 0.5, 1200, 0.18, 'bandpass'); },
     // 落ちてくる砲弾の音。dur 秒かけて高い音から下がり、大きくなる。pan は -1（左）〜1（右）

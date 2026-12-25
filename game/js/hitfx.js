@@ -29,7 +29,7 @@ TK.hitfx = (function () {
   // 車両の表示を今の位置・向きに合わせる（出来事は画面の更新より先に届く）
   function sync(v, t) {
     v.root.position.copy(t.pos); v.root.quaternion.copy(t.quat);
-    if (!v.toss) { v.turret.rotation.y = t.ty; v.gun.rotation.x = -t.pitch; }
+    if (!v.toss) TK.models.lay(v, t.ty, t.pitch, TK.models.fixedHouse(t.id));
     v.root.updateMatrixWorld(true);
   }
 
@@ -104,5 +104,5 @@ TK.hitfx = (function () {
       if (Math.random() < 0.35) FX.puff(at, 0x17140f, 1.6, 3.5, new V3(k(), 3 + Math.random(), k()), { opacity: 0.7, grow: 2.6 });
     } else if (Math.random() < (age < 50 ? 0.25 : 0.07)) FX.smoke(at);
   }
-  return { mark, kill, update };
+  return { mark, kill, update, sync };
 })();
