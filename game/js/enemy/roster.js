@@ -43,10 +43,10 @@ TK.FOE_ROSTER = (function () {
   };
   const SUFFIX = { ww2: '', cold: '_c', modern: '_m' };
   for (const [model, eras] of Object.entries(FORT)) for (const [era, [cal, pen, gunL, fr, sd, re, hp, dmg, reload, trav]] of Object.entries(eras)) {
-    const heavy = model === 'fort_h';
+    const heavy = model === 'fort_h', S = heavy ? 2 : 1;          // 重い方（要塞砲大）は、形と当たり判定が2倍
     const armor = () => ({ front: [fr, 0], side: [sd, 0], rear: [re, 0], top: [30, 90] });
-    list.push({ id: model + SUFFIX[era], model, foe: 'fort', nation: 'de', era, year: 1944, name: heavy ? '要塞砲（重）' : '要塞砲（軽）', L: heavy ? 7.0 : 4.6, W: heavy ? 6.4 : 3.8, H: heavy ? 3.3 : 2.2, kmh: 1, gunL, trav,
-      m: { n: 4, wr: 0.2, rr: 0, tt: heavy ? 'round' : 'square', ts: heavy ? [4.2, 4.0, 1.4] : [1.4, 2.4, 0.9], tz: 0, color: heavy ? 0x8c8a80 : 0x6f7052 },
+    list.push({ id: model + SUFFIX[era], model, foe: 'fort', nation: 'de', era, year: 1944, scale: heavy ? S : undefined, name: heavy ? '要塞砲大' : '要塞砲（軽）', L: heavy ? 7.0 * S : 4.6, W: heavy ? 6.4 * S : 3.8, H: heavy ? 3.3 * S : 2.2, kmh: 1, gunL: gunL * S, trav,
+      m: { n: 4, wr: 0.2, rr: 0, tt: heavy ? 'round' : 'square', ts: heavy ? [4.2 * S, 4.0 * S, 1.4 * S] : [1.4, 2.4, 0.9], tz: 0, color: heavy ? 0x8c8a80 : 0x6f7052 },
       spec: { ton: heavy ? 120 : 8, gun: { name: cal + 'mm 要塞砲', cal, pen, v0: 800, rof: 60 / reload * 0.45 }, move: { off: 1, hp: 1, trav: 360 / trav }, armor: { hull: armor(), turret: armor() }, est: [] },
       fix: { hp, dmg, reload, trav } });
   }
@@ -58,7 +58,7 @@ TK.FOE_ROSTER = (function () {
     };
     for (const [era, [pen, fr, sd, re, hp, dmg]] of Object.entries(GIANT)) {
       const armor = () => ({ front: [fr, 0], side: [sd, 0], rear: [re, 0], top: [60, 90] });
-      list.push({ id: 'fort_x' + SUFFIX[era], model: 'fort_h', scale: S, noBlow: true, foe: 'fort', nation: 'de', era, year: 1944, name: '巨大要塞砲', L: 7.0 * S, W: 6.4 * S, H: 3.3 * S, kmh: 1, gunL: 7.0 * S, trav: 9,
+      list.push({ id: 'fort_x' + SUFFIX[era], model: 'fort_h', scale: S, noBlow: true, foe: 'fort', nation: 'de', era, year: 1944, name: '要塞砲大', L: 7.0 * S, W: 6.4 * S, H: 3.3 * S, kmh: 1, gunL: 7.0 * S, trav: 9,
         m: { n: 4, wr: 0.2, rr: 0, tt: 'round', ts: [4.2 * S, 4.0 * S, 1.4 * S], tz: 0, color: 0x77756c },
         spec: { ton: 600, gun: { name: '380mm 要塞砲', cal: 380, pen, v0: 650, rof: 2 }, move: { off: 1, hp: 1, trav: 40 }, armor: { hull: armor(), turret: armor() }, est: [] },
         fix: { hp, dmg, reload: 14, trav: 9 } });

@@ -86,7 +86,7 @@ TK.siege = (function () {
     fort: { name: '要塞砲陣地', tier: 4 },
     train: { name: '装甲列車', tier: 5, ok: s => TRAIN_OK[s] },
     bastion: { name: '重要塞と砲兵陣地', tier: 6 },
-    giant: { name: '巨大要塞砲', tier: 6, keep: true },
+    giant: { name: '要塞砲大', tier: 6, keep: true },
     ironline: { name: '装甲列車と砲兵', tier: 7, ok: s => TRAIN_OK[s] },
     old: { name: '旧式の大群', tier: 0, keep: true, ok: (s, g) => 1 - mixAt(g)[0] > OLD_MIN_SHARE + 1e-9 }
   };

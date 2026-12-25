@@ -620,7 +620,7 @@ TK.combat = (function () {
     const ai = t.ai, o = ai.target;
     if (!o || !ai.ready || t.reload > 0 || off > 0.05) return;
     if (t.spec.foe === 'wheeled' && !t.spec.runGun && Math.abs(t.v) > 3) return;   // 止まって撃つ装輪車は、ほぼ止まるまで撃たない
-    if (t.spec.scale && B.time < B.nextGiant) return;     // 巨大要塞砲は、ほかの砲が撃ってから4秒は撃たない（爆風が重ならないように）
+    if (/^fort_x/.test(t.id) && B.time < B.nextGiant) return;     // 巨大要塞砲は、ほかの砲が撃ってから4秒は撃たない（爆風が重ならないように）
     const m = muzzlePoint(t);
     const d = m.pos.distanceTo(o.pos), g = t.spec.atgm;
     if (d > (t.spec.range || 270)) return;
@@ -634,7 +634,7 @@ TK.combat = (function () {
       const h = hitTank(f, m.pos, end);
       if (h) return;
     }
-    if (fire(t)) { if (t.spec.scale) B.nextGiant = B.time + 4; ai.err.multiplyScalar(0.65); if (t.smart) ai.think = Math.min(ai.think, 0.15); }   // 強いAIは撃ったらすぐ考え直す（陰へ下がる）
+    if (fire(t)) { if (/^fort_x/.test(t.id)) B.nextGiant = B.time + 4; ai.err.multiplyScalar(0.65); if (t.smart) ai.think = Math.min(ai.think, 0.15); }   // 強いAIは撃ったらすぐ考え直す（陰へ下がる）
   }
 
   // ------------------------------------------------ 戦いの組み立て
