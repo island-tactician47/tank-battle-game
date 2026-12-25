@@ -31,6 +31,15 @@ TK.controls = (function () {
     mx = e.clientX; my = e.clientY;
   }
 
+  // スマホ: 照準の所を2回すばやくたたくと発射（指を動かした・長く触れた場合は数えない）
+  let lastTap = null;
+  function doubleTap(e) {
+    const p = roles.get(e.pointerId);
+    if (!p || p.role !== 'aim' || e.pointerType === 'mouse') return;
+    if (e.timeStamp - p.t0 > 250 || Math.hypot(e.clientX - p.x0, e.clientY - p.y0) > 10) { lastTap = null; return; }
+    if (p.second) { state.tap = true; lastTap = null; }        // ためた指ぶれは捨てる（狙いを動かさずに撃つ）
+    else lastTap = { t: e.timeStamp, x: e.clientX, y: e.clientY };
+  }
   function radius() { return stickEl.offsetWidth / 2; }
   function moveStick(x, y) {
     if (!base) return;
@@ -59,7 +68,8 @@ TK.controls = (function () {
       e.preventDefault(); e.stopPropagation();
       TK.audio.unlock();
       try { e.target.setPointerCapture(e.pointerId); } catch (err) { /* 取れなくても動く */ }
-      roles.set(e.pointerId, { role, x: e.clientX, y: e.clientY });
+      const second = role === 'aim' && e.pointerType !== 'mouse' && !!lastTap && e.timeStamp - lastTap.t < 350 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 60;
+      roles.set(e.pointerId, { role, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: e.timeStamp, second, hx: 0, hy: 0 });
     }
     addEventListener('pointerdown', e => {
       lastMouse = e.pointerType === 'mouse';
@@ -101,11 +111,16 @@ TK.controls = (function () {
       if (!p) return;
       if (p.role === 'stick') moveStick(e.clientX, e.clientY);
       else if (e.pointerType !== 'mouse') {             // 発射ボタンを押した指でも狙いを動かせる（マウスは上で足している）
-        state.look.x += e.clientX - p.x; state.look.y += e.clientY - p.y;
+        let dx = e.clientX - p.x, dy = e.clientY - p.y;
+        if (p.second) {                                 // 2回目のたたきらしい指は、なぞりと分かるまで動きをためる
+          if (e.timeStamp - p.t0 <= 250 && Math.hypot(e.clientX - p.x0, e.clientY - p.y0) <= 10) { p.hx += dx; p.hy += dy; dx = dy = 0; }
+          else { p.second = false; dx += p.hx; dy += p.hy; }
+        }
+        state.look.x += dx; state.look.y += dy;
       }
       p.x = e.clientX; p.y = e.clientY;
     });
-    addEventListener('pointerup', e => release(e.pointerId));
+    addEventListener('pointerup', e => { doubleTap(e); release(e.pointerId); });
     addEventListener('pointercancel', e => release(e.pointerId));
     addEventListener('lostpointercapture', e => release(e.pointerId), true);
     const typing = e => !!(e.target.closest && e.target.closest('input, textarea, select'));   // 入力欄では貼り付けやキー入力を止めない
@@ -131,7 +146,7 @@ TK.controls = (function () {
   function reset() {
     for (const id of [...roles.keys()]) release(id);
     for (const k in keys) keys[k] = false;
-    state.fire = state.mouseFire = state.tap = false; state.look.x = state.look.y = 0; mx = null;
+    state.fire = state.mouseFire = state.tap = false; state.look.x = state.look.y = 0; mx = null; lastTap = null;
   }
   function drive() {
     let x = state.x, y = state.y;

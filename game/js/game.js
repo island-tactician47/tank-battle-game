@@ -465,7 +465,7 @@ TK.game = (function () {
       g.style.display = end.z < 1 ? 'block' : 'none';
       g.style.left = (end.x * 0.5 + 0.5) * innerWidth + 'px';
       g.style.top = (-end.y * 0.5 + 0.5) * innerHeight + 'px';
-      g.classList.toggle('on', p.off < 0.02);
+      g.classList.toggle('on', p.off < 0.02 && p.reload <= 0);      // 緑は、狙いが定まって装填も済んだとき
     } else g.style.display = 'none';
     $('cross').style.display = p.dead ? 'none' : 'block';
     $('spectate').hidden = !(p.dead && B.state === 'fight');
