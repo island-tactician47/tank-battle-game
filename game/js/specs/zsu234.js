@@ -9,5 +9,5 @@ window.TK = window.TK || {};
     hull:   { front: [15, 55], side: [15, 0], rear: [10, 0], top: [9, 90] },
     turret: { front: [9, 0], side: [9, 0], rear: [9, 0], top: [6, 90] },
   },
-  est: ['gun.pen', 'gun.rof', 'move.off', 'move.trav', 'armor']
+  est: ['gun.pen', 'gun.rof', 'move.off', 'move.trav', 'armor', 'gun.v0']
 };

@@ -457,7 +457,6 @@ TK.models = (function () {
     if (cache[id]) return cache[id];
     const t = TK.byId[id], made = TK.FAR && TK.FAR[t.model || id];
     if (made) return (cache[id] = Object.assign({ far: decodeAll(made.far, made.meta), near: null, mat: material(t.m) }, made.meta));
-    if (t.m.custom) return (cache[id] = custom(t));
     const d = dims(t);
     const hb = Bag(), tb = Bag(), gb = Bag();
     hull(hb, t, d);
@@ -467,27 +466,6 @@ TK.models = (function () {
       hull: finish(hb), turret: finish(tb), gun: finish(gb), mat: material(t.m),
       deck: d.deck, th: d.th, tz: t.m.tz, gunY: info.gunY, gunZ: info.front, muzzle: end
     });
-  }
-
-  // 牽引砲の簡易形（Blender の形ができるまでの代わり）。車体・砲塔・砲の3つに分ける
-  function custom(t) {
-    const hb = Bag(), tb = Bag(), gb = Bag(), col = t.m.color;
-    const slab = (bag, plan, x0, x1, c) => add(bag, sideX(plan, x0, x1), c, true);          // plan は [z, y] の横顔
-    const wheel = (bag, x, z, r, w) => { add(bag, cyl(r, r, w, 'x', x, r, z, 14), RUBBER); add(bag, cyl(r * 0.62, r * 0.62, w + 0.04, 'x', x, r, z, 12), col, true); add(bag, cyl(r * 0.2, r * 0.2, w + 0.1, 'x', x, r, z, 6), STEEL); };
-    // 牽引式の対戦車砲: 防盾・2輪・開いた脚・長い砲身
-    for (const s of [1, -1]) {
-      wheel(hb, s * 0.92, 0, 0.45, 0.22);
-      add(hb, box(0.14, 0.14, 2.6, s * 0.75, 0.2, -1.5, 0, s * -0.34), col, true);
-      add(hb, box(0.3, 0.26, 0.08, s * 1.2, 0.14, -2.72), DARK);
-    }
-    add(hb, box(1.7, 0.12, 0.12, 0, 0.45, 0), STEEL); add(hb, box(0.5, 0.4, 0.7, 0, 0.6, -0.1), col, true);
-    add(tb, box(1.9, 0.85, 0.05, 0, 0.3, 0.35, -0.18), col, true);
-    for (const s of [1, -1]) add(tb, box(0.45, 0.5, 0.05, s * 1.12, 0.2, 0.25, -0.18, s * 0.35), col, true);
-    add(tb, box(0.3, 0.3, 1.1, 0, 0.05, -0.2), col, true);
-    add(gb, cyl(0.075, 0.095, 3.6, 'z', 0, 0, 1.6, 10), col, true);
-    add(gb, cyl(0.14, 0.14, 0.7, 'z', 0, 0, -0.1, 10), STEEL);
-    add(gb, cyl(0.11, 0.11, 0.2, 'z', 0, 0, 3.4, 10), DARK);
-    return { hull: finish(hb), turret: finish(tb), gun: finish(gb), mat: material(t.m), deck: 0.75, th: 0.85, tz: 0, gunY: 0.3, gunZ: 0.2, muzzle: 3.4, box: [[-1.2, 0, -0.5], [1.2, 0.85, 0.45]] };
   }
 
   // 1両ぶんの表示物。形と材質は同じ車種で共有する。meshes は [車体, 砲塔, 砲（防盾）, 砲身]（簡易版は3つ）

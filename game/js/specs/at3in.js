@@ -2,12 +2,12 @@
 // 砲は動かない。装甲は防盾だけ
 window.TK = window.TK || {};
 (TK.SPECS = TK.SPECS || {})['at3in'] = {
-  ton: 2.2,
-  gun: { name: '3インチ M5', round: 'M62 徹甲榴弾', cal: 76, pen: 115, v0: 790, rof: 10 },
-  move: { off: 1, hp: 1, trav: 45 },
+  ton: 2.21,
+  gun: { name: '3インチ対戦車砲 M5', round: 'M62 被帽徹甲弾', cal: 76, pen: 115, v0: 792, rof: 12 },
+  move: { off: 0, hp: 0, trav: 45 },
   armor: {
-    hull:   { front: [13, 20], side: [6, 0], rear: [4, 0], top: [4, 90] },
-    turret: { front: [13, 20], side: [6, 0], rear: [4, 0], top: [4, 90] },
+    hull:   { front: [4, 0], side: [2, 0], rear: [2, 0], top: [2, 90] },
+    turret: { front: [8, 17], side: [6, 0], rear: [1, 0], top: [1, 90] },
   },
-  est: ['gun.pen', 'gun.v0', 'gun.rof', 'ton', 'armor']
+  est: ['L', 'gunL', 'move.trav', 'hull.front', 'hull.side', 'hull.rear', 'hull.top', 'turret.front', 'turret.side', 'turret.rear', 'turret.top', 'hull.front.slope', 'hull.side.slope', 'hull.rear.slope', 'turret.front.slope', 'turret.side.slope', 'turret.rear.slope']
 };
