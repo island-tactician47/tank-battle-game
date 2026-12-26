@@ -80,9 +80,10 @@ TK.missionView = (function () {
   function naval(v) {
     v.wreck = mat => { v.wrecked = mat; for (const m of v.extra) m.material = mat; };
     for (const m of v.meshes) m.visible = false;
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 4.0, 1.8, 20), new THREE.MeshStandardMaterial({ color: lin(0x8d8a7e), roughness: 1 }));
-    base.position.y = 0.9; base.userData.mat = base.material; v.base = base; base.castShadow = base.receiveShadow = true; v.root.add(base);
-    const holder = new THREE.Group(); holder.position.y = 0.55; v.turret.add(holder);
+    const k = TK.byId[v.id].scale || 1;                     // 砲塔と台座の大きさ
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(3.5 * k, 4.0 * k, 1.8 * k, 20), new THREE.MeshStandardMaterial({ color: lin(0x8d8a7e), roughness: 1 }));
+    base.position.y = 0.9 * k; base.userData.mat = base.material; v.base = base; base.castShadow = base.receiveShadow = true; v.root.add(base);
+    const holder = new THREE.Group(); holder.position.y = 0.55 * k; v.turret.add(holder);
     v.extra = [base];                                       // 撃破で焼けた色にする物と、後始末する物
     const sv = navalShip || (navalShip = TK.ship.create(TK.YAMATO));   // 大和の形は1回だけ読んで使い回す
     let shown = '', tries = 0;
@@ -90,7 +91,7 @@ TK.missionView = (function () {
       if (sv.quality !== shown && sv.turrets[0]) {
         shown = sv.quality;
         const n = sv.turrets[0].clone(); n.position.set(0, 0, 0); n.rotation.set(0, -Math.PI / 2, 0);
-        holder.clear(); holder.add(n); holder.scale.setScalar(0.38);
+        holder.clear(); holder.add(n); holder.scale.setScalar(0.38 * k);
         v.extra = [base]; n.traverse(o => { if (o.isMesh) v.extra.push(o); });
         if (v.wrecked) v.wreck(v.wrecked);
       }

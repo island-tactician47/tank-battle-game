@@ -1,7 +1,7 @@
 // 戦車戦 - 40面（決戦）の任務: 履帯を付けて陸に上がった大和（ゲームの作り物）
-//  遠くでは主砲。主砲は下に5度しか向かないので、近づくと当たらない（代わりに副砲と高角砲）。大和は離れようとするので食らいつき、
+//  距離を取って撃ち合う。遠くでは主砲（下に8度まで）、中ほどでは副砲と高角砲、舷側から65m以内は機銃の猛斉射。大和は近づかれると離れようとする。
 //  耐久は大和全体で1本。0にすれば勝ち。装甲は場所ごとに違い、上部や艦首尾は当てても減りが小さい。壊れた履帯は弾を止めるだけ。
-//  履帯と副砲・高角砲は個別にも壊せる。1分ごとに護衛の部隊長（チヌ）が来て、倒すと回復アイテムを落とす。
+//  履帯と副砲・高角砲は個別にも壊せる。1分ごとに護衛の部隊長（チハ）が来て、倒すと回復アイテムを落とす。
 //  動いている大和にぶつかると、耐久が減って弾かれる。撃つ印や警告は出さない（砲塔の向き・発砲炎・音・飛んでくる弾で分かるようにする）
 //  missions.js から opt.mission === 'yamato' のときだけ呼ばれる
 //  艦の座標: 前方 +X、上 +Y、右舷 +Z。原点は艦の中央の喫水線（地面から TH の高さ）
@@ -12,14 +12,16 @@ TK.landship = (function () {
   const S = 0.7;                               // 大きさ（実物に対する倍率）
   const TH = 6;                                // 喫水線の高さ（水面下は切り落として、この高さの車台に載せる）
   const HP = 10000;                            // 大和全体の耐久
-  const REACH = 130;                           // 艦の外形からこれより遠い弾は効かない（壁を伝って近づく必要がある）
+  const REACH = 260;                           // 艦の外形からこれより遠い弾は効かない
   const SPEED = 3.6, TURN = 0.018;             // 進む速さ(m/s)と旋回(rad/s)
-  const DEP = 5 * Math.PI / 180;               // 主砲の俯角
-  const MAIN = { every: 26, fly: 240, kill: 4.5, blast: 13, near: 0.55, arc: 2.4, spread: 13 };
-  const SEC = { every: 3.3, fly: 190, kill: 1.5, blast: 6, dmg: 0.27, range: 260, spread: 20 };
-  const HA = { every: 3, fly: 220, kill: 1.2, blast: 4.5, dmg: 0.23, range: 180, spread: 18 };
+  const DEP = 8 * Math.PI / 180;               // 主砲の俯角（艦から約100mより内側は撃てない）
+  const MAIN = { every: 18, fly: 130, kill: 4.5, blast: 13, near: 0.55, arc: 2.4, spread: 13 };
+  const SEC = { every: 3.3, fly: 150, kill: 1.5, blast: 6, dmg: 0.27, range: 300, spread: 20 };
+  const HA = { every: 3, fly: 170, kill: 1.2, blast: 4.5, dmg: 0.23, range: 260, spread: 18 };
+  // 舷側の機銃の猛斉射: 近づきすぎた相手へ。1発は耐久の割合 dmg。壁の陰には当たらない
+  const MG = { range: 65, every: 0.11, dmg: 0.018, fly: 320 };
   const LIMIT = 900;
-  const BOSS = { id: 'chinu', every: 60, side: 75 };     // 護衛の部隊長: 出る車両、間隔(秒)、自分の横どれだけに出るか
+  const BOSS = { id: 'chiha', every: 60, side: 75, hp: 30 };     // 護衛の部隊長: 出る車両、間隔(秒)、自分の横どれだけに出るか、耐久（現代の戦車砲なら1発）
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
   const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
   const k = v => v * S;
@@ -81,7 +83,7 @@ TK.landship = (function () {
     const y = W.height(0, 110) + TH;
     D = B.yamato = {
       pos: new V3(0, y, 110), heading: Math.PI / 2, v: 0, parts: layout(), covers, guards,
-      yaw: TK.YAMATO.turrets.map(t => t.rot), mainT: 10, falling: [], shots: [], nextBoss: BOSS.every, hp: HP, max: HP, dead: false,
+      yaw: TK.YAMATO.turrets.map(t => t.rot), mainT: 10, mgT: 0, mgSaid: false, falling: [], shots: [], nextBoss: BOSS.every, hp: HP, max: HP, dead: false,
       actor: { isPlayer: false, team: 1, spec: { name: '陸上大和', cal: 460 }, pos: new V3(0, y + 8, 110) }
     };
     D.parts.filter(q => q.w).forEach((q, i) => { q.t = 2 + i * 0.9; });
@@ -107,6 +109,11 @@ TK.landship = (function () {
     api.emit('artyFire', { from: D.actor, sx: from.x, sy: from.y, sz: from.z, x: to.x, z: to.z, r: w.blast, t: 0, dur: from.distanceTo(to) / w.fly, salvo: kind !== 'main' });
   }
   function boom(s) {
+    if (s.kind === 'mg') {                                 // 機銃の弾は、当たった1両だけ
+      const t = s.o;
+      if (!t.dead && TK.world.rayShell(s.from, chest(t)) > 1 && Math.hypot(t.pos.x - s.to.x, t.pos.z - s.to.z) < t.radius + 1) api.blast(t, D.actor, (t.spec.baseHp || t.spec.hp) * MG.dmg);
+      return;
+    }
     const W = TK.world, back = s.from.clone().sub(s.to).normalize(), p = s.to.clone().addScaledVector(back, 1.2);
     p.y = Math.max(p.y, W.height(p.x, p.z) + 1);
     for (const t of B.tanks) {
@@ -192,7 +199,7 @@ TK.landship = (function () {
         if (gap(_c.set(x, 0, z)) > 30 && Math.abs(x - lead.pos.x) + Math.abs(z - lead.pos.z) > 50 && !D.covers.some(c => !c.broken && Math.abs(c.x - x) < c.hx + 6 && Math.abs(c.z - z) < c.hz + 6)) break;
       }
       const t = api.spawnAt(BOSS.id, 1, x, z, Math.atan2(lead.pos.x - x, lead.pos.z - z));
-      t.flag = true; t.home = null; t.goalPoint = lead.pos; D.guards.push(t);
+      t.flag = true; t.home = null; t.spec = Object.assign({}, t.spec, { hp: BOSS.hp }); t.hp = BOSS.hp; t.goalPoint = lead.pos; D.guards.push(t);
       api.emit('objective', '敵の部隊長（' + t.spec.name + '）が来た');
     }
     for (const g of D.guards) if (g.dead && !g.dropped) { g.dropped = true; M.items.push({ x: g.pos.x, z: g.pos.z }); api.emit('objective', '部隊長を撃破　回復アイテムが落ちた'); }
@@ -235,6 +242,19 @@ TK.landship = (function () {
       }
     });
     if (fired) D.mainT = MAIN.every;
+    // 機銃: 近づきすぎた相手へ、近い側の舷から切れ目なく撃つ
+    D.mgT -= dt;
+    if (D.mgT <= 0) {
+      D.mgT = MG.every;
+      for (const o of crew) {
+        if (gap(o.pos) > MG.range) continue;
+        const l = toLocal(o.pos, _c), from = toWorld(new V3(clamp(l.x, k(-90), k(90)) + (api.rand() - 0.5) * 24, k(12), Math.sign(l.z || 1) * k(18)));
+        if (TK.world.rayShell(from, chest(o)) <= 1) continue;
+        const to = chest(o).add(new V3((api.rand() - 0.5) * 3, (api.rand() - 0.5) * 1.5, (api.rand() - 0.5) * 3)), dur = from.distanceTo(to) / MG.fly;
+        D.shots.push({ from, to, kind: 'mg', o, w: MG, t: 0, dur });
+        api.emit('shipMg', from);
+      }
+    }
     // 副砲と高角砲: 届く中でいちばん近い相手。舷側の高角砲はその側だけ
     for (const q of D.parts) {
       if (!q.w || q.dead) continue;
@@ -371,14 +391,14 @@ TK.landship = (function () {
       // 隊長の左右の少し後ろ。主砲の届く所では、近くに無事な壁があればその陰へ
       const h = B.lead.heading;
       a.goal.set(B.lead.pos.x + Math.cos(h) * off * 11 - Math.sin(h) * 7, 0, B.lead.pos.z - Math.sin(h) * off * 11 - Math.cos(h) * 7);
-      const c = gap(B.lead.pos) > 115 ? D.covers.find(c => !c.broken && Math.abs(c.x - a.goal.x) < c.hx + 10 && c.z > a.goal.z - 4 && c.z < a.goal.z + 26) : null;
+      const c = gap(B.lead.pos) > 180 ? D.covers.find(c => !c.broken && Math.abs(c.x - a.goal.x) < c.hx + 10 && c.z > a.goal.z - 4 && c.z < a.goal.z + 26) : null;
       if (c) a.goal.set(clamp(a.goal.x, c.x - c.hx + 2, c.x + c.hx - 2), 0, c.z - 10);
       t.dc = null; t.open = false;
     } else {
       const l = toLocal(t.pos, _c), side = Math.sign(l.z || 1);
       const lead = t === B.lead || B.lead.ai || B.lead.dead;
-      // 遠いうちは壁の陰を伝う。主砲の内側に入ったら舷側に寄る
-      const far = d > 115 && B.order !== 'charge' && !t.open;
+      // 遠いうちは壁の陰を伝う。近づいたら、機銃の届かない距離で舷側と向き合う
+      const far = d > 180 && B.order !== 'charge' && !t.open;
       if (far) {
         const limit = lead ? 99 : B.lead.pos.z + 50;
         const reloading = D.mainT > 8 || D.mainT < -1;   // 撃った直後（か、撃てる主砲がないとき）に次の壁へ
@@ -390,7 +410,7 @@ TK.landship = (function () {
       } else t.dc = null;
       if (t.dc) a.goal.set(t.dc.x + off * 3.5, 0, t.dc.z - 10);
       else {
-        toWorld(_c.set(clamp(l.x, k(-90), k(80)) + off * 14, 0, side * (k(25) + 62 + Math.abs(off) * 6)), a.goal);
+        toWorld(_c.set(clamp(l.x, k(-90), k(80)) + off * 22, 0, side * (k(25) + 125 + Math.abs(off) * 6)), a.goal);
       }
     }
     // 自分（AIのとき）は、味方が傷んでいれば回復アイテムを拾いに行く
@@ -400,10 +420,10 @@ TK.landship = (function () {
     }
     // どの命令でも、大和の中や真横すぐには居座らない
     const me = toLocal(t.pos, _c), mz = Math.sign(me.z || 1);
-    if (gap(t.pos) < 12) toWorld(_c.set(clamp(me.x, k(-133), k(131)), 0, mz * (k(25) + 34)), a.goal);
+    if (gap(t.pos) < MG.range + 10) toWorld(_c.set(clamp(me.x, k(-133), k(131)), 0, mz * (k(25) + 120)), a.goal);
     else {
       const g = toLocal(a.goal, new V3());
-      if (g.x > k(-133) - 8 && g.x < k(131) + 8 && Math.abs(g.z) < k(25) + 14) toWorld(g.set(g.x, 0, Math.sign(g.z || mz) * (k(25) + 34)), a.goal);
+      if (g.x > k(-133) - 8 && g.x < k(131) + 8 && Math.abs(g.z) < k(25) + MG.range + 10) toWorld(g.set(g.x, 0, Math.sign(g.z || mz) * (k(25) + 120)), a.goal);
     }
     a.goal.x = clamp(a.goal.x, -W.HALF + 8, W.HALF - 8); a.goal.z = clamp(a.goal.z, -W.HALF + 8, W.HALF - 8);
     const target = guard;
@@ -497,8 +517,8 @@ TK.landship = (function () {
       m.visible = !!s;
       if (!s) return;
       m.position.copy(s.from).lerp(s.to, Math.min(1, s.t / s.dur));
-      m.scale.setScalar(s.kind === 'main' ? 1.5 : 0.6);
-      if (s.kind === 'main' || Math.random() < 0.4) TK.fx.puff(m.position.clone(), 0xd8d2c4, s.kind === 'main' ? 2.4 : 0.9, 1, null, { opacity: 0.5, grow: 2 });
+      m.scale.setScalar(s.kind === 'main' ? 1.5 : s.kind === 'mg' ? 0.22 : 0.6);
+      if (s.kind === 'main' || s.kind !== 'mg' && Math.random() < 0.4) TK.fx.puff(m.position.clone(), 0xd8d2c4, s.kind === 'main' ? 2.4 : 0.9, 1, null, { opacity: 0.5, grow: 2 });
     });
     if (d.dead && Math.random() < 0.5) TK.fx.puff(new V3(d.actor.pos.x, d.actor.pos.y + 6, d.actor.pos.z), 0x2a2825, 9, 3, null, { opacity: 0.7, grow: 3 });
   }

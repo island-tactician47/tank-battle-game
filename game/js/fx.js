@@ -186,6 +186,8 @@ TK.audio = (function () {
   }
   // 画面を一度さわるまで音は出せないので、最初の操作でメニューの曲を始める
   for (const e of ['pointerdown', 'touchend', 'keydown']) window.addEventListener(e, unlock, true);
+  let mgAt = 0;
+  function mg(vol) { if (!ctx || ctx.currentTime - mgAt < 0.07) return; mgAt = ctx.currentTime; burst(0.28 * vol, 1500, 0.06, 'bandpass'); }
   function burst(vol, freq, dur, type) {
     if (!ctx || muted || vol < 0.02) return;
     const s = ctx.createBufferSource(); s.buffer = noise;
@@ -195,7 +197,7 @@ TK.audio = (function () {
     s.connect(f); f.connect(g); g.connect(master); s.start(t, Math.random()); s.stop(t + dur);
   }
   return {
-    unlock,
+    unlock, mg,
     cannon: v => { burst(v * 0.9, 700, 0.55); burst(v * 0.6, 160, 1.3); },
     boom: v => { burst(v, 420, 1.6); burst(v * 0.7, 90, 2.0); },
     // 敵の大きな砲の腹に響く発射音

@@ -83,7 +83,7 @@ TK.CAMPAIGN = (function () {
   const SPAN = { ww2: [0, 16], cold: [16, 28], modern: [28, 40] };
   // 敵の数。仲間が1両増えるごとに敵も増やし、冷戦の半ばから8両。
   // 時代が変わる面（17・29面）は1両ごとの砲が強くなるので、少し減らしてから増やし直す
-  const FOES = [2, 3, 3, 4, 5, 5, 5, 6, 6, 6, 7, 7, 7, 7, 7, 7,  6, 7, 7, 7, 8, 7, 8, 8, 8, 8, 8, 8,  6, 18, 7, 7, 17, 7, 7, 7, 7, 8, 8, 17, 13, 10];
+  const FOES = [2, 3, 3, 4, 5, 5, 5, 6, 6, 6, 7, 7, 7, 7, 7, 7,  6, 7, 7, 7, 8, 7, 8, 8, 8, 8, 8, 8,  6, 18, 7, 7, 17, 7, 7, 7, 7, 8, 8, 17, 31, 10];
   const foeCount = i => FOES[i];
   const HORDE_AT = 29, SWEEP_AT = 32;                      // 大群の面（30面）と掃討の面（33面）
   const BATTERY_AT = 39, FORTRESS_AT = 40;                 // 砲兵陣地の面（40面）と要塞の面（41面）。陸上大和はその後の42面
@@ -122,7 +122,7 @@ TK.CAMPAIGN = (function () {
     const top = sorted('modern').filter(id => id !== 'maus').reverse();
     const spg = TK.FOE_TANKS.filter(t => t.foe === 'spg' && t.era === 'modern').map(t => t.id);
     if (i === BATTERY_AT) return top.slice(0, 4).concat(spg, spg, [TK.FOE_TANKS.find(t => t.foe === 'rocket' && t.era === 'modern').id]);
-    return top.slice(0, 3).concat(['fort_n', 'fort_n', 'fort_h_m', 'fort_h_m', 'fort_l_m', 'fort_l_m', 'fort_l_m', 'fort_l_m'], spg.slice(0, 2));
+    return top.slice(0, 3).concat(['fort_n', 'fort_n', 'fort_h_m', 'fort_h_m', 'fort_l_m', 'fort_l_m', 'fort_l_m', 'fort_l_m'], Array.from({ length: 20 }, (_, k) => spg[k % spg.length]));
   }
   function foesOf(i) {
     if (i === DORA_AT) return DORA_GUARDS.slice();
@@ -142,9 +142,9 @@ TK.CAMPAIGN = (function () {
     });
     return out;
   }
-  const TIPS = { 27: '列車砲は直撃で一撃。壁の陰にいれば爆風も届かない。撃った直後に次の壁へ走れ。ドーラは近づかないと抜けない。正面の砲の基部（茶色い箱）が弱い', 29: '旧式でも数が多い。囲まれないように下がりながら戦え', 39: '自走砲は60mより近くを撃てない。動き続けて懐に飛び込め', 40: '要塞砲（重）は正面が抜けない。脇の門から回り込め。倒すと回復アイテムが落ちる', 41: '壁に隠れて近づけ。チヌを倒すと回復', 32: '部隊長（大きい目印）を倒すと回復アイテムが落ちる。緑の＋に触れて拾え', 2: '装輪戦車：速いが装甲は薄い。撃つために止まった瞬間を狙え', 10: 'ロケット砲車：まとめて撃ってくるが一発で壊せる。撃った後は動けないので一気に近づけ', 9: '装甲列車：線路を往復する。機関車を壊せば止まる。砲の車両を2両とも壊せば撃破', 6: '要塞砲（軽）：動けず装甲も薄い。撃たれる前に壊せ', 7: '自走砲：遠くから山なりに撃つ。煙の尾を引く弾とヒューという音に注意。動き続けて近づき、叩け', 12: '要塞砲（重）：正面は非常に硬い。旋回が遅いので横か後ろへ回り込め' };
+  const TIPS = { 27: '列車砲は直撃で一撃。壁の陰にいれば爆風も届かない。撃った直後に次の壁へ走れ。ドーラは近づかないと抜けない。正面の砲の基部（茶色い箱）が弱い', 29: '旧式でも数が多い。囲まれないように下がりながら戦え', 39: '自走砲は60mより近くを撃てない。動き続けて懐に飛び込め', 40: '要塞砲（重）は正面が抜けない。脇の門から回り込め。倒すと回復アイテムが落ちる', 41: '壁に隠れて近づけ。チハを倒すと回復', 32: '部隊長（大きい目印）を倒すと回復アイテムが落ちる。緑の＋に触れて拾え', 2: '装輪戦車：速いが装甲は薄い。撃つために止まった瞬間を狙え', 10: 'ロケット砲車：まとめて撃ってくるが一発で壊せる。撃った後は動けないので一気に近づけ', 9: '装甲列車：線路を往復する。機関車を壊せば止まる。砲の車両を2両とも壊せば撃破', 6: '要塞砲（軽）：動けず装甲も薄い。撃たれる前に壊せ', 7: '自走砲：遠くから山なりに撃つ。煙の尾を引く弾とヒューという音に注意。動き続けて近づき、叩け', 12: '要塞砲（重）：正面は非常に硬い。旋回が遅いので横か後ろへ回り込め' };
   const STAGES = NAMES.map((name, i) => ({ name, era: ERA_OF(i), stage: LAND[i], mission: MISSION[i], foes: foesOf(i), tip: TIPS[i] || '', reward: Math.round(800 * Math.pow(1.12, i) / 50) * 50 }));
-  const KILL_PAY = i => Math.round(STAGES[i].reward * (i === HORDE_AT || i === SWEEP_AT || i === BATTERY_AT ? 0.015 : 0.03) / 5) * 5;   // 敵が多い面は1両の報酬を半分   // 1両撃破の報酬（その面の基本報酬の3%）
+  const KILL_PAY = i => Math.round(STAGES[i].reward * (i === HORDE_AT || i === SWEEP_AT || i === BATTERY_AT || i === FORTRESS_AT ? 0.015 : 0.03) / 5) * 5;   // 敵が多い面は1両の報酬を半分   // 1両撃破の報酬（その面の基本報酬の3%）
   const LOSE_PAY = 0.25;                       // 負けても基本報酬の25%と撃破の報酬は出る
 
   const START = { money: 600, tank: 'chiha' }; // 最初は自分だけ（チハ）

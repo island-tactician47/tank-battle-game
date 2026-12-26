@@ -94,6 +94,7 @@ TK.game = (function () {
       FX.muzzle(pos, dir, (0.6 + t.spec.cal / 160) * (big ? 1.6 : 1));
       if (big) A.heavy(Math.max(0.3, vol(pos))); else A.cannon(t.isPlayer ? 1 : vol(pos) * 0.8);
     };
+    B.on.shipMg = from => { if (Math.random() < 0.6) FX.muzzle(from, camera.position.clone().sub(from).normalize(), 0.25); A.mg(vol(from)); };   // 大和の機銃
     B.on.subFire = (t, pos, dir) => { FX.muzzle(pos, dir, 0.6); A.cannon(vol(pos) * 0.5); };
     B.on.impact = (p, kind) => {
       FX.impact(p, kind);
@@ -249,8 +250,7 @@ TK.game = (function () {
     for (const t of B.tanks) { const v = views.get(t); if (v && t.camo) TK.models.paint(v, t.camo); }   // 買った迷彩
     cam.yaw = B.map || (net && B.player) ? B.player.heading : 0; cam.pitch = -0.1;   // 固定地図と通信プレイは自分の車両の向きから始める
     spectate = null; endTimer = 0; hurtTimer = 0; acc = 0;
-    let n = Math.random(); while (lastPick && Math.floor(n * 8) === Math.floor(lastPick * 8)) n = Math.random();   // 前の戦いと同じ曲は続けない
-    songPick = lastPick = n;
+    battleSong = '';
     running = true; paused = false;
     document.body.classList.add('playing');
     $('menu').hidden = true; $('camp').hidden = true; $('sandbox').hidden = true; $('hist').hidden = true; $('siege').hidden = true; $('result').hidden = true; $('pauseBox').hidden = true;
@@ -554,19 +554,25 @@ TK.game = (function () {
   let show = null, showId = '', showStage = '', spin = 0;
   function dropShow() { scene.remove(show.root); if (show.hullMat) show.hullMat.dispose(); }
   // いまの場面の曲。毎コマ呼ぶ（同じ曲なら何もしない）
-  let songPick = 0, lastPick = '';                     // 戦いごとの曲の番号（戦いの乱数は使わない。通信がずれるため）
-  const songOf = scene => {
+  // 戦闘の曲は1戦につき1曲（途中で切り替えない）。キャンペーンは面ごとに、史実モードは戦いごとに決まった曲。ほかは前の戦いと違う曲を選ぶ
+  //  選ぶ乱数は戦いの乱数と別（通信がずれるため）
+  let battleSong = '', lastSong = '';
+  function pickSong() {
+    const stage = camp && camp.campaign ? camp.campaign.stage : -1, S = stage >= 0 ? TK.CAMPAIGN.STAGES[stage] : null;
+    const boss = S && (S.mission === 'yamato' || S.mission === 'dora') || B.tanks.some(t => !t.dead && t.spec.foe === 'boss');
+    const era = S ? S.era : B.player && B.player.spec.era;
+    const scene = boss ? 'boss' : camp && camp.siege ? 'siege' : camp && camp.history ? 'history' : era === 'cold' || era === 'modern' ? era : 'ww2';
     const list = Object.keys(TK.SONGS).filter(k => k === scene || k.startsWith(scene + '_'));
-    return list[(Math.floor(songPick * list.length) + Math.floor(B.time / 110)) % list.length] || scene;   // 長い戦いは次の曲へ
-  };
+    if (S) return list[stage % list.length];
+    if (camp && camp.history) return list[[...String(camp.history.battle)].reduce((n, c) => n + c.charCodeAt(0), 0) % list.length];
+    const rest = list.filter(k => k !== lastSong);
+    return rest[Math.floor(Math.random() * rest.length)];
+  }
   function song() {
     if (running) {
       if (!$('result').hidden) return B.state === 'win' ? 'win' : 'lose';
-      if (B.tanks.some(t => !t.dead && t.spec.foe === 'boss')) return songOf('boss');
-      if (camp && camp.siege) return songOf('siege');
-      if (camp && camp.history) return songOf('history');
-      const era = B.player && B.player.spec.era;
-      return songOf(era === 'cold' || era === 'modern' ? era : 'ww2');
+      if (!battleSong) battleSong = lastSong = pickSong();
+      return battleSong;
     }
     if (!$('camp').hidden) return $('camp').classList.contains('inShop') ? 'shop' : 'menu';   // 起動して最初に出る画面はメインテーマ
     return ['hist', 'siege', 'sandbox'].some(id => !$(id).hidden) ? 'base' : 'menu';

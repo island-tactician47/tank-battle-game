@@ -32,12 +32,14 @@ TK.missions = (function () {
   const WD_OPEN = 75;                                                // 撤退戦: この秒数までは陣地へ戻っても勝ちにならない
   // 掃討: 半分の幅 420 の戦場。部隊どうしは 290m 以上離し、近づくまで眠っている
   const SWEEP = { half: 420, start: [0, -370], sites: [[-230, -90], [230, -110], [0, 90], [-250, 270], [240, 260]], pick: 10, heal: 0.5 };
-  // 砲兵陣地: 半分の幅 420。前衛の戦車の奥に、陣地を3つ。近づくと陣地ごとに撃ち始める
+  // 砲兵陣地: 半分の幅 420。前衛の戦車の奥に、陣地を3つ。自走砲は始めから撃ってくる
   const BATTERY = { half: 420, start: [0, -370], line: [[-150, -80], [-50, -60], [50, -60], [150, -80]], sites: [[-240, 130], [0, 250], [240, 130]], wake: 300, cap: 4 };
   // 要塞: 半分の幅 320。壁2枚（z と門の中心の x）。守りは 外の壁の前・中・奥 の3組
   const FORT = { half: 320, start: [0, -285], walls: [{ z: -40, gates: [-130, 130] }, { z: 110, gates: [-210, 0, 210] }], gate: 36, wake: 150,
     light: [[-165, -56], [165, -56], [-75, 45], [75, 45]], heavy: [[-130, 25], [130, 25]], naval: [[-55, 210], [55, 210]],
-    tank: [[-104, 25], [130, 80], [0, 85]], spg: [[-240, 190], [240, 190]] };
+    tank: [[-104, 25], [130, 80], [0, 85]], cap: 5,
+    // 自走砲20両: 内の壁の奥に、前後2列
+    spg: [145, 265].flatMap(z => Array.from({ length: 10 }, (_, i) => [-270 + i * 60, z])), reach: 800 };
   const SIEGE = { at: [0, -30], heal: 0.25, spawn: 150, near: 120, gap: 6, tail: 30 };   // 迎撃戦: 隊の位置・波の合間の修理・敵が現れる距離
   // 迎撃戦の波を出す。戦車は自分を目指し、自走砲とロケット砲車はその場から撃つ。要塞砲は動かない
   // 敵の出る場所: 自分を中心に7列に広げ、奥へ重ねる。端に寄せられて目の前に出る向きは、回して選び直す
@@ -205,6 +207,8 @@ TK.missions = (function () {
   const chunks = (list, n) => Array.from({ length: n }, (_, k) => list.slice(Math.ceil(list.length * k / n), Math.ceil(list.length * (k + 1) / n)));
   const at = p => { const k = TK.world.HALF / BIG; return { x: p[0] * k, z: p[1] * k }; };
 
+  // 出撃地点まで届くようにする（砲兵陣地と要塞の面の自走砲だけ。ふつうは 320m）
+  function longReach(t) { t.spec = Object.assign({}, t.spec, { arty: Object.assign({}, t.spec.arty, { max: FORT.reach }) }); }
   function start(b, opt, a) {
     B = b; api = a;
     const kind = KINDS[opt.mission] ? opt.mission : 'destroy';
@@ -239,10 +243,11 @@ TK.missions = (function () {
       crew.forEach((t, i) => place(t, s[0] + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 14, s[1] - (t === lead ? 0 : 10), 0));
       const all = foes(), front = all.filter(t => !t.spec.arty), guns = all.filter(t => t.spec.arty);
       front.forEach((t, i) => { const p = BATTERY.line[i % BATTERY.line.length]; place(t, p[0], p[1], Math.PI); t.home = t.pos.clone(); });
+      guns.forEach(longReach);
       M.groups = BATTERY.sites.map((site, g) => {
         const list = guns.filter((t, i) => i % BATTERY.sites.length === g);
-        list.forEach((t, i) => { place(t, site[0] + (i - (list.length - 1) / 2) * 22, site[1] + (i % 2) * 18, Math.PI); t.home = t.pos.clone(); t.dorm = true; t.input.aim.set(t.pos.x, t.pos.y + 2, t.pos.z - 100); });
-        return { list, awake: false };
+        list.forEach((t, i) => { place(t, site[0] + (i - (list.length - 1) / 2) * 22, site[1] + (i % 2) * 18, Math.PI); t.home = t.pos.clone(); t.input.aim.set(t.pos.x, t.pos.y + 2, t.pos.z - 100); });
+        return { list, awake: true };                            // 始めから全部撃ってくる
       });
       M.guns = guns; M.shellCap = BATTERY.cap; M.nextShot = 0;
     } else if (kind === 'fortress') {
@@ -260,8 +265,11 @@ TK.missions = (function () {
       crew.forEach((t, i) => place(t, FORT.start[0] + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 14, FORT.start[1] - (t === lead ? 0 : 10), 0));
       const all = foes(), take = f => all.filter(f);
       const sets = [[take(t => t.id === 'fort_l_m'), FORT.light], [take(t => t.id === 'fort_h_m'), FORT.heavy], [take(t => t.spec.naval), FORT.naval], [take(t => t.spec.arty), FORT.spg], [take(t => !t.spec.foe), FORT.tank]];
-      for (const [list, spots] of sets) list.forEach((t, i) => { const p = spots[i % spots.length]; place(t, p[0], p[1], Math.PI); t.home = t.pos.clone(); t.dorm = true; t.input.aim.set(t.pos.x, t.pos.y + 2, t.pos.z - 100); });
-      const group = f => ({ list: all.filter(f), awake: false });
+      for (const [list, spots] of sets) list.forEach((t, i) => { const p = spots[i % spots.length]; place(t, p[0], p[1], Math.PI); t.home = t.pos.clone(); t.input.aim.set(t.pos.x, t.pos.y + 2, t.pos.z - 100); });
+      take(t => t.spec.arty).forEach(longReach);
+      take(t => !t.spec.foe).forEach(t => { t.home = null; });                // 戦車は持ち場に留まらず、門から出てくる
+      M.shellCap = FORT.cap; M.nextShot = 0;
+      const group = f => ({ list: all.filter(f), awake: true });
       M.groups = [group(t => t.pos.z < 0), group(t => t.pos.z >= 0 && t.pos.z < 110), group(t => t.pos.z >= 110)];
       M.navals = sets[2][0]; M.heavies = sets[1][0]; M.items = [];
     } else if (kind === 'sweep') {

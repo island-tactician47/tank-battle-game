@@ -504,6 +504,7 @@ TK.models = (function () {
         for (const key of ['deck', 'th', 'tz', 'gunY', 'gunZ', 'muzzle', 'top']) if (p[key] != null) p[key] *= k;
         if (p.box) p.box = p.box.map(v => v.map(n => n * k));
       }
+      if (t.hit) Object.assign(p, t.hit);                 // 見た目を別の形に差し替える車両（艦砲塔）
       return (cache[id] = p);
     }
     const d = dims(t);

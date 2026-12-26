@@ -47,8 +47,8 @@ TK.music = (function () {
         let at = 0;
         const mel = [];
         for (const tok of line.split(' ')) {
-          const [name, len] = tok.split(':');
-          if (name !== 'r') mel.push([at, midi(name), +len]);
+          const [name, len, hold] = tok.split(':');          // 3つ目は鳴らす長さ（進む長さと違うとき）。長さは16分の端数もよい
+          if (name !== 'r') mel.push([at, midi(name), +(hold || len)]);
           at += +len;
         }
         bars.push({ mel, len: at, chord: chord(ch[b]), key, sec: i, bar: b, last: b === p.mel.length - 1 });
@@ -121,9 +121,10 @@ TK.music = (function () {
         if (b.bar === 0 && (finish || isB)) hit(t, 'highpass', 4500, 0.09, 1.6);           // 節の頭のシンバル
       }
       for (const [at, up, len] of BASS[song.bass]) if (at === s) bass(t, root + up, sec * len * 0.92);
-      for (const [at, n, len] of b.mel) if (at === s) {
-        note(t, lead, n, sec * len * 0.97);
-        if (finish && thick > 0) note(t, lead, n - 12, sec * len * 0.97, 0.5);
+      for (const [at, n, len] of b.mel) if (at >= s && at < s + 1) {
+        const tn = t + (at - s) * sec;
+        note(tn, lead, n, sec * len * 0.97);
+        if (finish && thick > 0) note(tn, lead, n - 12, sec * len * 0.97, 0.5);
       }
       if (song.arp && s % 2 === 0 && thick >= 1) note(t, 'pluck', root + 24 + [0, third, 7, 12][(s / 2) % 4], sec * 2, 0.4);
       const d = DRUMS[song.drums], level = c => c === 'x' ? 1 : c === 'o' ? 0.45 : 0;
