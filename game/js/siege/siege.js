@@ -108,16 +108,16 @@ TK.siege = (function () {
   const OLD_MIN_SHARE = 0.8;          // 旧式の大群: 冷戦＋現代の割合がこれを超えるゲージから（今の表では150より上）
   const CONVOY = { trucks: 3, escort: 1.6 };                // 輸送部隊: トラックの両数・護衛は通常の波の何倍か
   const GIANT_GUNS = 3, GIANT_GUARDS = 3;                  // 巨大要塞砲の基数と、護衛の両数
-  // 親玉（超重戦車）の面: ゲージ200以上の3波目に、ほかの特殊な面と同じ抽選でときどき出る。倒すまで勝ちにならない。
-  //  強さはゲージで from（200）から to（400）へ上がる。親玉の耐久 perTank ごとに戦車1両を減らす（敵の総数は増やさない）。
+  // 親玉（超重戦車）の面: ゲージ250以上の3波目に、ほかの特殊な面と同じ抽選でときどき出る。倒すまで勝ちにならない。
+  //  強さはゲージで from（250）から to（400）へ上がる。親玉の耐久 perTank ごとに戦車1両を減らす（敵の総数は増やさない）。
   //  reward: ゲージ claim の戦いに勝つと車庫に入る車両
   const BOSS = { id: 'musashi_e', reward: 'musashi', claim: 400, perTank: 400,
-    from: { gauge: 200, hp: 2000, dmg: 120, reload: 28 }, to: { gauge: 400, hp: 4000, dmg: 160, reload: 22 } };
+    from: { gauge: 250, hp: 2000, dmg: 120, reload: 28 }, to: { gauge: 400, hp: 4000, dmg: 160, reload: 22 } };
   function bossStats(g) {
     const a = BOSS.from, b = BOSS.to, u = Math.max(0, Math.min(1, (g - a.gauge) / (b.gauge - a.gauge)));
     return Object.fromEntries(['hp', 'dmg', 'reload'].map(k => [k, Math.round(a[k] + (b[k] - a[k]) * u)]));
   }
-  // 要塞砲大の性能はゲージで決める（時代の抽選ではない）。fort_x=300〜、_c=350〜、_m=400
+  // 要塞砲大の性能はゲージで決める（時代の抽選ではない）。fort_x=200〜、_c=350〜、_m=400
   const fortSfx = g => g >= 400 ? '_m' : g >= 350 ? '_c' : '';
   const ESCORTS = 4, CHARGE_FAST = 0.4;                    // 砲撃の護衛の両数／突撃の戦車は、戦力の帯の中で速い方からこの割合
   const COMPS = {
@@ -130,9 +130,9 @@ TK.siege = (function () {
     fort: { name: '要塞砲陣地', tier: 4 },
     train: { name: '装甲列車', tier: 5, ok: s => TRAIN_OK[s] },
     bastion: { name: '重要塞と砲兵陣地', tier: 6 },
-    giant: { name: '要塞砲大', tier: 6, keep: true },
+    giant: { name: '要塞砲大', tier: 4, keep: true },
     ironline: { name: '装甲列車と砲兵', tier: 7, ok: s => TRAIN_OK[s] },
-    boss: { name: '超重戦車', tier: 4, keep: true },     // ゲージ200から。3波目だけ
+    boss: { name: '超重戦車', tier: 5, keep: true },     // ゲージ250から。3波目だけ
     old: { name: '旧式の大群', tier: 0, keep: true, ok: (s, g) => 1 - mixAt(g)[0] > OLD_MIN_SHARE + 1e-9 }
   };
   const isTrain = k => k === 'train' || k === 'ironline';
@@ -150,7 +150,8 @@ TK.siege = (function () {
   }
   function drawEra(g, rand) { const m = mixAt(g); let r = rand(); for (let i = 0; i < 3; i++) if ((r -= m[i]) < 0) return ERA_LIST[i]; return ERA_LIST[m[2] > 0 ? 2 : m[1] > 0 ? 1 : 0]; }
 
-  function makeWaves(g, stage, rand) {
+  const FIXED_BOSS = { 200: 'giant' };                   // 固定の難易度で、3波目が決まっているもの
+  function makeWaves(g, stage, rand, fixed) {
     const pick = list => list[Math.floor(rand() * list.length)];
     // 戦車は1両ごとに時代を引く。同じ時代の中では、ゲージが上がるほど強い車両まで出る（400で一番強い車両まで）
     const pools = {};
@@ -177,7 +178,7 @@ TK.siege = (function () {
       const n = Math.max(1, Math.floor(total / 3) + (w >= 3 - total % 3 ? 1 : 0));   // 余りは後の波へ
       // 列車は1戦に1本（2波目から）。輸送部隊は1戦に1回で、1波目か2波目。巨大要塞砲は3波目だけ
       const can = pool(tier(g), stage, g).filter(k => (!isTrain(k) || (!trains && w > 0)) && (k !== 'convoy' || (!convoys && w < 2)) && (k !== 'giant' && k !== 'boss' || w === 2));
-      const kind = pick(can.length ? can : ['tank']);
+      const drawn = pick(can.length ? can : ['tank']), kind = fixed && w === 2 && FIXED_BOSS[g] || drawn;
       const ids = [];
       let guards = 0;
       if (kind === 'boss') {
@@ -245,7 +246,7 @@ TK.siege = (function () {
     let s = seed % 2147483646 + 1; const rand = () => (s = s * 48271 % 2147483647) / 2147483647; rand(); rand();
     const fixed = !!(forced && forced.level), level = fixed ? forced.level : st.gauge;
     const stage = (forced && forced.stage) || STAGES[Math.floor(rand() * STAGES.length)];
-    let waves = makeWaves(level, stage, rand);
+    let waves = makeWaves(level, stage, rand, fixed);
     if (TK.stock) waves = TK.stock.swapWaves(waves, seed);            // 一部の敵を、同じ時代で戦力の近い在庫の車両に置き換える
     return {
       mode: 'team', stage, difficulty: 'easy', tank: me.id, size: 1 + team.length, mission: 'siege', seed, siege: { gauge: level, fixed }, waves, waveSec: WAVE_SEC, batch: TUNE.batch, every: TUNE.every, heal: TUNE.heal,
