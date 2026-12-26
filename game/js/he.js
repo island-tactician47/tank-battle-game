@@ -8,6 +8,6 @@ TK.HE = {
     sturmtiger: { r: 8, k: 0.6 },                                                            // 380mm
     brummbar: { r: 4, k: 0.4 }, grille: { r: 4, k: 0.4 }, su152: { r: 4, k: 0.4 }, kv2: { r: 4, k: 0.4 }, m551: { r: 4, k: 0.4 },   // 150mm級
     su122: { r: 3, k: 0.35 }, semo105: { r: 2.5, k: 0.35 }, zrinyi: { r: 2.5, k: 0.35 },     // 105〜122mm
-    fort_x: { r: 7, k: 0.5 }, fort_x_c: { r: 7, k: 0.5 }, fort_x_m: { r: 7, k: 0.5 }          // 巨大要塞砲
+    fort_x: { r: 7, k: 0.5 }, fort_x_c: { r: 7, k: 0.5 }, fort_x_m: { r: 7, k: 0.5 }          // 迎撃戦の要塞砲大
   }
 };

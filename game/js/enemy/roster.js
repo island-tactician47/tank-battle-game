@@ -50,10 +50,11 @@ TK.FOE_ROSTER = (function () {
       spec: { ton: heavy ? 120 : 8, gun: { name: cal + 'mm 要塞砲', cal, pen, v0: 800, rof: 60 / reload * 0.45 }, move: { off: 1, hp: 1, trav: 360 / trav }, armor: { hull: armor(), turret: armor() }, est: [] },
       fix: { hp, dmg, reload, trav } });
   }
-  // 巨大要塞砲（迎撃戦の3波目）。要塞砲（重）の形を scale 倍にしたもの。当たり判定と砲口の位置も同じ倍率
+  // 迎撃戦の要塞砲大（どの行を使うかはゲージで決める: siege.js の fortSfx）。要塞砲（重）の形を scale 倍にしたもの。当たり判定と砲口の位置も同じ倍率
   {
     const S = 2, GIANT = {
       //     貫徹, 前面mm, 側面, 背面, 耐久, 威力
+      //  行の名前は id の接尾辞に合わせた呼び名。ゲージ300〜349 / 350〜399 / 400
       ww2: [220, 250, 100, 50, 900, 120], cold: [380, 380, 150, 70, 1100, 140], modern: [650, 600, 250, 100, 1300, 160]
     };
     for (const [era, [pen, fr, sd, re, hp, dmg]] of Object.entries(GIANT)) {
@@ -64,7 +65,7 @@ TK.FOE_ROSTER = (function () {
         fix: { hp, dmg, reload: 14, trav: 9 } });
     }
   }
-  // 艦砲塔の砲台（要塞の面）。戦艦の砲塔を陸に据えたもの。形は大和の主砲塔を小さくして使い、当たり判定は重い要塞砲と同じ
+  // 艦砲塔の砲台（要塞の面）。戦艦の砲塔を陸に据えたもの。形は大和の主砲塔を小さくして使い、当たり判定は元の形のまま（要塞砲大の半分）
   {
     const armor = () => ({ front: [650, 0], side: [250, 0], rear: [190, 0], top: [60, 90] });
     list.push({ id: 'fort_n', model: 'fort_h', foe: 'fort', naval: true, nation: 'de', era: 'modern', year: 1944, name: '艦砲塔の砲台', L: 7.0, W: 6.4, H: 3.3, kmh: 1, gunL: 7.0, trav: 6,

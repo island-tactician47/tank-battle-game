@@ -75,6 +75,8 @@ TK.siege = (function () {
   const OLD_MIN_SHARE = 0.8;          // 旧式の大群: 冷戦＋現代の割合がこれを超えるゲージから（今の表では150より上）
   const CONVOY = { trucks: 3, escort: 1.6 };                // 輸送部隊: トラックの両数・護衛は通常の波の何倍か
   const GIANT_GUNS = 3, GIANT_GUARDS = 3;                  // 巨大要塞砲の基数と、護衛の両数
+  // 要塞砲大の性能はゲージで決める（時代の抽選ではない）。fort_x=300〜、_c=350〜、_m=400
+  const fortSfx = g => g >= 400 ? '_m' : g >= 350 ? '_c' : '';
   const ESCORTS = 4, CHARGE_FAST = 0.4;                    // 砲撃の護衛の両数／突撃の戦車は、戦力の帯の中で速い方からこの割合
   const COMPS = {
     tank: { name: '戦車の群れ', tier: 0 },
@@ -138,7 +140,7 @@ TK.siege = (function () {
       if (kind === 'giant') {
         // 砲3基と護衛（装輪車の走れる地形では装甲車、ほかは軽い戦車）。残りは通常の戦車
         const light = WHEEL_OK[stage] ? foes('wheeled').filter(t => !t.arc) : pools[era].filter(t => !t.arc && !t.atgm).sort((a, b) => a.ton - b.ton).slice(0, 3);
-        for (let i = 0; i < GIANT_GUNS; i++) ids.push('fort_x' + sfx);
+        for (let i = 0; i < GIANT_GUNS; i++) ids.push('fort_x' + fortSfx(g));
         for (let i = 0; i < GIANT_GUARDS; i++) ids.push(pick(light).id);
         while (ids.length < n) ids.push(tank());
         guards = GIANT_GUARDS;
@@ -166,7 +168,7 @@ TK.siege = (function () {
         if (kind === 'spg') for (let i = 0; i < (n >= 5 ? 2 : 1); i++) ids.push(pick(foes('spg')).id);
         if (kind === 'rocket') ids.push(foes('rocket')[0].id);
         if (kind === 'fort') ids.push('fort_l' + sfx, pick(foes('spg')).id);
-        if (kind === 'bastion') { ids.push('fort_h' + sfx, pick(foes('spg')).id); if (n >= 5) ids.push(pick(foes('spg')).id); }
+        if (kind === 'bastion') { ids.push('fort_x' + fortSfx(g), pick(foes('spg')).id); if (n >= 5) ids.push(pick(foes('spg')).id); }
         const extra = isTrain(kind) ? Math.max(n, ids.length + 1) : n;          // 列車の3両も数に含める
         while (ids.length < extra) ids.push(kind === 'rocket' && WHEEL_OK[stage] ? pick(foes('wheeled')).id : tank());
       }
