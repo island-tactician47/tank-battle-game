@@ -32,11 +32,11 @@ TK.game = (function () {
     C.init();
     C.hooks.canLock = () => running && !paused && B.state === 'fight' && B.player && !B.player.dead;
     C.hooks.onLockLost = () => { if (C.hooks.canLock()) pause(true); };
-    TK.campaignUI.init(); TK.historyUI.init(); TK.siegeUI.init(); TK.transferUI.init(); TK.netUI.init();
+    TK.campaignUI.init(); TK.historyUI.init(); TK.siegeUI.init(); TK.transferUI.init(); TK.netUI.init(); TK.sandboxUI.init();
     orders();
     events();
     menu();
-    if (!open('team')) TK.campaignUI.open();            // まだキャンペーンだけのときは、始めからキャンペーンの画面
+    if (TK.campaign.state().cleared < 5) TK.campaignUI.open();            // まだキャンペーンだけのときは、始めからキャンペーンの画面
     resize(); addEventListener('resize', resize);
     document.addEventListener('visibilitychange', () => { if (document.hidden && running && !net) pause(true); });
     requestAnimationFrame(loop);
@@ -50,43 +50,18 @@ TK.game = (function () {
   // ------------------------------------------------ メニュー
   // キャンペーン以外は、決まった面数をクリアすると開く
   const open = mode => mode === 'campaign' || TK.campaign.state().cleared >= TK.CAMPAIGN.UNLOCK[mode];
-  function chips(id, items, key, onPick) {
-    const el = $(id); el.innerHTML = '';
-    for (const [value, label] of items) {
+  // 各モードは別の画面（キャンペーン・迎撃戦・史実・サンドボックス・通信プレイ）。ここは選ぶだけ
+  const MODES = [['campaign', 'キャンペーン', () => TK.campaignUI], ['siege', '迎撃戦', () => TK.siegeUI], ['history', '史実モード', () => TK.historyUI],
+    ['sandbox', 'サンドボックス', () => TK.sandboxUI], ['net', '通信プレイ（試作）', () => TK.netUI]];
+  function menu() {
+    const el = $('mMode'); el.innerHTML = '';
+    for (const [mode, label, ui] of MODES) {
       const b = document.createElement('button');
-      b.textContent = label; b.dataset.v = value;
-      if (String(sel[key]) === String(value)) b.className = 'on';
-      if (key === 'mode' && !open(value)) { b.disabled = true; b.textContent = '🔒 ' + label + '（' + TK.CAMPAIGN.UNLOCK[value] + '面クリア）'; b.className = ''; }
-      b.onclick = () => { sel[key] = value; if (onPick) onPick(); menu(); };
+      b.textContent = label; b.dataset.v = mode;
+      if (!open(mode)) { b.disabled = true; b.textContent = '🔒 ' + label + '（' + TK.CAMPAIGN.UNLOCK[mode] + '面クリア）'; }
+      b.onclick = () => ui().open();
       el.appendChild(b);
     }
-  }
-  function menu() {
-    if (sel.mode === 'campaign') { sel.mode = 'team'; TK.campaignUI.open(); }   // キャンペーンは別の画面
-    if (sel.mode === 'history') { sel.mode = 'team'; TK.historyUI.open(); }     // 史実モードも別の画面
-    if (sel.mode === 'siege') { sel.mode = 'team'; TK.siegeUI.open(); }         // 迎撃戦も別の画面
-    if (sel.mode === 'net') { sel.mode = 'team'; TK.netUI.open(); }             // 通信プレイも別の画面（js/net/ui.js）
-    if (!open(sel.mode)) sel.mode = 'team';             // キャンペーンをやり直すとまた閉じる
-    chips('mMode', [['team', 'チーム戦'], ['solo', '単独戦（5ウェーブ）'], ['campaign', 'キャンペーン'], ['siege', '迎撃戦'], ['history', '史実モード'], ['net', '通信プレイ（試作）']], 'mode');
-    // チーム戦と単独戦は、キャンペーンの車庫にある戦車だけ
-    const c = TK.campaign, st = c.state();
-    const list = Array.from(new Set(st.garage.map(g => g.id)), id => TK.byId[id]);      // 限定車両も出撃できる
-    if (!list.some(t => t.id === sel.tank)) sel.tank = c.tankOf(st.player).id;
-    if (!list.some(t => t.id === sel.tank)) sel.tank = list[0].id;
-    chips('mSize', [[3, '3対3'], [5, '5対5'], [8, '8対8'], [30, '30対30']], 'size');
-    $('rowSize').hidden = sel.mode === 'solo';
-    chips('mStage', Object.entries(TK.STAGES).filter(([, v]) => !v.hidden).map(([k, v]) => [k, v.name]), 'stage');
-    chips('mDiff', [['easy', 'やさしい'], ['normal', 'ふつう'], ['hard', 'むずかしい']], 'difficulty');
-    chips('mFoe', [['', 'おまかせ']].concat(Object.entries(TK.NATIONS).filter(([k]) => TK.TANKS.some(t => t.nation === k))), 'enemyNation');   // 抽選に出る車両がある国だけ
-    chips('mTank', list.map(t => [t.id, t.name]), 'tank');
-    const t = TK.byId[sel.tank];
-    const bar = (label, v, max, text) => '<div class="stat"><span>' + label + '</span><em><i style="width:' + Math.max(0, Math.min(100, v / max * 100)) + '%"></i></em><b>' + text + '</b></div>';
-    $('spec').innerHTML = '<h3>' + t.name + '<small>' + TK.NATIONS[t.nation] + '・' + t.year + '年</small></h3>' +
-      bar('主砲', t.cal, 125, t.cal + 'mm') + bar('貫徹', t.pen, 800, String(t.pen)) + bar('正面装甲', t.armor[3], 950, String(t.armor[3])) +
-      bar('速度', t.kmh, 72, t.kmh + 'km/h') + bar('装填', 9 - t.reload, 7, t.reload.toFixed(1) + '秒') + bar('重量', t.ton, 65, t.ton + 't');
-    const free = open('team');
-    for (const el of document.querySelectorAll('#menu .row:not(#rowMode), #spec')) el.classList.toggle('shut', !free);
-    $('go').textContent = free ? '出撃' : 'キャンペーンへ';
   }
 
   // ------------------------------------------------ 出来事
@@ -261,19 +236,19 @@ TK.game = (function () {
   function begin(opt) {
     net = opt && opt.net || null;
     if (net) camp = net.reward ? opt : null;              // 通信プレイ: 報酬はホストだけ（net/ui.js が決める）
-    else if (opt && (opt.campaign || opt.history || opt.siege)) camp = opt; else if (opt) { camp = null; Object.assign(sel, opt); }
+    else if (opt && (opt.campaign || opt.history || opt.siege)) camp = opt; else if (opt) { camp = null; sel.allies = sel.foes = null; Object.assign(sel, opt); }
     campDone = false;
     A.unlock(); C.reset(); camera.clearViewOffset(); C.state.scope = false; $('scope').classList.remove('on');
     $('feed').innerHTML = ''; $('msg').className = ''; $('banner').classList.remove('show'); nextTip = '';
-    if (net) { B.start(opt); TK.net.session.began(opt); if (camp && camp.siege) TK.siege.begin(); }   // 種は全員で同じ
-    else if (camp && camp.siege) { B.start(camp); TK.siege.begin(); }
+    if (net) { B.start(opt); TK.net.session.began(opt); if (camp && camp.siege) TK.siege.begin(camp.siege); }   // 種は全員で同じ
+    else if (camp && camp.siege) { B.start(camp); TK.siege.begin(camp.siege); }
     else if (camp) B.start(Object.assign({}, camp, { seed: Math.floor(Math.random() * 1e9) + 1 }));
-    else B.start({ mode: sel.mode, stage: sel.stage, size: +sel.size, difficulty: sel.difficulty, tank: sel.tank, enemyNation: sel.enemyNation, seed: sel.seed });
+    else B.start({ mode: sel.mode, stage: sel.stage, size: +sel.size, difficulty: sel.difficulty, tank: sel.tank, enemyNation: sel.enemyNation, seed: sel.seed, allies: sel.allies, foes: sel.foes });
     cam.yaw = B.map || (net && B.player) ? B.player.heading : 0; cam.pitch = -0.1;   // 固定地図と通信プレイは自分の車両の向きから始める
     spectate = null; endTimer = 0; hurtTimer = 0; acc = 0;
     running = true; paused = false;
     document.body.classList.add('playing');
-    $('menu').hidden = true; $('camp').hidden = true; $('hist').hidden = true; $('siege').hidden = true; $('result').hidden = true; $('pauseBox').hidden = true;
+    $('menu').hidden = true; $('camp').hidden = true; $('sandbox').hidden = true; $('hist').hidden = true; $('siege').hidden = true; $('result').hidden = true; $('pauseBox').hidden = true;
     $('myName').textContent = B.player.spec.name;
     if (net) banner(net.title + (B.mission ? '　' + B.mission.goal : B.vsKind === 'vs-royale' ? '　最後の1両まで生き残れ' : '　敵チームを全滅させろ'), 3.2);
     else if (camp && camp.history && B.map) banner(TK.HISTORY[camp.history.battle].name + '　' + (B.mission && TK.hmap.data.banner || 'まず町を川まで取り返せ'), 3.6);   // 任務の全文は長いので出さない（説明画面にある）
@@ -289,7 +264,7 @@ TK.game = (function () {
   }
   // 迎撃戦: 勝敗が決まった後、結果が出る前に抜けても、その勝敗を数える
   function keepResult() {
-    if (camp && camp.siege && !campDone && (B.state === 'win' || B.state === 'lose')) { campDone = true; TK.siege.finish(B); }
+    if (camp && camp.siege && !campDone && (B.state === 'win' || B.state === 'lose')) { campDone = true; TK.siege.finish(B, camp.siege); }
     if (camp && camp.history && !campDone && B.state === 'win') { campDone = true; TK.history.finish(B, camp.history.battle); }   // 勝ってすぐ抜けても記録と報酬を残す
   }
   // キャンペーン中はキャンペーンの画面へ戻る（main のときはモード選択のメニューへ）
@@ -297,8 +272,8 @@ TK.game = (function () {
     waiting++;
     keepResult();
     if (net) { net = null; camp = null; TK.net.session.endGame(); stop(); TK.netUI.open(); return; }   // 通信プレイは部屋の画面へ
-    const c = camp; camp = null; stop();
-    if (c && !main) (c.history ? TK.historyUI.open() : c.siege ? TK.siegeUI.open() : TK.campaignUI.open()); else { menu(); $('menu').hidden = false; }
+    const c = camp, was = running; camp = null; stop();
+    if (c && !main) (c.history ? TK.historyUI.open() : c.siege ? TK.siegeUI.open() : TK.campaignUI.open()); else if (was && !c && !main && sel.foes) TK.sandboxUI.open(); else { menu(); $('menu').hidden = false; }
   }
   function stop() { if (scene) TK.dora.view(scene, { dora: null }); TK.landship.view(scene, { yamato: null });
     C.unlock(); TK.foeView.clear();
@@ -319,7 +294,7 @@ TK.game = (function () {
     if (camp && !campDone) {                                              // キャンペーン: 報酬・昇進・仲間の成長
       campDone = true;
       $('resText').innerHTML = (REASON[B.reason] ? REASON[B.reason] + '<br>' : '') + (camp.history ? TK.historyUI.result(TK.history.finish(B, camp.history.battle))
-        : camp.siege ? TK.siegeUI.result(TK.siege.finish(B)) : TK.campaignUI.result(TK.campaign.finish(B, camp.campaign.stage)));
+        : camp.siege ? TK.siegeUI.result(TK.siege.finish(B, camp.siege)) : TK.campaignUI.result(TK.campaign.finish(B, camp.campaign.stage)));
     }
     // 撃破されたときは、何にやられたかを結果にも出す
     const P = B.player, by = P && P.dead && (P.ownBlast || P.lastHitBy);
@@ -607,9 +582,9 @@ TK.game = (function () {
 
   return {
     init, start, toMenu, pause, sel,
-    // メニューの出撃ボタン（自由戦が閉じている間はキャンペーンへ）
-    go() { if (open('team')) start(); else TK.campaignUI.open(); },
-    again() { keepResult(); if (net) toMenu(); else if (camp && campDone) toMenu(); else start(camp && camp.siege ? TK.siege.battleOpt() : camp || undefined); },      // 迎撃戦のやり直しは負けに数えて編成も引き直す
+    // メニューの大きいボタン
+    go() { TK.campaignUI.open(); },
+    again() { keepResult(); if (net) toMenu(); else if (camp && campDone) toMenu(); else start(camp && camp.siege ? TK.siege.battleOpt(camp.siege.fixed ? { level: camp.siege.gauge } : undefined) : camp || undefined); },      // 迎撃戦のやり直しは負けに数えて編成も引き直す
     sound() {
       const label = A.toggle() ? '音 ON' : '音 OFF';
       for (const b of document.querySelectorAll('.soundBtn')) b.textContent = label;

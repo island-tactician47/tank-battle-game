@@ -10,7 +10,6 @@ TK.netUI = (function () {
   let turn = JSON.parse(localStorage.getItem('tk-net-turn') || '{}'), turnOpen = false;
   TK.net.setTurn(turn);
   const WAYS = [['peer', 'インターネット（端末どうしを直結）'], ['tabs', '同じパソコンのウィンドウ同士']];
-  TK.CAMPAIGN.UNLOCK.net = TK.CAMPAIGN.UNLOCK.team;                     // 自由戦と同じだけクリアすると開く
 
   function init() {
     const box = document.createElement('div');

@@ -218,7 +218,7 @@ TK.campaignUI = (function () {
     for (const c of r.crew) L.push(c.name + '　経験 +' + c.gain + (c.lv > c.lv0 ? '　★ Lv' + c.lv + ' に上がった' : '　Lv' + c.lv) + (c.dead ? '（撃破された）' : ''));
     if (r.firstClear && r.allClear) L.push('★ 全ステージ制覇！');
     else if (r.firstClear) L.push('次のステージが開きました');
-    const NAME = { team: 'チーム戦', solo: '単独戦', history: '史実モード', siege: '迎撃戦' };
+    const NAME = { net: '通信プレイ', history: '史実モード', siege: '迎撃戦', sandbox: 'サンドボックス' };
     if (r.firstClear) for (const [m, n] of Object.entries(D.UNLOCK)) if (n === K.state().cleared) L.push('★ ' + NAME[m] + ' が遊べるようになった（メニューから）');
     return L.map(esc).join('<br>');
   }

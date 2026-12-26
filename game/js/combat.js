@@ -652,9 +652,10 @@ TK.combat = (function () {
     const lv = k => S.pct(Math.min(max, mod[k] || 0)) / 100;                   // 段を割合に直す
     const move = clamp(1 + lv('speed') - lv('armor') / 2, 0.5, 2);              // 防御は機動を下げる（下がりすぎ・上がりすぎは止める）
     const power = 1 + lv('power');
-    const m = Object.assign({}, s, { reload: s.reload / (1 + lv('reload')), dmg: s.dmg * power, pen: s.pen * power,
-      hp: Math.round(s.hp * (1 + lv('armor'))), baseHp: s.hp,                    // 弾かれた弾の削りは、改造前の耐久で計算する
-      speed: s.speed * move, speedRoad: s.speedRoad * move, turn: s.turn * move, turnAcc: s.turnAcc * move });
+    const b = S.catchBase(s, mod);                             // 追いつき改造で上げた値に、% の改造を掛ける
+    const m = Object.assign({}, b, { reload: b.reload / (1 + lv('reload')), dmg: b.dmg * power, pen: b.pen * power,
+      hp: Math.round(b.hp * (1 + lv('armor'))), baseHp: s.hp,                    // 弾かれた弾の削りは、改造前の耐久で計算する
+      speed: b.speed * move, speedRoad: b.speedRoad * move, turn: b.turn * move, turnAcc: b.turnAcc * move });
     if (s.arty) m.arty = Object.assign({}, s.arty, { dmg: s.arty.dmg * power });
     return m;
   }
@@ -699,6 +700,13 @@ TK.combat = (function () {
       TK.ambush.start(B, opt, { rand, spawnAt, emit, blast, canSee });          // 待ち伏せ・対戦車砲・地雷原（enemy/ambush.js）
       TK.foes.trainStart(B); TK.foes.trainUpdate(B, 0, orient, emit);
     } else if (opt.mode === 'team') {
+      // サンドボックスは車両の一覧（allies は自分を除く味方、foes は敵）で出す
+      if (opt.foes) {
+        const at = i => { const row = Math.floor(i / 10), k = i % 10; return [(k % 2 ? 1 : -1) * Math.ceil(k / 2) * 18 + (row % 2 ? 9 : 0), 145 + row * 18]; };
+        if (opt.bots) spawnAt(opt.tank, 0, 0, -145, 0);
+        (opt.allies || []).forEach((id, i) => { const [x, z] = at(i + 1); spawnAt(id, 0, x, -z, 0); });
+        opt.foes.forEach((id, i) => { const [x, z] = at(i); spawnAt(id, 1, x, z, Math.PI); });
+      } else {
       const size = opt.size || 5;
       let allies = pool(era).filter(t => !opt.allyNation || t.nation === opt.allyNation);
       let foes = pool(era).filter(t => opt.enemyNation ? t.nation === opt.enemyNation : t.nation !== me.nation);
@@ -708,6 +716,7 @@ TK.combat = (function () {
       const spot = i => { const row = Math.floor(i / 10), k = i % 10; return [(k % 2 ? 1 : -1) * Math.ceil(k / 2) * 18 + (row % 2 ? 9 : 0), 145 + row * 18]; };
       for (let i = opt.bots ? 0 : 1; i < size; i++) { const [x, z] = spot(i); spawnAt(pick(allies).id, 0, x, -z, 0); }
       for (let i = 0; i < size; i++) { const [x, z] = spot(i); spawnAt(pick(foes).id, 1, x, z, Math.PI); }
+      }
     } else {
       B.waves = 5;
       nextWaveAt = 0;

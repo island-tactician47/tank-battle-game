@@ -7,7 +7,40 @@ TK.siege = (function () {
   const ERAS = ['ww2', 'cold', 'modern'];
   const GAUGE = { win: 12, lose: 6, max: 400 };
   // 改造（車庫の1両ごと、50段までは1段で1%、限界突破した51段目からは0.5%）。上限はなく、迎撃戦でもキャンペーンでも全段効く
-  const UPGRADES = { reload: { name: '装填', note: '撃てる回数が増える' }, power: { name: '火力', note: '威力と貫徹が上がる' }, armor: { name: '防御', note: '耐久が上がる。1段ごとに機動が0.5%下がる' }, speed: { name: '機動', note: '速度と旋回が上がる（防御で下がった分を差し引いて+100%まで）' } };
+  const UPGRADES = { reload: { name: '装填', note: '撃てる回数が増える' }, power: { name: '火力', note: '威力と貫徹が上がる' }, armor: { name: '防御', note: '耐久が上がる。そのぶん少し遅くなる' }, speed: { name: '機動', note: '速度と旋回が上がる（上げられるのは元の2倍まで）' } };
+  // ---- 追いつき: tier ごとの目標の戦車1両より低い項目は、改造の最初の段で素の値そのものが引き上がる（値段は普通の改造と同じ）
+  //  1〜10段で同じ tier の目標まで、11〜25段で1つ上の tier の目標まで、均等に引き上げる。% の改造は引き上げた値に掛かる。戦車と駆逐戦車だけ
+  const CATCH = [[0, 10], [10, 25]];                                               // 段の区切り
+  const REF = ['pt76', 't34', 'comet', 'tiger2', 'm60', 't72', 'leo2', 'k2'];      // tier I〜VIII の目標
+  function catchRank(id) {
+    const t = TK.byId[id];
+    if (!t || t.arty || t.proto || id === 'maus' || id === 'railgun' || TK.HE.table[id] || !['tank', 'td'].includes(TK.SHOP.kindOf(id))) return -1;
+    return TK.SHOP.tierOf(id);
+  }
+  function raise(s, key, ref) {
+    if (key === 'power') return ref.pen > s.pen ? { pen: ref.pen } : null;
+    if (key === 'armor') return ref.hp > s.hp ? { hp: ref.hp } : null;
+    if (key === 'reload') { const r = s.dmg * ref.reload / ref.dmg; return r < s.reload - 0.05 ? { reload: r } : null; }   // 秒数ではなく毎分の威力をそろえる（大口径を速くしすぎない）
+    const k = ref.kmh / s.kmh;
+    return k > 1 ? { kmh: ref.kmh, speed: s.speed * k, speedRoad: s.speedRoad * k, turn: Math.max(s.turn, ref.turn), turnAcc: Math.max(s.turnAcc, ref.turnAcc) } : null;
+  }
+  // 改造の段に応じて、素の値を引き上げた写し（引き上げが無ければ s のまま）
+  function catchBase(s, mod) {
+    const rank = catchRank(s.id);
+    if (rank < 0) return s;
+    let out = s;
+    for (const key of Object.keys(UPGRADES)) {
+      let cur = s;
+      CATCH.forEach(([from, to], i) => {
+        const ref = TK.byId[REF[rank + i]], p = ref && raise(cur, key, ref), u = Math.max(0, Math.min(1, ((mod[key] || 0) - from) / (to - from)));
+        if (!p || !u) return;
+        const q = {};
+        for (const k in p) q[k] = cur[k] + (p[k] - cur[k]) * u;
+        cur = Object.assign({}, cur, q); out = Object.assign({}, out, q);
+      });
+    }
+    return out;
+  }
   const BREAK_AT = 50, SPEED_MAX = 100, LEVEL_LIMIT = 100000;
   const pct = lv => Math.min(lv, BREAK_AT) + Math.max(0, lv - BREAK_AT) * 0.5;      // lv 段で何%上がるか
   // 機動の合計の増減（%）。防御で下がった分は、機動の段を足せば取り戻せる
@@ -183,15 +216,19 @@ TK.siege = (function () {
     st.siegeOpen = false; st.gauge = Math.max(0, st.gauge - GAUGE.lose); K.save(); return true;
   }
   const lineUp = () => [{ who: 'player', uid: K.state().player }].concat(K.team().map(c => ({ who: c, uid: c.tank })));
+  // 固定の難易度: そのゲージ以上の戦いに一度勝つと、いつでも遊べる（達人ゲージは動かない）
+  const LEVELS = [100, 200, 300];
+  const won = () => K.state().siegeWon || 0;
   function battleOpt(forced) {
     settle();
     const st = K.state(), team = K.team(), me = K.tankOf(st.player), seed = Math.floor(Math.random() * 1e9) + 1;
     let s = seed % 2147483646 + 1; const rand = () => (s = s * 48271 % 2147483647) / 2147483647; rand(); rand();
+    const fixed = !!(forced && forced.level), level = fixed ? forced.level : st.gauge;
     const stage = (forced && forced.stage) || STAGES[Math.floor(rand() * STAGES.length)];
-    let waves = makeWaves(st.gauge, stage, rand);
+    let waves = makeWaves(level, stage, rand);
     if (TK.stock) waves = TK.stock.swapWaves(waves, seed);            // 一部の敵を、同じ時代で戦力の近い在庫の車両に置き換える
     return {
-      mode: 'team', stage, difficulty: 'easy', tank: me.id, size: 1 + team.length, mission: 'siege', seed, siege: { gauge: st.gauge }, waves, waveSec: WAVE_SEC, batch: TUNE.batch, every: TUNE.every, heal: TUNE.heal,
+      mode: 'team', stage, difficulty: 'easy', tank: me.id, size: 1 + team.length, mission: 'siege', seed, siege: { gauge: level, fixed }, waves, waveSec: WAVE_SEC, batch: TUNE.batch, every: TUNE.every, heal: TUNE.heal,
       alt: TK.stock ? TK.stock.lastAlt : {},                          // 置き換えた車両 → 元の車両（読めないときに戻す）
       roster: {
         playerMod: me.mod,
@@ -200,18 +237,21 @@ TK.siege = (function () {
       }
     };
   }
-  const begin = () => { K.state().siegeOpen = true; K.save(); };
+  const begin = o => { if (o && o.fixed) return; K.state().siegeOpen = true; K.save(); };   // 固定の難易度は、途中で抜けても何も減らない
 
   // ---- 終わったら: 勲章とゲージ。仲間の経験値はキャンペーンと同じ
-  function finish(B) {
-    const st = K.state(), win = B.state === 'win', before = st.gauge, waves = B.mission.wave;
+  function finish(B, info) {
+    const st = K.state(), win = B.state === 'win', fixed = !!(info && info.fixed), before = fixed ? info.gauge : st.gauge, waves = B.mission.wave;
     const mine = B.tanks.filter(t => t.team === 0 && t.crew);
     const kills = mine.reduce((n, t) => n + (t.kills || 0), 0);
     const dealt = mine.reduce((n, t) => n + (t.dealt || 0), 0);      // 勲章の撃破の分は与ダメージ（敵1両を削り切って1）
     const gain = B.reason === 'idle' ? 0 : Math.round((win ? 10 + before / 10 + dealt / 2 : 5 + waves * 3 + dealt / 4) * MEDAL_RATE);    // 当てずに終わったら0
     st.medals += gain;
-    st.gauge = Math.max(0, Math.min(GAUGE.max, before + (win ? GAUGE.win : -GAUGE.lose)));
-    st.siegeOpen = false;
+    if (!fixed) {
+      st.gauge = Math.max(0, Math.min(GAUGE.max, before + (win ? GAUGE.win : -GAUGE.lose)));
+      st.siegeOpen = false;
+      if (win) st.siegeWon = Math.max(won(), before);
+    }
     const crew = [];
     for (const t of mine) {
       if (t.crew === 'player') continue;
@@ -221,11 +261,11 @@ TK.siege = (function () {
       crew.push({ name: c.name, gain: xp, lv0, lv: K.level(c) });
     }
     K.save();
-    return { win, kills, dealt, waves, gain, medals: st.medals, before, gauge: st.gauge, crew };
+    return { win, kills, dealt, waves, gain, medals: st.medals, fixed, before, gauge: st.gauge, crew };
   }
 
   // 改造に使った勲章の合計と、売ったときに戻る数（半分・端数は切り捨て）
   const spent = g => Object.keys(UPGRADES).reduce((n, k) => n + priceOf(0, level(g, k)), 0);
   const refund = g => Math.floor(spent(g) / 2);
-  return { spent, refund, needs, released, GAUGE, UPGRADES, BREAK_AT, pct, LEVEL_LIMIT, maxOf, move, costOf, priceOf, STAGES, COMPS, TIER_NAME, limited, medalShop, price, gauge, medals, tier, tierCap, trade, level, upgrade, makeWaves, mixAt, settle, battleOpt, begin, finish };
+  return { catchBase, LEVELS, won, spent, refund, needs, released, GAUGE, UPGRADES, BREAK_AT, pct, LEVEL_LIMIT, maxOf, move, costOf, priceOf, STAGES, COMPS, TIER_NAME, limited, medalShop, price, gauge, medals, tier, tierCap, trade, level, upgrade, makeWaves, mixAt, settle, battleOpt, begin, finish };
 })();

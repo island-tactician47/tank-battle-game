@@ -58,7 +58,6 @@ h1{font-size:26px;letter-spacing:.3em;margin-bottom:8px}
 .row label{width:62px;flex:none;font-size:12px;opacity:.75;padding-top:7px}
 .row>div{display:flex;flex-wrap:wrap;gap:5px}
 .row button{font-size:12.5px;padding:5px 9px}
-.row.shut,#spec.shut{display:none}
 .row button:disabled{opacity:.45}
 .row button.on{background:#6d7f35;border-color:#d8e59a;font-weight:700}
 #spec{margin-top:8px;max-width:420px}
@@ -82,7 +81,7 @@ h1{font-size:26px;letter-spacing:.3em;margin-bottom:8px}
 body.playing #rotate.show{display:block;bottom:auto;top:96px}
 
 /* キャンペーン */
-#camp,#hist,#siege{position:fixed;inset:0;background:rgba(8,11,8,.93);z-index:5;overflow-y:auto;touch-action:pan-y}
+#camp,#hist,#siege,#sandbox{position:fixed;inset:0;background:rgba(8,11,8,.93);z-index:5;overflow-y:auto;touch-action:pan-y}
 .campSheet{max-width:980px;margin:0 auto;padding:calc(12px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left))}
 .campSheet h1{font-size:22px;margin-bottom:6px}
 .campSheet h4{font-size:14px;margin:12px 0 6px}
@@ -176,3 +175,24 @@ body.playing #rotate.show{display:block;bottom:auto;top:96px}
 /* 任務の目標（戦闘中の上の一行） */
 #mission{position:fixed;left:50%;top:calc(40px + env(safe-area-inset-top));transform:translateX(-50%);font-size:15px;font-weight:700;white-space:nowrap;background:rgba(0,0,0,.5);padding:4px 14px;border-radius:6px;pointer-events:none;color:#ffe2a0}
 @media (max-width:700px){#mission{font-size:12px;top:calc(36px + env(safe-area-inset-top));white-space:normal;width:max-content;max-width:92vw;text-align:center}}
+/* サンドボックス */
+#sandbox .mCard{cursor:default}
+.sbNum{display:flex;align-items:center;gap:4px;font-size:12px}.sbNum em{font-style:normal;width:30px}.sbNum b{min-width:22px;text-align:center;font-size:14px}.sbNum button{flex:1;padding:5px 0;font-size:15px}
+.sbGo{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end;background:rgba(8,11,8,.95);padding:6px 0}.sbGo span{margin-right:auto;font-size:13px}.sbGo .cGo{width:auto;margin:0}
+@media (max-height:520px){#sandbox h1,#sandbox .dim{display:none}#sandbox .sNat{margin-bottom:4px}#sandbox .sNat button{padding:4px 11px;font-size:12.5px}.sbGo .cGo{font-size:16px;padding:8px 22px}
+  #sandbox .mList{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}#sandbox .mCard img{max-height:56px}#sandbox .mCard button{padding:3px;font-size:12px}.sbNum button{font-size:14px}}
+#sandbox .sRow .mList{flex:1;min-width:0}
+/* 改造の画面の性能の一覧 */
+.uList{display:grid;grid-template-columns:auto 1fr auto 4.6em auto;column-gap:8px;row-gap:4px;align-items:center;font-size:12.5px}
+.uName{white-space:nowrap;opacity:.85}.uList em{position:relative;height:8px;background:rgba(255,255,255,.14);border-radius:3px;overflow:hidden}
+.uList i{position:absolute;left:0;top:0;height:100%;background:#d8b64a}.uList i.up{background:#7fe06a}.uList i.down{background:#ff7a68}
+.uVal{text-align:right}.uDiff u{text-decoration:none;white-space:nowrap}.uDiff u.up{color:#7fe06a}.uDiff u.down{color:#ff7a68}
+.uList [class*=p-]{display:none}
+.uCell{display:flex;align-self:stretch;align-items:center}.uUp,.uMax{width:100%;min-width:8.6em;font-size:11px;padding:3px 6px;text-align:center;line-height:1.35}
+.uUp b{display:block;font-size:12px}.uUp .go{display:none}.uUp.poor{opacity:.5}.uUp.armed{background:#2463c4;border-color:#9cc4ff}.uUp.armed .idle{display:none}.uUp.armed .go{display:inline;font-weight:800}
+.mTune:has(.uUp[data-k=reload].armed) .p-reload,.mTune:has(.uUp[data-k=power].armed) .p-power,.mTune:has(.uUp[data-k=armor].armed) .p-armor,.mTune:has(.uUp[data-k=speed].armed) .p-speed{display:inline}
+@media (hover:hover){.mTune:has(.uUp[data-k=reload]:hover) .p-reload,.mTune:has(.uUp[data-k=power]:hover) .p-power,.mTune:has(.uUp[data-k=armor]:hover) .p-armor,.mTune:has(.uUp[data-k=speed]:hover) .p-speed{display:inline}.uUp:hover{border-color:#fff}}
+@media (max-height:520px){.mTune .mImg{max-height:18vh}}
+.uList i[class*=p-]{position:absolute}
+.mTune:has(.uUp[data-k=reload].armed) i.p-reload,.mTune:has(.uUp[data-k=power].armed) i.p-power,.mTune:has(.uUp[data-k=armor].armed) i.p-armor,.mTune:has(.uUp[data-k=speed].armed) i.p-speed{display:block}
+@media (hover:hover){.mTune:has(.uUp[data-k=reload]:hover) i.p-reload,.mTune:has(.uUp[data-k=power]:hover) i.p-power,.mTune:has(.uUp[data-k=armor]:hover) i.p-armor,.mTune:has(.uUp[data-k=speed]:hover) i.p-speed{display:block}}

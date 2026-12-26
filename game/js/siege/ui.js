@@ -26,7 +26,9 @@ TK.siegeUI = (function () {
     return '<p class="mGoal">' + TK.missions.KINDS.siege.goal + '</p>' +
       '<p class="dim">勝つとゲージが上がり、敵の数と質が増えて、もらえる勲章も増えます。負けたり途中で抜けたりすると少し下がります。敵の時代はゲージで決まり（自分の戦車は関係ありません）、上がるほど新しく強い戦車が混じります。</p>' +
       '<h4>出撃する隊（' + (1 + K.team().length) + '両）</h4>' + TK.campaignUI.seats(K.state()) +
-      '<button class="cGo" data-act="go">出撃</button>';
+      '<button class="cGo" data-act="go">出撃</button>' +
+      '<h4>難易度を選んで出撃</h4><p class="dim">その数字以上のゲージで勝つと選べるようになります。勲章と経験は入り、達人ゲージは変わりません。</p>' +
+      '<div class="sNat">' + S.LEVELS.map(l => '<button data-act="fixed" data-v="' + l + '"' + (S.won() >= l ? '>難易度 ' + l : ' disabled>🔒 ' + l) + '</button>').join('') + '</div>';
   }
   const KIND = { zsu234: '対空戦車', m3a2: '歩兵戦闘車', bmp1: '歩兵戦闘車', grille: '自走歩兵砲' };
   const kindName = t => KIND[t.id] ? KIND[t.id] : t.atgm ? 'ミサイル車' : t.arty ? (t.arty.n ? 'ロケット砲' : '自走砲') : t.foe === 'wheeled' || t.id === 'centauro' ? '装輪戦車' : t.casemate ? '駆逐戦車・突撃砲' : '戦車';
@@ -81,22 +83,59 @@ TK.siegeUI = (function () {
       h += '<button class="sCard mCard" data-act="open" data-v="' + g.uid + '">' + image(g.id, '') + '<b>' + TK.byId[g.id].name + '</b><small>' + tunedStats(g) + '</small><span>' + levels(g) + '</span></button>';
     return h + '</div>';
   }
+  // 改造の画面の性能の一覧。[名前, 値, 文字, ゲージの長さ, ゲージの目盛り, 右のボタンで上げる項目]。値はどれも modSpec の結果から出す
+  //  各行には、項目ごとの「上げた後」を隠して置き、ボタンに乗せた（スマホは1回押した）項目のものだけを CSS で出す
+  const KMH = (t, m) => t.kmh * (t.speedRoad ? m.speedRoad / t.speedRoad : 1);
+  const one = v => String(Math.round(v * 10) / 10), whole = v => String(Math.round(v));
+  const statRows = t => [
+    ['装填(秒)', (t, m) => m.reload, v => v.toFixed(2), v => 60 / v, 30, 'reload'],
+    ...(t.arty ? [['威力', (t, m) => m.arty.dmg, one, null, 200, 'power']] : [['貫徹', (t, m) => m.pen, whole, null, 1000, 'power'], ['威力', (t, m) => m.dmg, one, null, 120, '']]),
+    ['耐久', (t, m) => m.hp, one, null, 500, 'armor'],
+    ['速度km/h', KMH, one, null, 100, 'speed'],
+    ['正面装甲', t => Math.round(t.armor[3]), whole, null, 1000, null]
+  ];
+  let step = 1, armed = '';                            // step: 一度に上げる段数、armed: スマホで1回押して差を出している項目
   function tune(g) {
-    const about = '<p class="dim">' + S.BREAK_AT + '段までは1段で1%、そこから先（限界突破）は0.5%です。迎撃戦でもキャンペーンでも全段効きます。</p><p class="dim">' + Object.values(S.UPGRADES).map(u => u.name + ': ' + u.note).join('　／　') + '</p>';
-    let h = '<button data-act="back">← 一覧へ戻る</button>' + source() + '<div class="card mTune">' + image(g.id, 'mImg') + '<b>' + TK.byId[g.id].name + '</b><small>' + tunedStats(g) + '</small>';
-    for (const [key, u] of Object.entries(S.UPGRADES)) {
-      const lv = S.level(g, key), max = S.maxOf(key, g), full = lv >= max;
-      const button = n => '<button data-act="mod" data-v="' + g.uid + ':' + key + ':' + n + '"' + (S.medals() >= S.costOf(lv) ? '' : ' disabled') + '>+' + n + '（勲章' + S.priceOf(lv, Math.min(n, max - lv)) + '）</button>';
-      h += '<div class="cRow"><span class="rider">' + u.name + ' ' + lv + '段（+' + S.pct(lv) + '%）' + (lv >= S.BREAK_AT ? ' 限界突破' : '') + '</span>' + (full ? '' : button(1) + button(10)) + '</div>';
+    const t = TK.byId[g.id], mod = g.mod || {}, rows = statRows(t), now = TK.combat.modSpec(t, mod);
+    const next = {};
+    for (const key of Object.keys(S.UPGRADES)) {
+      const lv = S.level(g, key), max = S.maxOf(key, g);
+      // 10段ずつのときは、勲章が足りる段数だけ上がる。1段も足りないときは、10段ぶんの見込みを出す
+      let n = 0, left = S.medals();
+      while (n < step && lv + n < max && left >= S.costOf(lv + n)) { left -= S.costOf(lv + n); n++; }
+      if (!n) n = Math.min(step, max - lv);
+      next[key] = { lv, n, spec: n ? TK.combat.modSpec(t, Object.assign({}, mod, { [key]: lv + n })) : now };
     }
-    return h + '<small>機動の合計 ' + (S.move(g) >= 0 ? '+' : '') + Math.max(-50, S.move(g)) + '%（防御で下がった分を含む）</small></div>' + about;
+    const button = key => {
+      const x = next[key], name = S.UPGRADES[key].name;
+      if (!x.n) return '<span class="uMax">' + name + ' ' + x.lv + '段<br>上限</span>';
+      return '<button class="uUp' + (armed === key ? ' armed' : '') + (S.medals() < S.costOf(x.lv) ? ' poor' : '') + '" data-act="mod" data-k="' + key + '" data-v="' + g.uid + ':' + key + ':' + step + '">' +
+        '<b>' + name + ' ' + x.lv + '段</b><span class="idle">+' + x.n + '段　勲章' + S.priceOf(x.lv, x.n) + '</span><span class="go">強化　勲章' + S.priceOf(x.lv, x.n) + '</span></button>';
+    };
+    let list = '';
+    rows.forEach(([name, val, text, size, scale, key], i) => {
+      const len = v => size ? size(v) : v, v = val(t, now), w = len(v);
+      const after = Object.entries(next).map(([k, x]) => ({ k, y: val(t, x.spec) })).filter(a => text(a.y) !== text(v));
+      const top = Math.max(scale, w, ...after.map(a => len(a.y))), p = x => (x / top * 100).toFixed(2) + '%';
+      const bar = '<em><i style="width:' + p(w) + '"></i>' + after.map(a => '<i class="p-' + a.k + ' ' + (len(a.y) > w ? 'up' : 'down') + '" style="left:' + p(Math.min(w, len(a.y))) + ';width:' + p(Math.abs(len(a.y) - w)) + '"></i>').join('') + '</em>';
+      const diff = after.map(a => '<u class="p-' + a.k + ' ' + (len(a.y) > w ? 'up' : 'down') + '">→ ' + text(a.y) + '</u>').join('');
+      // 火力のボタンは、貫徹と威力の2行にまたがる
+      const cell = key === '' ? '' : '<div class="uCell"' + (rows[i + 1] && rows[i + 1][5] === '' ? ' style="grid-row:span 2"' : '') + '>' + (key ? button(key) : '') + '</div>';
+      list += '<span class="uName">' + name + '</span>' + bar + '<span class="uVal">' + text(v) + '</span><span class="uDiff">' + diff + '</span>' + cell;
+    });
+    const steps = [1, 10].map(n => '<button data-act="mod" data-v="' + g.uid + ':step:' + n + '"' + (step === n ? ' class="on"' : '') + '>' + n + '段ずつ</button>').join('');
+    return '<button data-act="back">← 一覧へ戻る</button>' + source() + '<div class="card mTune">' + image(g.id, 'mImg') + '<b>' + TK.byId[g.id].name + '</b><div class="sNat">' + steps + '</div><div class="uList">' + list + '</div></div>';
   }
-  const tuneReset = () => { tuned = ''; };
+  const tuneReset = () => { tuned = ''; armed = ''; };
   // 一覧と操作画面のボタン。r: 失敗の文、top: 描いた後に合わせる縦の位置（-1 はそのまま）
   function tuneAct(a, v, box) {
-    if (a === 'open') { tuned = v; listTop = box.scrollTop; return { r: true, top: 0 }; }
-    if (a === 'back') { tuned = ''; return { r: true, top: listTop }; }
+    if (a === 'open') { tuned = v; armed = ''; listTop = box.scrollTop; return { r: true, top: 0 }; }
+    if (a === 'back') { tuned = ''; armed = ''; return { r: true, top: listTop }; }
     const [uid, key, n] = v.split(':');
+    if (key === 'step') { step = +n; armed = ''; return { r: true, top: -1 }; }
+    // カーソルを乗せられない端末では、1回目は差を出すだけ。同じボタンをもう一度押すと上げる
+    if (!matchMedia('(hover:hover)').matches && armed !== key) { armed = key; return { r: true, top: -1 }; }
+    armed = key;
     return { r: S.upgrade(uid, key, +n), top: -1 };
   }
   function draw() {
@@ -115,6 +154,7 @@ TK.siegeUI = (function () {
     else if (a === 'pick') msel = v;
     else if (a === 'nat') nat = v;
     else if (a === 'go') { close(); TK.game.start(S.battleOpt()); return; }
+    else if (a === 'fixed') { close(); TK.game.start(S.battleOpt({ level: +v })); return; }
     else if (a === 'trade') { r = S.trade(v); if (typeof r !== 'string') note = TK.byId[v].name + ' を車庫に入れました。出撃の画面で乗る人を選べます。'; }
     else if (a === 'seat') {
       if (el.value) r = K.assign(v, el.value);
@@ -131,7 +171,7 @@ TK.siegeUI = (function () {
     box.addEventListener('change', e => { const s = e.target.closest('select[data-act]'); if (s) act(s.dataset.act, s.dataset.v, s); });
   }
   function result(r) {
-    const L = ['撃破 ' + r.kills + '両　与ダメージ 敵' + r.dealt.toFixed(1) + '両分　／　第' + r.waves + '波まで', '勲章 +' + r.gain + '（持っている数 ' + r.medals + '）', '達人ゲージ ' + r.before + ' → ' + r.gauge];
+    const L = ['撃破 ' + r.kills + '両　与ダメージ 敵' + r.dealt.toFixed(1) + '両分　／　第' + r.waves + '波まで', '勲章 +' + r.gain + '（持っている数 ' + r.medals + '）', r.fixed ? '難易度 ' + r.before + '（達人ゲージは変わりません）' : '達人ゲージ ' + r.before + ' → ' + r.gauge];
     for (const c of r.crew) L.push(c.name + '　経験 +' + c.gain + (c.lv > c.lv0 ? '　★ Lv' + c.lv + ' に上がった' : '　Lv' + c.lv));
     return L.map(esc).join('<br>');
   }

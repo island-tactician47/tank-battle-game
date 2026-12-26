@@ -142,8 +142,8 @@ TK.CAMPAIGN = (function () {
 
   const START = { money: 600, tank: 'chiha' }; // 最初は自分だけ（チハ）
 
-  // ---- ほかのモードが開くのに要るクリア面数（仮）。チーム戦をいちばん先にする
-  const UNLOCK = { team: 5, siege: 8, solo: 10, history: 16 };
+  // ---- ほかのモードが開くのに要るクリア面数（仮）。サンドボックスは全部クリアで開く。通信プレイは最初から
+  const UNLOCK = { net: 0, siege: 8, history: 16, sandbox: STAGES.length };
 
   return { UNLOCK, power, price, yenOf, PRICE, SELL, RANKS, MERIT, CREW, MAX_LEVEL, XP, levelOf, nextXp, skill, STAGES, KILL_PAY, LOSE_PAY, START };
 })();
