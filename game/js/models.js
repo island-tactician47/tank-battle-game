@@ -408,7 +408,7 @@ TK.models = (function () {
 
   // ------------------------------------------------ Blender で作った車両
   const PARTS = ['hull', 'turret', 'gun', 'barrel'];
-  const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer;
+  const bytes = s => typeof s === 'string' ? Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer : s;
   const lin = v => v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
   // 詰めた配列（位置 mm・法線・色と陰と迷彩の印）を形に戻す
   function decode(d, hoff) {
@@ -433,6 +433,22 @@ TK.models = (function () {
   }
   // 部品の原点の高さ: 車体 0、砲塔 deck、砲と砲身 deck+gunY
   const decodeAll = (data, m) => Object.fromEntries(PARTS.map((k, i) => [k, decode(data[k], [0, m.deck, m.deck + m.gunY, m.deck + m.gunY][i])]));
+  // 詰め直して小さくした近景（tools/artifact.py）を、元の配列に戻す
+  async function unpack(o) {
+    if (!o.z) return o;
+    const stream = new Blob([bytes(o.z)]).stream().pipeThrough(new DecompressionStream('gzip'));
+    const src = new Uint8Array(await new Response(stream).arrayBuffer());
+    let at = 0;
+    return Object.fromEntries(Object.entries(o.parts).map(([name, d]) => {
+      const part = { w: d.w };
+      for (const [k, stride] of [['p', 6], ['n', 3], ['c', 5], ['i', d.w]]) {
+        const out = new Uint8Array(d[k]);
+        for (let p = 0; p < stride; p++) for (let j = p, prev = 0; j < d[k]; j += stride) out[j] = prev = (prev + src[at++]) & 255;
+        part[k] = out.buffer;
+      }
+      return [name, part];
+    }));
+  }
   // 近景は車両ごとのファイルを必要になってから読む。読めないときは遠景のまま
   const loading = {}, farLoading = {};
   const addScript = src => new Promise(done => {
@@ -457,9 +473,11 @@ TK.models = (function () {
       const s = document.createElement('script');
       s.src = 'models/near/' + file + '.js';
       s.onload = () => {
-        try { proto(id).near = decodeAll(TK.NEAR[file], proto(id)); if (!TK.byId[id].model) delete TK.NEAR[id]; }
-        catch (e) { console.warn('近景モデルを読めませんでした: ' + id, e); }      // 遠景のまま続ける
-        done();
+        const data = TK.NEAR && TK.NEAR[file];              // 同じ形を使う車両があるので、待つ前に手元に取る
+        if (!TK.byId[id].model && TK.NEAR) delete TK.NEAR[id];
+        unpack(data).then(d => { proto(id).near = decodeAll(d, proto(id)); })
+          .catch(e => console.warn('近景モデルを読めませんでした: ' + id, e))      // 遠景のまま続ける
+          .then(done);
       };
       s.onerror = () => done();
       document.head.appendChild(s);
@@ -549,5 +567,5 @@ TK.models = (function () {
   // 戦闘室ごとは回らず、砲だけが左右に振れる車両（見せ方だけの区別。前からある車両は表の一覧）
   const fixedHouse = id => !!(TK.byId[id].casemate || TK.STOCK_DATA && TK.STOCK_DATA.casemate.includes(id));      // 在庫の車両は印
 
-  return { build, proto, detail, loadNear, loadFar, lay, fixedHouse };
+  return { build, proto, detail, loadNear, loadFar, lay, fixedHouse, unpack };
 })();
