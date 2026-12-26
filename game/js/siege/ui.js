@@ -38,7 +38,7 @@ TK.siegeUI = (function () {
       '<h4>難易度を選んで出撃</h4><p class="dim">その数字以上のゲージで勝つと選べるようになります。勲章と経験は入り、達人ゲージは変わりません。</p>' +
       '<div class="sNat">' + S.LEVELS.map(l => '<button data-act="fixed" data-v="' + l + '"' + (S.won() >= l ? '>難易度 ' + l : ' disabled>🔒 ' + l) + '</button>').join('') + '</div>';
   }
-  const KIND = { zsu234: '対空戦車', m3a2: '歩兵戦闘車', bmp1: '歩兵戦闘車', grille: '自走歩兵砲' };
+  const KIND = { zsu234: '対空戦車', m3a2: '歩兵戦闘車', bmp1: '歩兵戦闘車', warrior: '歩兵戦闘車', ajax: '偵察戦闘車', grille: '自走歩兵砲' };
   const kindName = t => KIND[t.id] ? KIND[t.id] : t.atgm ? 'ミサイル車' : t.arty ? (t.arty.n ? 'ロケット砲' : '自走砲') : t.foe === 'wheeled' || t.id === 'centauro' ? '装輪戦車' : t.casemate ? '駆逐戦車・突撃砲' : '戦車';
   // 兵種 → 国で絞り、tier の段に並べる（資金の店と同じ形。部品は campaign/ui.js）
   let kind = 'all', msel = '';

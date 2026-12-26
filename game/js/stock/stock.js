@@ -4,6 +4,7 @@ window.TK = window.TK || {};
 
 TK.stock = (function () {
   const D = TK.STOCK_DATA;
+  const LATE = ['ajax', 'warrior'];      // 後から足した車両。勲章の段分けの計算に混ぜない（前からある車両の値段を動かさない）
 
   // ------------------------------------------------ 読み込み
   // 出撃の設定に出てくる車両
@@ -97,9 +98,9 @@ TK.stock = (function () {
     prices = {};
     for (const era of Object.keys(COST)) {
       // 自走砲は、前からの限定の18種も同じ段に入れる
-      const list = D.medal.map(id => TK.byId[id]).concat(TK.FOE_TANKS.filter(t => t.foe === 'spg')).filter(t => t.era === era);
-      //  資金の店から移した車両は、下の段分けに当てはめるだけ（前からある勲章の値段を動かさない）
-      const moved = Object.keys(TK.SHOP.TO_MEDAL).map(id => TK.byId[id]).filter(t => t.era === era);
+      const list = D.medal.filter(id => !LATE.includes(id)).map(id => TK.byId[id]).concat(TK.FOE_TANKS.filter(t => t.foe === 'spg')).filter(t => t.era === era);
+      //  資金の店から移した車両と後から足した車両（LATE）は、下の段分けに当てはめるだけ（前からある勲章の値段を動かさない）
+      const moved = Object.keys(TK.SHOP.TO_MEDAL).concat(LATE).map(id => TK.byId[id]).filter(t => t.era === era);
       for (const arty of [false, true]) {      // 戦車と、自走砲・ロケット砲を、それぞれ戦力の順に3段に分ける
         const group = list.filter(t => !!t.arty === arty).sort((a, b) => TK.SHOP.power(a) - TK.SHOP.power(b));
         group.forEach((t, i) => { prices[t.id] = COST[era][Math.floor(i * 3 / group.length)]; });
