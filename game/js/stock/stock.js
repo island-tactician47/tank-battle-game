@@ -35,7 +35,7 @@ TK.stock = (function () {
   const strength = t => TK.SHOP.power(t);
   const pool = () => D.have.concat(D.rows.map(r => r[0])).map(id => TK.byId[id]).filter(Boolean);
   // 置き換えてよいのは、普通の戦車（マウス以外）と自走砲・ロケット砲車。要塞・列車・装輪車はそのまま
-  const swappable = t => t.foe ? t.foe === 'spg' || t.foe === 'rocket' : t.id !== 'maus';
+  const swappable = t => t.foe ? t.foe === 'spg' || t.foe === 'rocket' : t.id !== 'maus' && !t.crusher;
   let lastAlt = {};
   // 近い戦力の元が無くて、上の置き換えでは一度も出ない在庫の車両。少しの割合で別に混ぜる
   const RARE = 0.05, RARE_TYPES = 3, ROCKET = 0.15;      // 戦車の枠に混ぜる割合・1戦の車種の上限、自走砲の枠がロケット砲になる割合（1戦に1両まで。元が無い自走砲もここで出る）

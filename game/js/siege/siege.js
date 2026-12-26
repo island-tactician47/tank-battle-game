@@ -108,6 +108,15 @@ TK.siege = (function () {
   const OLD_MIN_SHARE = 0.8;          // 旧式の大群: 冷戦＋現代の割合がこれを超えるゲージから（今の表では150より上）
   const CONVOY = { trucks: 3, escort: 1.6 };                // 輸送部隊: トラックの両数・護衛は通常の波の何倍か
   const GIANT_GUNS = 3, GIANT_GUARDS = 3;                  // 巨大要塞砲の基数と、護衛の両数
+  // 親玉（超重戦車）の面: ゲージ200以上の3波目に、ほかの特殊な面と同じ抽選でときどき出る。倒すまで勝ちにならない。
+  //  強さはゲージで from（200）から to（400）へ上がる。親玉の耐久 perTank ごとに戦車1両を減らす（敵の総数は増やさない）。
+  //  reward: ゲージ claim の戦いに勝つと車庫に入る車両
+  const BOSS = { id: 'musashi_e', reward: 'musashi', claim: 400, perTank: 400,
+    from: { gauge: 200, hp: 2000, dmg: 120, reload: 28 }, to: { gauge: 400, hp: 4000, dmg: 160, reload: 22 } };
+  function bossStats(g) {
+    const a = BOSS.from, b = BOSS.to, u = Math.max(0, Math.min(1, (g - a.gauge) / (b.gauge - a.gauge)));
+    return Object.fromEntries(['hp', 'dmg', 'reload'].map(k => [k, Math.round(a[k] + (b[k] - a[k]) * u)]));
+  }
   // 要塞砲大の性能はゲージで決める（時代の抽選ではない）。fort_x=300〜、_c=350〜、_m=400
   const fortSfx = g => g >= 400 ? '_m' : g >= 350 ? '_c' : '';
   const ESCORTS = 4, CHARGE_FAST = 0.4;                    // 砲撃の護衛の両数／突撃の戦車は、戦力の帯の中で速い方からこの割合
@@ -123,6 +132,7 @@ TK.siege = (function () {
     bastion: { name: '重要塞と砲兵陣地', tier: 6 },
     giant: { name: '要塞砲大', tier: 6, keep: true },
     ironline: { name: '装甲列車と砲兵', tier: 7, ok: s => TRAIN_OK[s] },
+    boss: { name: '超重戦車', tier: 4, keep: true },     // ゲージ200から。3波目だけ
     old: { name: '旧式の大群', tier: 0, keep: true, ok: (s, g) => 1 - mixAt(g)[0] > OLD_MIN_SHARE + 1e-9 }
   };
   const isTrain = k => k === 'train' || k === 'ironline';
@@ -166,11 +176,15 @@ TK.siege = (function () {
       const foes = f => TK.FOE_TANKS.filter(t => t.foe === f && t.era === era);
       const n = Math.max(1, Math.floor(total / 3) + (w >= 3 - total % 3 ? 1 : 0));   // 余りは後の波へ
       // 列車は1戦に1本（2波目から）。輸送部隊は1戦に1回で、1波目か2波目。巨大要塞砲は3波目だけ
-      const can = pool(tier(g), stage, g).filter(k => (!isTrain(k) || (!trains && w > 0)) && (k !== 'convoy' || (!convoys && w < 2)) && (k !== 'giant' || w === 2));
+      const can = pool(tier(g), stage, g).filter(k => (!isTrain(k) || (!trains && w > 0)) && (k !== 'convoy' || (!convoys && w < 2)) && (k !== 'giant' && k !== 'boss' || w === 2));
       const kind = pick(can.length ? can : ['tank']);
       const ids = [];
       let guards = 0;
-      if (kind === 'giant') {
+      if (kind === 'boss') {
+        const less = Math.round(bossStats(g).hp / BOSS.perTank);
+        ids.push(BOSS.id);
+        while (ids.length < n - less + 1) ids.push(tank());
+      } else if (kind === 'giant') {
         // 砲3基と護衛（装輪車の走れる地形では装甲車、ほかは軽い戦車）。残りは通常の戦車
         const light = WHEEL_OK[stage] ? foes('wheeled').filter(t => !t.arc) : pools[era].filter(t => !t.arc && !t.atgm).sort((a, b) => a.ton - b.ton).slice(0, 3);
         for (let i = 0; i < GIANT_GUNS; i++) ids.push('fort_x' + fortSfx(g));
@@ -205,7 +219,7 @@ TK.siege = (function () {
         const extra = isTrain(kind) ? Math.max(n, ids.length + 1) : n;          // 列車の3両も数に含める
         while (ids.length < extra) ids.push(kind === 'rocket' && WHEEL_OK[stage] ? pick(foes('wheeled')).id : tank());
       }
-      return { kind, name: COMPS[kind].name, ids, guards, trucks: kind === 'convoy' ? CONVOY.trucks : 0 };
+      return { kind, name: COMPS[kind].name, ids, guards, trucks: kind === 'convoy' ? CONVOY.trucks : 0, boss: kind === 'boss' ? Object.assign({ id: BOSS.id }, bossStats(g)) : null };
     });
   }
 
@@ -214,6 +228,12 @@ TK.siege = (function () {
     const st = K.state();
     if (!st.siegeOpen) return false;
     st.siegeOpen = false; st.gauge = Math.max(0, st.gauge - GAUGE.lose); K.save(); return true;
+  }
+  // 報酬の超重戦車: まだ持っていなければ車庫に入れる（売れない: proto）
+  function claim() {
+    const st = K.state();
+    if (won() < BOSS.claim || st.garage.some(g => g.id === BOSS.reward)) return false;
+    st.garage.push({ uid: 'g' + st.next++, id: BOSS.reward }); K.save(); return true;
   }
   const lineUp = () => [{ who: 'player', uid: K.state().player }].concat(K.team().map(c => ({ who: c, uid: c.tank })));
   // 固定の難易度: そのゲージ以上の戦いに一度勝つと、いつでも遊べる（達人ゲージは動かない）
@@ -261,11 +281,12 @@ TK.siege = (function () {
       crew.push({ name: c.name, gain: xp, lv0, lv: K.level(c) });
     }
     K.save();
-    return { win, kills, dealt, waves, gain, medals: st.medals, fixed, before, gauge: st.gauge, crew };
+    const gift = win && !fixed && claim();
+    return { gift, win, kills, dealt, waves, gain, medals: st.medals, fixed, before, gauge: st.gauge, crew };
   }
 
   // 改造に使った勲章の合計と、売ったときに戻る数（半分・端数は切り捨て）
   const spent = g => Object.keys(UPGRADES).reduce((n, k) => n + priceOf(0, level(g, k)), 0);
   const refund = g => Math.floor(spent(g) / 2);
-  return { catchBase, LEVELS, won, spent, refund, needs, released, GAUGE, UPGRADES, BREAK_AT, pct, LEVEL_LIMIT, maxOf, move, costOf, priceOf, STAGES, COMPS, TIER_NAME, limited, medalShop, price, gauge, medals, tier, tierCap, trade, level, upgrade, makeWaves, mixAt, settle, battleOpt, begin, finish };
+  return { BOSS, bossStats, claim, catchBase, LEVELS, won, spent, refund, needs, released, GAUGE, UPGRADES, BREAK_AT, pct, LEVEL_LIMIT, maxOf, move, costOf, priceOf, STAGES, COMPS, TIER_NAME, limited, medalShop, price, gauge, medals, tier, tierCap, trade, level, upgrade, makeWaves, mixAt, settle, battleOpt, begin, finish };
 })();

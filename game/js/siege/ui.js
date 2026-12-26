@@ -8,6 +8,7 @@ TK.siegeUI = (function () {
   const stats = t => '貫徹 ' + t.pen + '・正面 ' + Math.round(t.armor[3]) + '・耐久 ' + t.hp + '・' + t.kmh + 'km/h・装填 ' + t.reload.toFixed(1) + '秒';
 
   function open() {
+    TK.siege.claim();                                 // 400 で勝ったことがある保存には、ここで超重戦車を渡す
     K.state();
     if (S.settle()) note = '前の戦いを途中で抜けたので、達人ゲージが下がりました';
     $('menu').hidden = true; $('result').hidden = true; $('siege').hidden = false;
@@ -172,6 +173,7 @@ TK.siegeUI = (function () {
   }
   function result(r) {
     const L = ['撃破 ' + r.kills + '両　与ダメージ 敵' + r.dealt.toFixed(1) + '両分　／　第' + r.waves + '波まで', '勲章 +' + r.gain + '（持っている数 ' + r.medals + '）', r.fixed ? '難易度 ' + r.before + '（達人ゲージは変わりません）' : '達人ゲージ ' + r.before + ' → ' + r.gauge];
+    if (r.gift) L.unshift('★ 報酬: ' + TK.byId[TK.siege.BOSS.reward].name + ' を手に入れました（車庫に入っています）');
     for (const c of r.crew) L.push(c.name + '　経験 +' + c.gain + (c.lv > c.lv0 ? '　★ Lv' + c.lv + ' に上がった' : '　Lv' + c.lv));
     return L.map(esc).join('<br>');
   }

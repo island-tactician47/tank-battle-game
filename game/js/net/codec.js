@@ -26,7 +26,7 @@ TK.net.codec = (function () {
   function tankRow(t) {
     const p = t.pos, q = t.quat;
     return [t.nid, r2(p.x), r2(p.y), r2(p.z), r3(q.x), r3(q.y), r3(q.z), r3(q.w), r3(t.heading), r3(t.ty), r3(t.pitch), r2(t.v),
-      Math.round(t.hp), (t.dead ? 1 : 0) | (t.turretOff ? 2 : 0) | (t.gone ? 4 : 0) | (t.hidden ? 8 : 0), r2(t.reload), r2(t.recoil), r2(t.trackL || 0), r2(t.trackR || 0), t.kills || 0, r2(t.off || 0), r3(t.yaw || 0)];
+      Math.round(t.hp), (t.dead ? 1 : 0) | (t.turretOff ? 2 : 0) | (t.gone ? 4 : 0) | (t.hidden ? 8 : 0), r2(t.reload), r2(t.recoil), r2(t.trackL || 0), r2(t.trackR || 0), t.kills || 0, r2(t.off || 0), r3(t.yaw || 0)].concat(t.subs ? [[].concat(...t.subs.map(m => [r3(m.ty), r3(m.pitch || 0)]))] : []);
   }
   // obs0 は戦いの始めの遮蔽物の一覧（ホストとゲストで同じ並び）。壊れたものの番号を送る
   function take(B, obs0, extra) {

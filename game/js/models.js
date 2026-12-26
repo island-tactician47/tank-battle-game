@@ -506,8 +506,26 @@ TK.models = (function () {
     let barrel = gm;                                     // 発砲で下がる部分
     if (p.far) { barrel = new THREE.Mesh(src.barrel, p.mat); meshes.push(barrel); g.add(barrel); }
     g.add(gm); tur.add(tm, g); root.add(h, tur);
+    const subs = addSubs(id, root, meshes);
     for (const m of meshes) { m.castShadow = true; m.receiveShadow = true; }
-    return { root, turret: tur, gun: g, barrel, meshes, p, detailed: false, tread: tr, hullMat: tr ? hm : null };
+    return { root, turret: tur, gun: g, barrel, meshes, subs, p, detailed: false, tread: tr, hullMat: tr ? hm : null };
+  }
+  // 副砲（spec.subs）: TK.FAR の副砲の形を台座の位置に載せる。近景への差し替えは本体の4つだけ
+  let subGeo = null;
+  function addSubs(id, root, meshes) {
+    const s = TK.byId[id].subs, made = s && TK.FAR && TK.FAR[s.model];
+    if (!made) return null;
+    subGeo = subGeo || decodeAll(made.far, made.meta);
+    const mat = material(TK.byId[id].m);
+    const part = k => { const m = new THREE.Mesh(subGeo[k], mat); m.castShadow = true; m.receiveShadow = true; return m; };
+    return s.mounts.map(([x, y, z]) => {
+      const base = new THREE.Group(), tur = new THREE.Group(), gun = new THREE.Group();
+      base.position.set(x, y, z); gun.position.y = s.gun;
+      const ms = [part('hull'), part('turret'), part('gun'), part('barrel')];
+      meshes.push(...ms);                                   // 撃破の色・照準鏡で隠すのは本体と一緒
+      gun.add(ms[2], ms[3]); tur.add(ms[1], gun); base.add(ms[0], tur); root.add(base);
+      return { turret: tur, gun };
+    });
   }
   // 近くの車両だけ細かい形に差し替える
   function detail(v, near) {
@@ -517,7 +535,7 @@ TK.models = (function () {
     if (use === v.detailed) return;
     v.detailed = use;
     const src = use ? p.near : p.far;
-    v.meshes.forEach((m, i) => { m.geometry = src[PARTS[i]]; });
+    v.meshes.forEach((m, i) => { if (i < PARTS.length) m.geometry = src[PARTS[i]]; });
   }
 
   // 砲の向き。fixed: 固定戦闘室は戦闘室（turret の節）を回さず、砲だけを振る。

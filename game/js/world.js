@@ -271,6 +271,7 @@ TK.world = (function () {
       rg.computeVertexNormals();
       const mesh = new THREE.Mesh(rg, rockMat);
       mesh.scale.set(o.hx, o.h, o.hz); mesh.position.set(o.x, o.y + 0.2, o.z);
+      o.mesh = mesh;
       if (stage.snowy) {                                             // 岩に積もった雪
         const cap = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2.6), new THREE.MeshStandardMaterial({ color: lin(0xf2f5f8), roughness: 1 }));
         cap.scale.set(0.9, 0.5, 0.9); cap.position.y = 0.55; mesh.add(cap);
@@ -390,12 +391,17 @@ TK.world = (function () {
     for (const m of treeMesh[t.type || 0]) { m.setMatrixAt(t.idx, _m); m.instanceMatrix.needsUpdate = true; }
   }
   // 戦車が当たった木は倒れ、塀は崩れる
-  function crush(x, z, r, dir) {
+  //  heavy（超重戦車）: 建物・生け垣・石垣のほかの、岩・瓦礫・木の小屋・塀も潰す（見た目を消せるものだけ）
+  const HEAVY = { rock: 1, rubble: 1, shack: 1, wall: 1 };
+  function crush(x, z, r, dir, heavy) {
     for (let i = 0; i < trees.length; i++) {
       const t = trees[i];
       if (!t.down && Math.abs(t.x - x) < r && Math.abs(t.z - z) < r) { t.down = 1; t.dir = dir; placeTree(i); }
     }
-    for (const o of obstacles.slice()) if (o.low && Math.abs(o.x - x) < o.hx + r * 0.8 && Math.abs(o.z - z) < o.hz + r * 0.8) breakIt(o);
+    for (const o of obstacles.slice()) {
+      const big = heavy && HEAVY[o.kind] && o.mesh, reach = big ? r + 0.3 : r * 0.8;       // 押し出しより少し手前で潰す
+      if ((o.low || big) && Math.abs(o.x - x) < o.hx + reach && Math.abs(o.z - z) < o.hz + reach) breakIt(o);
+    }
   }
 
   // 線路を敷く帯（z の前後 w）から岩や木を取り除く。generate のあと、build の前に呼ぶ（乱数は使わないので他の配置は変わらない）

@@ -88,12 +88,13 @@ TK.game = (function () {
     B.on.remove = t => { const v = views.get(t); if (v) { drop(v); views.delete(t); } };
     const vol = p => Math.max(0, 1 - camera.position.distanceTo(p) / 320);
     B.on.fire = (t, pos, dir) => {
-      const big = t.spec.foe === 'fort' || t.spec.foe === 'train' || t.spec.foe === 'dora' || !!TK.HE.table[t.id] && t.spec.cal >= 150;
+      const big = !!t.spec.crusher || t.spec.foe === 'fort' || t.spec.foe === 'train' || t.spec.foe === 'dora' || !!TK.HE.table[t.id] && t.spec.cal >= 150;
       if (t.spec.emg) { FX.emg(pos, dir); A.rail(t.isPlayer ? 1 : vol(pos)); return; }
       if (t.spec.atgm) { FX.muzzle(pos, dir, 0.7); A.rocket(t.isPlayer ? 1 : vol(pos)); return; }
       FX.muzzle(pos, dir, (0.6 + t.spec.cal / 160) * (big ? 1.6 : 1));
       if (big) A.heavy(Math.max(0.3, vol(pos))); else A.cannon(t.isPlayer ? 1 : vol(pos) * 0.8);
     };
+    B.on.subFire = (t, pos, dir) => { FX.muzzle(pos, dir, 0.6); A.cannon(vol(pos) * 0.5); };
     B.on.impact = (p, kind) => {
       FX.impact(p, kind);
       if (kind === 'ground' || kind === 'water' || kind === 'dud') A.thud(vol(p)); else A.clang(vol(p));
@@ -361,7 +362,7 @@ TK.game = (function () {
     } else {
       if (v) for (const m of v.meshes) m.visible = true;
       const pivot = new V3(t.pos.x, t.pos.y + t.spec.H + 1.3, t.pos.z);
-      const want = pivot.clone().addScaledVector(look, -13);
+      const want = pivot.clone().addScaledVector(look, t.spec.crusher ? -20 : -13);   // 大きい車体は少し引く
       want.y += 1.2;
       const low = new V3(t.pos.x, t.pos.y + t.spec.H * 0.8, t.pos.z);
       const k = Math.min(W.rayObstacles(pivot, want), B.yamato ? TK.landship.ray(pivot, want) : 2);      // 大和の中にも入らない
@@ -430,6 +431,7 @@ TK.game = (function () {
       if (!t.dead) {
         if (v.tread) roll(v, t);                      // 近くの車両だけ履帯を回す
         TK.models.lay(v, t.ty, t.pitch, TK.models.fixedHouse(t.id));
+        if (v.subs && t.subs) t.subs.forEach((m, i) => { v.subs[i].turret.rotation.y = m.ty; v.subs[i].gun.rotation.x = -(m.pitch || 0); });
         v.barrel.position.z = -t.recoil * t.recoil * 0.45;
         if (emitDust && Math.abs(t.v) > 2 && camera.position.distanceTo(t.pos) < 120) {
           const back = new V3((Math.random() - 0.5) * t.spec.W, 0.3, -t.spec.L / 2 * Math.sign(t.v)).applyQuaternion(t.quat).add(t.pos);

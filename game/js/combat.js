@@ -28,6 +28,7 @@ TK.combat = (function () {
     t.spec = Object.assign({}, t.spec, { hp: Math.round(t.spec.hp * OLD.hp), baseHp: t.spec.baseHp || t.spec.hp });
     t.hp = t.spec.hp;
   }
+  const radiusOf = spec => Math.max(spec.W * 0.62, spec.L * 0.36);
   function makeTank(id, team, x, z, heading, isPlayer) {
     const spec = TK.byId[id], p = TK.models.proto(id);
     const t = {
@@ -36,9 +37,10 @@ TK.combat = (function () {
       pos: new V3(x, W.height(x, z), z), heading, v: 0, quat: new THREE.Quaternion(),
       ty: 0, pitch: 0, reload: 1.0, reloadMax: spec.reload, recoil: 0,
       input: { throttle: 0, steer: 0, aim: null, fire: false },
-      radius: Math.max(spec.W * 0.62, spec.L * 0.36),
+      radius: radiusOf(spec),
       ai: isPlayer ? null : { target: null, think: rand() * 0.5, seen: 0, err: new V3(), goal: new V3(), stuck: 0, back: 0, side: rand() < 0.5 ? -1 : 1, last: new V3(x, 0, z), check: 0, detour: 0, detourDir: 1 }
     };
+    if (spec.subs) t.subs = spec.subs.mounts.map(([x, y, z, side]) => ({ x, y, z, side, ty: 0, reload: 2 }));
     orient(t);
     t.input.aim = muzzlePoint(t).pos.clone().addScaledVector(new V3(Math.sin(heading), 0, Math.cos(heading)), 100);
     B.tanks.push(t);
@@ -110,7 +112,7 @@ TK.combat = (function () {
   // 炸裂。skip は直撃した敵（直撃の分に含むので、二重には入れない）
   function burst(sh, point, skip) {
     const from = sh.from, he = heOf(from);
-    if (!he) return;
+    if (!he || sh.sec) return;                          // 副砲の弾は炸裂しない
     emit('burst', from, point.clone(), he.r);
     if (B.state !== 'fight') return;
     const origin = point.clone().addScaledVector(sh.vel.clone().normalize(), -0.5);
@@ -122,7 +124,7 @@ TK.combat = (function () {
     }
   }
   // 弾が a から b へ進む間に最初に当たるもの（best>1 は何もなし）。飛んでいる弾と AI の予測（selfHarm）で同じものを使う
-  function sweep(from, a, b) {
+  function sweep(from, a, b, sec) {      // sec: 副砲の弾（太い榴弾のかすりは無い）
     let best = W.rayShell(a, b), tank = null, hit = null, grazed = false;          // 木の家・塀は抜ける（updateShells の pierce）
     for (const t of B.tanks) {
       if (t === from) continue;
@@ -133,7 +135,7 @@ TK.combat = (function () {
     const onShip = !!ship && ship.t < best;
     if (onShip) best = ship.t;
     // 太い榴弾は、かすめただけでも炸裂する。ただし、そのまま進めば装甲に当たる弾は次で当てる（貫通を残す）
-    if (best > 1 && heOf(from)) {
+    if (best > 1 && !sec && heOf(from)) {
       const pad = from.spec.cal / 400, way = b.clone().sub(a), len = way.length();
       way.normalize();
       for (const t of B.tanks) {
@@ -193,13 +195,15 @@ TK.combat = (function () {
     if (!t.spec.atgm) d.y += 0.5 * G * tm * tm;      // 誘導弾は落ちないので、砲を上げない
     d.applyQuaternion(_qa.copy(t.quat).invert());
     const wantY = Math.atan2(d.x, d.z);
-    const wantP = t.spec.arty ? t.spec.elev * DEG : clamp(Math.atan2(d.y, Math.hypot(d.x, d.z)), -9 * DEG, (t.spec.maxElev || 20) * DEG);   // 自走砲は高く構える
+    const low = t.spec.down ? t.spec.down[Math.abs(t.ty) < 20 * DEG ? 0 : Math.abs(t.ty) > 160 * DEG ? 2 : 1] : 9;
+    const wantP = t.spec.arty ? t.spec.elev * DEG : clamp(Math.atan2(d.y, Math.hypot(d.x, d.z)), -low * DEG, (t.spec.maxElev || 20) * DEG);   // 自走砲は高く構える
     const rate = t.spec.trav * DEG;
     const arc = t.spec.arc, yawTo = arc ? clamp(wantY, -arc[1] * DEG, arc[0] * DEG) : wantY;   // 固定式の自走砲は振れる範囲だけ
     const dy = wrap(yawTo - t.ty);
     t.ty = wrap(t.ty + clamp(dy, -rate * dt, rate * dt));
     const dp = wantP - t.pitch;
     t.pitch += clamp(dp, -18 * DEG * dt, 18 * DEG * dt);
+    if (t.spec.down) t.pitch = Math.max(t.pitch, -low * DEG);      // 砲塔を回すと下げられる角度が変わる
     return Math.hypot(wrap(wantY - t.ty), wantP - t.pitch);
   }
 
@@ -308,6 +312,38 @@ TK.combat = (function () {
     return true;
   }
 
+  // ------------------------------------------------ 副砲（spec.subs）: 1基ずつ、近い敵を自分で狙って撃つ。回れるのは前から自分の側の後ろ寄りまで
+  const SUB_TURN = 60 * DEG;
+  function subs(t, dt, fight) {
+    const sp = t.spec.subs;
+    for (const m of t.subs) {
+      m.reload = Math.max(0, m.reload - dt);
+      const pivot = new V3(m.x, m.y + sp.gun, m.z).applyQuaternion(t.quat).add(t.pos), inv = t.quat.clone().invert();
+      let best = null, near = sp.range, want = 0, up = 0, goal = null;
+      for (const o of fight ? B.tanks : []) {
+        if (o.team === t.team || o.dead || o.gone || o.hidden || o.spec.weak) continue;
+        const at = new V3(o.pos.x, o.pos.y + o.p.deck * 0.8, o.pos.z), d = pivot.distanceTo(at);
+        if (d >= near) continue;
+        const tm = d / sp.shell; at.y += 0.5 * G * tm * tm;
+        const local = at.clone().sub(pivot).applyQuaternion(inv), yaw = Math.atan2(local.x, local.z), pitch = Math.atan2(local.y, Math.hypot(local.x, local.z));
+        if (yaw * m.side < -10 * DEG || yaw * m.side > 150 * DEG || pitch < -12 * DEG || pitch > 25 * DEG) continue;
+        if (W.rayWorld(pivot, new V3(o.pos.x, o.pos.y + o.p.deck, o.pos.z)) < 0.96) continue;          // 建物や丘の陰
+        best = o; near = d; want = yaw; up = pitch; goal = at;
+      }
+      // 角度は自分の側を正にして回す（真後ろをまたいで車体を通らないように）
+      const dy = want - m.ty;
+      m.ty += clamp(dy, -SUB_TURN * dt, SUB_TURN * dt);
+      m.pitch = up;
+      if (!best || m.reload > 0 || Math.abs(dy) > 3 * DEG) continue;
+      const dir = goal.sub(pivot).normalize(), pos = pivot.clone().addScaledVector(dir, sp.muzzle);
+      if (B.tanks.some(o => o !== t && o.team === t.team && !o.gone && hitTank(o, pos, best.pos.clone().setY(best.pos.y + best.p.deck)))) continue;   // 味方が間にいる
+      dir.x += (rand() - 0.5) * 0.008; dir.y += (rand() - 0.5) * 0.008; dir.z += (rand() - 0.5) * 0.008;
+      B.shells.push({ pos: pos.clone(), vel: dir.clone().normalize().multiplyScalar(sp.shell), from: t, sec: sp, life: 2 });
+      m.reload = sp.reload * (aiK(t) ? diff.reload : 1);
+      emit('subFire', t, pos, dir);
+    }
+  }
+
   // ------------------------------------------------ 当たり判定
   // 線分 a→b が戦車の車体か砲塔に当たるか。当たれば {t, face, part, sign, dir}
   const _a = new V3(), _b = new V3();
@@ -385,11 +421,11 @@ TK.combat = (function () {
   // 撃破のとき砲塔が吹き飛ぶか（約3回に1回）。見た目用なので乱数は使わない（使うと以後の展開が変わる）
   const blowsOff = (t, at) => t.id !== 'truck' && !t.spec.noBlow && !t.spec.rail && !t.spec.weak && Math.abs(Math.round(at.x * 97 + at.z * 53 + B.time * 31)) % 3 === 0;
   function applyHit(shell, t, hit, point) {
-    const from = shell.from, s = from.spec;
+    const from = shell.from, s = shell.sec || from.spec;      // 副砲の弾は副砲の威力と貫徹
     if (t.team === from.team) { emit('impact', point, 'armor'); return; }   // 味方撃ちは無効（榴弾は爆風だけ受ける: burst）
     const pl = t.spec.plates[hit.part][hit.face];
     const cos = Math.abs(hit.dir.dot(plateNormal(hit.face, hit.sign, pl.slope)));
-    const he = !t.spec.weak && heOf(from);      // ドーラは元の規則のまま（跳ねる・下限なし）
+    const he = !t.spec.weak && !shell.sec && heOf(from);      // ドーラは元の規則のまま（跳ねる・下限なし）
     const r = outcome(s, t.spec, hit.part, hit.face, cos, rand(), he);
     // ドーラは、遠くからでは抜けず、弾かれた弾の削りもない
     if (t.spec.weak && (r.kind === 'bounce' || TK.dora.far(from, t))) { emit('impact', point, 'bounce'); emit('hit', t, from, { kind: 'bounce', dmg: 0, face: hit.face, part: hit.part, armor: Math.round(r.armor), deg: Math.round(r.deg), point: point.clone(), way: shell.vel.clone().normalize(), cal: s.cal }); return; }
@@ -423,7 +459,7 @@ TK.combat = (function () {
       if (sh.guide) guide(sh, dt); else sh.vel.y -= G * dt;
       sh.pos.addScaledVector(sh.vel, dt);
       sh.life -= dt;
-      const trace = sweep(sh.from, a, sh.pos), { tank, hit, ship, onShip } = trace;
+      const trace = sweep(sh.from, a, sh.pos, sh.sec), { tank, hit, ship, onShip } = trace;
       let best = trace.best;
       grazed = trace.grazed;
       for (const w of W.pierce(a, sh.pos, best)) { emit('impact', a.clone().lerp(sh.pos, w.t), 'ground'); if (!w.hurt) emit('wreck', w.o); }
@@ -432,7 +468,7 @@ TK.combat = (function () {
         if (tooNear(sh, point)) dud(sh, point);
         else if (grazed) { emit('impact', point, 'armor'); burst(sh, point, null); }
         else {
-          if (onShip) TK.landship.applyHit(sh, ship, point);
+          if (onShip) { if (sh.sec) emit('impact', point, 'armor'); else TK.landship.applyHit(sh, ship, point); }
           else if (tank && !tank.dead) applyHit(sh, tank, hit, point);
           else emit('impact', point, tank ? 'armor' : 'ground');
           burst(sh, point, !onShip && tank && tank.team !== sh.from.team ? tank : null);   // 大和の部位には爆風を入れない
@@ -459,11 +495,13 @@ TK.combat = (function () {
     t.trackL = (t.trackL || 0) + (t.v + t.yaw * half) * dt; t.trackR = (t.trackR || 0) + (t.v - t.yaw * half) * dt;
     const before = t.pos.clone();
     t.pos.x += Math.sin(t.heading) * t.v * dt; t.pos.z += Math.cos(t.heading) * t.v * dt;
+    if (s.crusher) W.crush(t.pos.x, t.pos.z, t.radius, t.heading, true);      // 押し返される前に潰す
     if (W.pushOut(t.pos, t.radius)) t.v *= 0.9;
     for (const o of B.tanks) {
       if (o === t || o.gone) continue;
       const dx = t.pos.x - o.pos.x, dz = t.pos.z - o.pos.z, d = Math.hypot(dx, dz), min = (t.radius + o.radius) * 0.92;
       if (d < min && d > 1e-4) {
+        if (s.crusher && o.dead) { if (!(B.net && B.net.guest)) { o.gone = true; emit('remove', o); } continue; }      // 通信のゲストはホストの知らせで消す      // 残骸は轢き潰す
         let k = (min - d) / d * (o.dead || o.spec.fixed || o.spec.rail ? 1 : 0.5);   // 要塞砲と列車は押しても動かない
         // 固定地図: 工兵のトラックは味方に道を譲らせる
         if (B.map && o.team === t.team) { if (o.unit && o.unit.role === 'truck' && !o.dead && t.id !== 'truck') k = (min - d) / d; else if (t.unit && t.unit.role === 'truck' && !o.dead && o.id !== 'truck' && !o.spec.fixed) continue; }
@@ -591,7 +629,7 @@ TK.combat = (function () {
     if (thr && !(via && via.direct)) {
       if (ai.detour > 0) { ai.detour -= dt; want += ai.detourDir * 1.3; }
       // 行き先そのものが残骸に重なるときは、近くではそれを避けない（周りを回り続けないように）
-      const wrecks = B.tanks.filter(o => o.dead && !o.gone && o !== t && t.pos.distanceTo(o.pos) < 26 && !(gd < 16 && Math.hypot(ai.goal.x - o.pos.x, ai.goal.z - o.pos.z) < (t.radius + o.radius) * 0.92 + 0.6));
+      const wrecks = B.tanks.filter(o => o.dead && !o.gone && o !== t && !t.spec.crusher && t.pos.distanceTo(o.pos) < 26 && !(gd < 16 && Math.hypot(ai.goal.x - o.pos.x, ai.goal.z - o.pos.z) < (t.radius + o.radius) * 0.92 + 0.6));
       if (!clearAhead(t, want, Math.min(16, gd), wrecks)) {
         for (const off of [0.5, -0.5, 1.0, -1.0, 1.6, -1.6, 2.3, -2.3]) {
           const h = want + off * ai.side;
@@ -642,7 +680,8 @@ TK.combat = (function () {
   function pick(list) { return list[Math.floor(rand() * list.length)]; }
   function spawnAt(id, team, x, z, heading, isPlayer) {
     let px = x, pz = z;
-    for (let i = 0; i < 40 && (W.blocked(px, pz, 4) || B.tanks.some(o => Math.hypot(o.pos.x - px, o.pos.z - pz) < 8)); i++) { px = x + (rand() - 0.5) * 40; pz = z + (rand() - 0.5) * 20; }
+    const r = radiusOf(TK.byId[id]), room = o => r > 4.5 || o.radius > 4.5 ? r + o.radius : 8;
+    for (let i = 0; i < 40 && (W.blocked(px, pz, Math.max(4, r)) || B.tanks.some(o => Math.hypot(o.pos.x - px, o.pos.z - pz) < room(o))); i++) { px = x + (rand() - 0.5) * 40; pz = z + (rand() - 0.5) * 20; }
     return makeTank(id, team, px, pz, heading, isPlayer);
   }
 
@@ -654,7 +693,7 @@ TK.combat = (function () {
     const power = 1 + lv('power');
     const b = S.catchBase(s, mod);                             // 追いつき改造で上げた値に、% の改造を掛ける
     const m = Object.assign({}, b, { reload: b.reload / (1 + lv('reload')), dmg: b.dmg * power, pen: b.pen * power,
-      hp: Math.round(b.hp * (1 + lv('armor'))), baseHp: s.hp,                    // 弾かれた弾の削りは、改造前の耐久で計算する
+      hp: Math.round(b.hp * (1 + lv('armor'))), baseHp: s.baseHp || s.hp,        // 弾かれた弾の削りは、改造前の耐久で計算する
       speed: b.speed * move, speedRoad: b.speedRoad * move, turn: b.turn * move, turnAcc: b.turnAcc * move });
     if (s.arty) m.arty = Object.assign({}, s.arty, { dmg: s.arty.dmg * power });
     return m;
@@ -791,6 +830,7 @@ TK.combat = (function () {
       else move(t, dt);
       const off = layGun(t, dt);
       t.off = off;
+      if (t.subs) subs(t, dt, B.state === 'fight');
       if (B.state !== 'fight') continue;
       if (t.spec.arty && t.ai) TK.foes.launch(t, off, B, rand, diff, emit);
       else if (t.ai && !t.spec.unarmed && !(B.yamato && t.team === 0 && TK.landship.aiFire(t, off))) aiFire(t, off);

@@ -143,7 +143,7 @@ TK.missions = (function () {
   function convoyFled() {
     const w = M.waves[M.wave];
     if (!w) return;
-    const list = w.ids.filter(id => { const s = TK.byId[id]; return !s.arty && !s.fixed && !s.rail; });
+    const list = w.ids.filter(id => { const s = TK.byId[id]; return !s.arty && !s.fixed && !s.rail && s.foe !== 'boss'; });
     const more = list.length ? Array.from({ length: Math.ceil(w.ids.length * CONVOY.more) }, () => list[Math.floor(api.rand() * list.length)]) : [];
     M.waves[M.wave] = Object.assign({}, w, { ids: w.ids.concat(more), name: w.name + '（敵が2割増し）' });
     api.emit('objective', '輸送部隊に逃げ切られた　次の波の敵が2割増える');
@@ -153,6 +153,10 @@ TK.missions = (function () {
     const w = M.waves[M.wave - 1];
     t.home = null;
     if (w.kind === 'old') B.makeOld(t);
+    if (w.boss && t.id === w.boss.id) {                   // 親玉の強さはゲージで変わる（siege.js の bossStats）
+      t.spec = Object.assign({}, t.spec, { hp: w.boss.hp, dmg: w.boss.dmg, reload: w.boss.reload });
+      t.hp = w.boss.hp; t.reloadMax = w.boss.reload;
+    }
     if (w.kind === 'barrage') { if (i === 0) M.guns = []; if (i < 2) M.guns.push(t); }
     if (w.kind === 'giant') {
       if (i === 0) M.guns = [];
@@ -412,7 +416,9 @@ TK.missions = (function () {
       const driving = M.convoy && M.convoy.some(t => !t.counted);       // トラックの行方が決まるまで、次の波にしない
       // 巨大要塞砲の波は、3基とも壊せば、ほかの敵が残っていても終わる
       const razed = M.waves[M.wave - 1].kind === 'giant' && M.guns.length && M.guns.every(g => g.dead);
-      const over = razed || !driving && !M.queue.length && (M.waveT >= waveEnd() || (M.waveT > SIEGE.gap && !foes().some(t => !t.dead)));
+      // 親玉の面は、親玉を倒すまで終わらない（時間切れでは勝てない）
+      const w0 = M.waves[M.wave - 1], boss = !!w0.boss && foes().some(t => t.id === w0.boss.id && !t.dead);
+      const over = razed || !driving && !boss && !M.queue.length && (M.waveT >= waveEnd() || (M.waveT > SIEGE.gap && !foes().some(t => !t.dead)));
       if (over && M.wave < M.waves.length) {
         const w = M.waves[M.wave]; M.wave++; M.waveT = 0;
         for (const c of B.tanks) if (c.team === 0 && !c.dead) c.hp = Math.min(c.spec.hp, c.hp + Math.round(c.spec.hp * M.heal));
@@ -520,7 +526,7 @@ TK.missions = (function () {
         const n = M.points.filter(p => p.done).length;
         return '偵察　残り ' + clock(M.limit - M.t) + '　' + n + '/2　青い円に入って旗を見ろ';
       }
-      case 'siege': return '迎撃戦　第' + M.wave + '波/' + M.waves.length + '（' + M.waves[M.wave - 1].name + '）　残り ' + (M.queue.length ? '−' : clock(waveEnd() - M.waveT)) + '　敵 ' + foes().filter(t => !t.dead).length + ' 両' + (M.queue.length ? '（あと ' + M.queue.length + ' 両来る）' : '');
+      case 'siege': return '迎撃戦　第' + M.wave + '波/' + M.waves.length + '（' + M.waves[M.wave - 1].name + '）　' + (M.waves[M.wave - 1].boss && foes().some(t => t.id === M.waves[M.wave - 1].boss.id && !t.dead) ? '親玉を倒せ' : '残り ' + (M.queue.length ? '−' : clock(waveEnd() - M.waveT))) + '　敵 ' + foes().filter(t => !t.dead).length + ' 両' + (M.queue.length ? '（あと ' + M.queue.length + ' 両来る）' : '');
       case 'horde': return '大群　残り ' + clock(M.limit - M.t) + '　第' + M.wave + '波/' + HORDE.waves + '　敵を全滅させろ';
       case 'battery': return '砲兵陣地　残り ' + clock(M.limit - M.t) + '　自走砲・ロケット砲 ' + M.guns.filter(t => !t.dead).length + ' 両';
       case 'fortress': return '要塞攻略　残り ' + clock(M.limit - M.t) + '　艦砲塔の砲台 ' + M.navals.filter(t => !t.dead).length + ' 基' + (M.items.length ? '　回復アイテム（緑の＋）を拾える' : '');

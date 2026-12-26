@@ -33,6 +33,14 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
   T('railgun', 'jp', 'modern', 2035, '試製レールガン戦車（架空）', 7.6, 3.5, 2.7, 65, 6.0, 40,
     { n: 5, wr: 0.36, rr: 2, tt: 'wedge', ts: [3.8, 3.0, 0.8], tz: -0.15, muzzle: 'sleeve', skirt: 1, color: 0x4b5560 });
   list[list.length - 1].proto = true;
+  // 超重戦車（架空）。迎撃戦の達人ゲージ400で勝った報酬。subs: 自分で敵を狙って撃つ副砲（台座の位置 [x, y, z, 左右]）、
+  //  crusher: 建物と山のほかは轢き潰す、down: 主砲を下げられる角度 [正面±20度, ほか, 真後ろ±20度]（砲身が自分の車体に当たらない所まで）
+  //  baseHp: 弾かれた弾の削りはこの耐久で計算する（耐久が大きいので、そのままだと弾かれた弾のほうが効いてしまう）
+  const SUBS = { model: 'musashi_sec', mounts: [[2.9, 2.25, 3.6, 1], [-2.9, 2.25, 3.6, -1]], range: 130, shell: 260, gun: 0.42, muzzle: 2.2 };
+  T('musashi', 'jp', 'modern', 2036, '試製超重戦車（架空）', 14.8, 7.6, 5.7, 28, 9.0, 20,
+    { n: 4, wr: 0.45, rr: 2, tt: 'wedge', ts: [6, 4.9, 2.1], tz: 0.5, color: 0x4a505a });
+  Object.assign(list[list.length - 1], { proto: true, crusher: true, down: [6, 3, 1.5], baseHp: 500, fixDmg: 260, fixReload: 30,
+    subs: Object.assign({ dmg: 45, pen: 260, cal: 155, reload: 4, rico: 80 }, SUBS) });
 
   T('m4', 'us', 'ww2', 1942, 'M4A3 シャーマン', 5.9, 2.62, 2.74, 42, 2.8, 30,
     { n: 6, wr: 0.27, rr: 3, bogie: 1, tt: 'cast', ts: [2.2, 1.85, 0.82], tz: 0.25, high: 1, star: 1, color: USG });
@@ -307,6 +315,12 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
   // 敵専用の車両（enemy/roster.js）
   for (const f of TK.FOE_ROSTER) { list.push(f); (TK.SPECS = TK.SPECS || {})[f.id] = f.spec; delete f.spec; }
 
+  // 迎撃戦の親玉: 超重戦車の敵版（形は同じ）。強さの調整はここの数値だけ（出る条件と置き換える両数は siege.js の BOSS）
+  list.push({ id: 'musashi_e', model: 'musashi', foe: 'boss', nation: 'jp', era: 'modern', year: 2036, name: '超重戦車（親玉）', L: 14.8, W: 7.6, H: 5.7, kmh: 18, gunL: 9.0, trav: 14,
+    m: { n: 4, wr: 0.45, rr: 2, tt: 'wedge', ts: [6, 4.9, 2.1], tz: 0.5, color: 0x4a505a }, crusher: true, down: [6, 3, 1.5], baseHp: 500, noBlow: true,
+    fixHp: 4000, fixDmg: 160, fixReload: 22, subs: Object.assign({ dmg: 30, pen: 220, cal: 155, reload: 6, rico: 80 }, SUBS) });
+  TK.SPECS.musashi_e = TK.SPECS.musashi;
+
   // ゲーム内の性能は実車の諸元（js/specs/<id>.js）から作る。式はゲームとしての調整
   const FACES = ['front', 'side', 'rear', 'top'];
   // 斉射の合計は「管の数×弾頭の重さ」の立方根（基準 M270 の 312）、装填は実車の再装填時間の立方根（基準 M270 の 18秒）。1発の威力を返す
@@ -377,6 +391,7 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
       Object.assign(t, t.fix);
       t.rail = true; t.accel = t.turn = 0; t.range = 300; t.rail_speed = t.kmh / 3.6;
     }
+    if (t.foe === 'boss') t.hp = t.fixHp;
     if (t.fixHp && t.hist) t.hp = t.fixHp;                          // 史実モードだけの軽い車両と砲
     if (t.fixDmg) t.dmg = t.fixDmg;
     if (t.fixReload) t.reload = t.fixReload;

@@ -7,7 +7,7 @@ TK.net = TK.net || {};
 TK.net.session = (function () {
   const L = TK.net.link, C = TK.net.codec, V3 = THREE.Vector3;
   const SNAP_SEC = 0.05, INPUT_SEC = 1 / 30, LOST_SEC = 3, HOST_LOST_SEC = 6, MAX_PLAYERS = 8;
-  const RELAY = ['spawn', 'remove', 'fire', 'impact', 'hit', 'kill', 'wave', 'cleared', 'objective', 'artyFire', 'artyBoom', 'atgm', 'burst'];
+  const RELAY = ['spawn', 'remove', 'fire', 'impact', 'hit', 'kill', 'wave', 'cleared', 'objective', 'artyFire', 'artyBoom', 'atgm', 'burst', 'subFire'];
   const S = { role: null, room: '', link: null, me: '', host: '', players: [], setup: null, inGame: false, opt: null, on: {} };
   const tell = (name, a) => { if (S.on[name]) S.on[name](a); };
   let helloTimer = 0;
@@ -112,7 +112,7 @@ TK.net.session = (function () {
         B.on[name] = (a, b, c) => { events.push([name, name === 'spawn' ? C.spawnRow(a) : C.enc(a), C.enc(b), C.enc(c)]); if (f) f(a, b, c); };
       }
     } else B.shells = [];
-    B.net = { update: S.role === 'host' ? hostUpdate : guestUpdate };
+    B.net = { update: S.role === 'host' ? hostUpdate : guestUpdate, guest: S.role !== 'host' };
   }
   function endGame() {
     if (B && wrapped) for (const name in wrapped) B.on[name] = wrapped[name];
@@ -241,6 +241,7 @@ TK.net.session = (function () {
       const t = tankOf(r[0]); if (!t) continue;
       t.hp = r[12]; t.dead = !!(r[13] & 1); t.turretOff = !!(r[13] & 2); t.gone = !!(r[13] & 4); t.hidden = !!(r[13] & 8);
       t.reload = r[14]; t.recoil = r[15]; t.kills = r[18];
+      if (t.subs && r[21]) t.subs.forEach((m, i) => { m.ty = r[21][i * 2]; m.pitch = r[21][i * 2 + 1]; });      // 副砲の向き
       if (t === B.player && !t.dead && m.ack && m.ack[S.me]) { serverMine = { r, ack: m.ack[S.me] }; continue; }
       t.v = r[11]; t.trackL = r[16]; t.trackR = r[17]; t.off = r[19];
       (t.hist || (t.hist = [])).push({ at: clock, r });
