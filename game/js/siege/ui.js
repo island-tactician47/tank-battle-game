@@ -54,7 +54,9 @@ TK.siegeUI = (function () {
     const name = k => SH.KINDS.find(x => x[0] === k)[1];
     const cap = S.tierCap(), over = id => tiers[id] > cap, need = id => 'tier ' + SH.ROMAN[tiers[id]] + ' の戦車を持つと交換';
     const can = id => S.released(id) && !over(id) && S.medals() >= S.price(id);
+    const locked = id => !have.has(id) && (!S.released(id) || over(id));     // まだ交換できない車両は影だけ
     const cards = U.shelf(list.map(t => ({ ids: [t.id], tier: tiers[t.id] })), {
+      shadow: locked,
       sel: msel, nation: nat === 'all', order: id => S.price(id) * 1e6 + SH.power(TK.byId[id]),
       tag: (c, id) => kind === 'all' ? name(SH.kindOf(id)) : TK.ERAS[TK.byId[id].era], dim: id => !have.has(id) && !can(id),
       foot: id => have.has(id) ? '車庫にあります' : (over(id) ? need(id) + '可・' : '') + (S.released(id) ? '' : S.needs(id) + '面で解放・') + '勲章 ' + S.price(id)
@@ -66,11 +68,11 @@ TK.siegeUI = (function () {
       : '<button class="cGo" data-act="trade" data-v="' + t.id + '"' + (S.medals() >= p ? '>交換 勲章' + p : ' disabled>勲章が足りません（勲章' + p + '）') + '</button>');
     return '<p class="dim"><span class="long">資金の店に無い車両を勲章と交換します。</span>交換できるのは持っている車両の tier まで（今は tier ' + SH.ROMAN[cap] + ' まで）。tier は兵種の中での目安・交換した車両は売れません。</p>' +
       U.bar('kind', [['all', 'すべて']].concat(kinds), kind) + U.bar('nat', [['all', 'すべて']].concat(nats), nat) +
-      '<div class="shop"><div class="sList">' + cards + '</div>' + U.detail(t, mine, foot) + '</div>';
+      '<div class="shop"><div class="sList">' + cards + '</div>' + U.detail(t, mine, foot, { shadow: locked(t.id) }) + '</div>';
   }
   // 改造: カードの一覧 → カードを押すと、その車両の改造の操作画面。キャンペーンの画面の「改造」でも同じものを使う
   let tuned = '', listTop = 0;                        // tuned: 開いている車両の uid、listTop: 一覧の縦の位置
-  const image = (id, cls) => TK.SHOPIMG && TK.SHOPIMG[id] ? '<img class="' + cls + '" alt="" src="' + TK.SHOPIMG[id] + '">' : '';
+  const image = (id, cls, camo) => TK.camo.img(id, cls, camo);
   // 改造を反映した性能
   function tunedStats(g) {
     const t = TK.byId[g.id], m = TK.combat.modSpec(t, g.mod || {}), kmh = Math.round(t.kmh * (t.speedRoad ? m.speedRoad / t.speedRoad : 1));
@@ -91,7 +93,7 @@ TK.siegeUI = (function () {
     for (const [label, list] of TK.SHOP.byTier(K.state().garage)) {
       h += '<h4>' + (label === '特別' ? label : 'tier ' + label) + '</h4><div class="mList">';
       for (const g of list)
-        h += '<button class="sCard mCard" data-act="open" data-v="' + g.uid + '">' + image(g.id, '') + '<b>' + TK.byId[g.id].name + '</b><small>' + tunedStats(g) + '</small><span>' + levels(g) + '</span></button>';
+        h += '<button class="sCard mCard" data-act="open" data-v="' + g.uid + '">' + image(g.id, '', g.camo) + '<b>' + TK.byId[g.id].name + '</b><small>' + tunedStats(g) + '</small><span>' + levels(g) + '</span></button>';
       h += '</div>';
     }
     return h;
@@ -137,7 +139,7 @@ TK.siegeUI = (function () {
       list += '<span class="uName">' + name + '</span>' + bar + '<span class="uVal">' + text(v) + '</span><span class="uDiff">' + diff + '</span>' + cell;
     });
     const steps = [1, 10].map(n => '<button data-act="mod" data-v="' + g.uid + ':step:' + n + '"' + (step === n ? ' class="on"' : '') + '>' + n + '段ずつ</button>').join('');
-    return '<button data-act="back">← 一覧へ戻る</button>' + source() + '<div class="card mTune">' + image(g.id, 'mImg') + '<b>' + TK.byId[g.id].name + '</b><div class="sNat">' + steps + '</div><div class="uList">' + list + '</div></div>';
+    return '<button data-act="back">← 一覧へ戻る</button>' + source() + '<div class="card mTune">' + image(g.id, 'mImg', g.camo) + '<b>' + TK.byId[g.id].name + '</b><div class="sNat">' + steps + '</div><div class="uList">' + list + '</div></div>';
   }
   const tuneReset = () => { tuned = ''; armed = ''; };
   // 一覧と操作画面のボタン。r: 失敗の文、top: 描いた後に合わせる縦の位置（-1 はそのまま）

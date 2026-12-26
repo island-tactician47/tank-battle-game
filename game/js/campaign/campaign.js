@@ -62,6 +62,9 @@ TK.campaign = (function () {
     const st = state(), p = D.PRICE[id];
     if ((TK.byId[id] || {}).proto) return '史実モードの全クリア報酬で、買えません';
     if (!TK.SHOP.card(id)) return '店にない車両です';
+    // tier は飛ばせない: 買えるのは、持っている車両の最高 tier の1つ上まで
+    const tier = TK.SHOP.tierOf(id);
+    if (tier > TK.siege.tierCap() + 1) return 'tier ' + TK.SHOP.ROMAN[tier - 1] + ' の戦車を持つと買えます';
     if (st.money < p) return '資金が足りません';
     st.money -= p; const g = add(st, id); save(); return g;
   }

@@ -69,20 +69,7 @@ TK.campaignUI = (function () {
 
   // ---- 車庫: 持っている戦車を tier の段のカードで見て、選んで売る（部品は店と同じ）。車両は uid で区別する
   let gsel = '';
-  // 迷彩: 押すとこの車両に塗った絵が出る。持っていなければ買える（見た目だけ）
   let camoSee = null;                                  // 見ている迷彩（null は今の塗装、'' は元の塗装）
-  function paintShop(g) {
-    const C = TK.camo, cur = g.camo || '', see = camoSee === null ? cur : camoSee, c = C.get(see), money = K.state().money;
-    const pic = camoSee === null ? undefined : C.preview(g.id, see, draw);   // 迷彩を押すまで描かない
-    const chips = [{ id: '', name: '元の塗装' }].concat(C.LIST).map(x => {
-      const color = x.base === undefined ? '' : '<i style="background:linear-gradient(135deg,#' + x.base.toString(16).padStart(6, '0') + ' 55%,#' + x.a.toString(16).padStart(6, '0') + ' 55%)"></i>';
-      return '<button data-act="camoSee" data-v="' + x.id + '"' + (see === x.id ? ' class="on"' : '') + '>' + color + x.name + (cur === x.id ? '✓' : '') + '</button>';
-    }).join('');
-    const act = see === cur ? '<button class="cGo" disabled>この塗装です</button>'
-      : !see || C.owned().includes(see) ? '<button class="cGo" data-act="camoSet" data-v="' + see + '">この車両に塗る</button>'
-        : '<button class="cGo" data-act="camoBuy" data-v="' + see + '"' + (money < c.price ? ' disabled' : '') + '>' + yen(c.price) + ' で買って塗る</button>';
-    return '<h4>迷彩（見た目だけ。一度買えばどの車両にも塗れます）</h4>' + (pic ? '<img class="camoPic" src="' + pic + '" alt="">' : '<p class="dim">' + (pic === '' ? '読み込み中…' : pic === null ? 'この端末では見本を出せません' : '名前を押すと、この車両に塗った見本が出ます') + '</p>') + '<div class="camoList">' + chips + '</div>' + act;
-  }
   function garage() {
     const s = K.state(), of = uid => K.tankOf(uid), mine = TK.byId[of(s.player).id];
     if (!of(gsel)) gsel = s.player;
@@ -90,13 +77,13 @@ TK.campaignUI = (function () {
     const rider = uid => K.holder(uid) ? who(uid) : '', levels = g => TK.siegeUI.parts.levels(g);
     const pay = g => K.holder(g.uid) === 'player' ? null : S.sellPay(g);
     const list = shelf(cards, {
-      sel: gsel, rest: '特別', vid: uid => of(uid).id, order: uid => S.power(TK.byId[of(uid).id]), tag: (c, uid) => rider(uid) || '空き', dim: () => false,
+      sel: gsel, rest: '特別', vid: uid => of(uid).id, camo: uid => of(uid).camo, order: uid => S.power(TK.byId[of(uid).id]), tag: (c, uid) => rider(uid) || '空き', dim: () => false,
       foot: uid => { const g = of(uid), v = S.sellPay(g); return (v === null ? '限定車両（売れません）' : '売値 ' + yen(v)) + '<br>' + levels(g); }
     });
     const g = of(gsel), t = TK.byId[g.id], v = pay(g);
     const foot = '<small>乗る人: ' + esc(rider(g.uid) || 'なし') + '<br>' + levels(g) + '</small>' + (v !== null ? '<button class="cGo" data-act="sell" data-v="' + g.uid + '">売る ' + yen(v) + '</button>'
       : '<button class="cGo" disabled>' + (K.holder(g.uid) === 'player' ? '自分が乗っている車両は売れません' : '限定車両（売れません）') + '</button>');
-    return '<h4>車庫（' + s.garage.length + '両）</h4><div class="shop"><div class="sList">' + list + '</div>' + detail(t, mine, foot + paintShop(g)) + '</div>';
+    return '<h4>車庫（' + s.garage.length + '両）</h4><div class="shop"><div class="sList">' + list + '</div>' + detail(t, mine, foot + TK.camo.panel(g, camoSee, { see: 'camoSee', set: 'camoSet', buy: 'camoBuy' }), { camo: g.camo }) + '</div>';
   }
 
   // ---- 店: 国のタブ → tier の段 → カード（型違いは1枚にまとめる）。右に選んだ車両の絵と、今の自分の戦車との差
@@ -116,7 +103,7 @@ TK.campaignUI = (function () {
     const one = c => {
       const id = c.ids.includes(o.sel) ? o.sel : (o.chosen || {})[c.ids[0]] || c.ids[0], vid = o.vid ? o.vid(id) : id;   // vid: 車庫では id が uid
       const secret = o.hide && o.hide(vid);     // 図鑑の未発見: 絵は影だけ、名前は伏せる
-      return '<div class="sCard' + (c.ids.includes(o.sel) ? ' on' : '') + (o.dim(id) ? ' dimc' : '') + (secret ? ' secret' : '') + '"><button class="sPick" data-act="pick" data-v="' + id + '">' + (secret ? '<div class="noImg">？</div>' : img(vid) || '<div class="noImg">画像なし</div>') +
+      return '<div class="sCard' + (c.ids.includes(o.sel) ? ' on' : '') + (o.dim(id) ? ' dimc' : '') + (secret ? ' secret' : '') + '"><button class="sPick" data-act="pick" data-v="' + id + '">' + (secret ? '<div class="noImg">？</div>' : (o.shadow && o.shadow(id) ? TK.camo.shadow(vid) : TK.camo.img(vid, '', o.camo && o.camo(id))) || '<div class="noImg">画像なし</div>') +
         '<i>' + o.tag(c, id) + '</i><b>' + (secret ? '？？？' : short(vid)) + '</b>' + (o.nation ? '<small>' + TK.NATIONS[TK.byId[vid].nation] + '</small>' : '') + '</button>' +
         (c.ids.length > 1 ? '<div class="sVar">' + c.ids.map(v => '<button data-act="pick" data-v="' + v + '"' + (v === id ? ' class="on"' : '') + '>' + short(v) + '</button>').join('') + '</div>' : '') +
         '<span>' + o.foot(id) + '</span></div>';
@@ -133,16 +120,21 @@ TK.campaignUI = (function () {
     const cards = S.cards.filter(c => nat === 'all' || c.tab === nat);
     if (!cards.some(c => c.ids.includes(sel))) sel = cards[0].ids[0];
     const has = id => s.garage.filter(g => g.id === id).length;
+    const top = TK.siege.tierCap() + 1, over = id => !has(id) && S.tierOf(id) > top, need = id => 'tier ' + S.ROMAN[S.tierOf(id) - 1] + ' の戦車を持つ';
     const list = shelf(cards, {
-      sel, chosen, nation: nat === 'all', order: id => D.PRICE[id], tag: c => c.role, dim: id => !has(id) && s.money < D.PRICE[id],
-      foot: id => { const n = has(id); return (n ? '所持' + (n > 1 ? ' ' + n + '両' : '') + '・' : '') + price(id); }
+      sel, chosen, nation: nat === 'all', order: id => D.PRICE[id], tag: c => c.role, dim: id => over(id) || !has(id) && s.money < D.PRICE[id], shadow: over,
+      foot: id => { const n = has(id); return (n ? '所持' + (n > 1 ? ' ' + n + '両' : '') + '・' : over(id) ? need(id) + 'と・' : '') + price(id); }
     });
     const t = TK.byId[sel];
-    return bar('nat', [['all', 'すべて']].concat(S.TABS), nat) + '<div class="shop"><div class="sList">' + list + '</div>' +
-      detail(t, mine, '<button class="cGo" data-act="buy" data-v="' + t.id + '"' + (s.money < D.PRICE[t.id] ? ' disabled' : '') + '>買う ' + price(t.id) + '</button>') + '</div>';
+    const buy = over(t.id) ? '<button class="cGo" disabled>' + need(t.id) + 'と買えます（' + price(t.id) + '）</button>'
+      : '<button class="cGo" data-act="buy" data-v="' + t.id + '"' + (s.money < D.PRICE[t.id] ? ' disabled' : '') + '>買う ' + price(t.id) + '</button>';
+    return '<p class="dim">買えるのは、持っている車両の1つ上の tier まで（今は tier ' + S.ROMAN[Math.min(S.ROMAN.length - 1, top)] + ' まで）。</p>' +
+      bar('nat', [['all', 'すべて']].concat(S.TABS), nat) + '<div class="shop"><div class="sList">' + list + '</div>' +
+      detail(t, mine, buy, { shadow: over(t.id) }) + '</div>';
   }
   // 差は、良くなる方を緑、悪くなる方を赤。装填は小さいほど良い
-  function detail(t, mine, foot) {
+  //  o.camo: 塗った色の絵、o.shadow: まだ買えない車両（影だけ）
+  function detail(t, mine, foot, o) {
     const front = v => Math.round((v.armor[0] + v.armor[3]) / 2), side = v => Math.round((v.armor[1] + v.armor[4]) / 2);
     const row = (label, value, diff, less) => {
       const d = diff === null ? '' : diff === 0 ? '<u>±0</u>' : '<u class="' + ((diff > 0) !== !!less ? 'up' : 'down') + '">' + (diff > 0 ? '+' : '') + diff + '</u>';
@@ -156,7 +148,7 @@ TK.campaignUI = (function () {
     if (t.atgm) rows += row('射程', t.atgm.min + '〜' + Math.min(t.atgm.max, t.atgm.speed * 10) + 'm', null);
     rows += row('耐久', t.hp, t.hp - mine.hp) + row('正面装甲', front(t), front(t) - front(mine)) + row('側面装甲', side(t), side(t) - side(mine)) + row('速さ', t.kmh, t.kmh - mine.kmh);
     const note = [t.atgm ? '誘導ミサイル: 停車して撃ち、当たるまで照準を合わせ続ける。' + t.atgm.min + 'm より近いと不発' : '', a ? '曲射: 照準した地点へ撃ちます。仲間は乗れません' : t.id === 'grille' ? '直射の自走砲（曲射はしません）' : '', t.arc ? '砲が振れるのは左' + t.arc[0] + '°・右' + t.arc[1] + '°（外は車体ごと向く）' : ''].filter(Boolean).join('。');
-    return '<div class="sSide">' + img(t.id, 'big') + '<b>' + t.name + '</b><small>' + TK.NATIONS[t.nation] + '・' + t.year + '年・今の ' + short(mine.id) + ' との差</small>' +
+    return '<div class="sSide">' + (o && o.shadow ? TK.camo.shadow(t.id, 'big') : TK.camo.img(t.id, 'big', o && o.camo)) + '<b>' + t.name + '</b><small>' + TK.NATIONS[t.nation] + '・' + t.year + '年・今の ' + short(mine.id) + ' との差</small>' +
       '<table>' + rows + '</table>' + (note ? '<small>' + note + '</small>' : '') +
       foot + '</div>';
   }
