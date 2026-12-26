@@ -196,3 +196,6 @@ body.playing #rotate.show{display:block;bottom:auto;top:96px}
 .uList i[class*=p-]{position:absolute}
 .mTune:has(.uUp[data-k=reload].armed) i.p-reload,.mTune:has(.uUp[data-k=power].armed) i.p-power,.mTune:has(.uUp[data-k=armor].armed) i.p-armor,.mTune:has(.uUp[data-k=speed].armed) i.p-speed{display:block}
 @media (hover:hover){.mTune:has(.uUp[data-k=reload]:hover) i.p-reload,.mTune:has(.uUp[data-k=power]:hover) i.p-power,.mTune:has(.uUp[data-k=armor]:hover) i.p-armor,.mTune:has(.uUp[data-k=speed]:hover) i.p-speed{display:block}}
+/* メニューの各画面の消音ボタン（戦闘中は右上の盤の方を使う） */
+#menuSound{position:fixed;bottom:calc(8px + env(safe-area-inset-bottom));right:calc(8px + env(safe-area-inset-right));z-index:30;padding:6px 10px;font-size:12px}
+body.playing #menuSound{display:none}

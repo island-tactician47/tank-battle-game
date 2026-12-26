@@ -549,6 +549,19 @@ TK.game = (function () {
   }
   let show = null, showId = '', showStage = '', spin = 0;
   function dropShow() { scene.remove(show.root); if (show.hullMat) show.hullMat.dispose(); }
+  // いまの場面の曲。毎コマ呼ぶ（同じ曲なら何もしない）
+  function song() {
+    if (running) {
+      if (!$('result').hidden) return B.state === 'win' ? 'win' : 'lose';
+      if (B.tanks.some(t => !t.dead && t.spec.foe === 'boss')) return 'boss';
+      if (camp && camp.siege) return 'siege';
+      if (camp && camp.history) return 'history';
+      const era = B.player && B.player.spec.era;
+      return era === 'cold' || era === 'modern' ? era : 'ww2';
+    }
+    if (!$('camp').hidden) return $('camp').classList.contains('inShop') ? 'shop' : 'menu';   // 起動して最初に出る画面はメインテーマ
+    return ['hist', 'siege', 'sandbox'].some(id => !$(id).hidden) ? 'base' : 'menu';
+  }
   function showcase(dt) {
     if (showStage !== sel.stage) {
       for (const v of views.values()) drop(v);
@@ -579,6 +592,7 @@ TK.game = (function () {
     last = now;
     const playing = running;
     frame(dt);
+    A.bgm(song());
     if (playing && show) { dropShow(); show = null; showId = ''; showStage = ''; }
   }
 

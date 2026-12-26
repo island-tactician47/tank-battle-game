@@ -162,9 +162,9 @@ TK.fx = (function () {
 })();
 
 TK.audio = (function () {
-  let ctx = null, master = null, noise = null, engine = null, muted = false;
+  let ctx = null, master = null, noise = null, engine = null, muted = false, music = null, mood = 'menu';
   function unlock() {
-    if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+    if (ctx) { if (ctx.state !== 'running') ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     ctx = new AC();
@@ -178,7 +178,14 @@ TK.audio = (function () {
     const g = ctx.createGain(); g.gain.value = 0;
     o.connect(f); f.connect(g); g.connect(master); o.start();
     engine = { o, g };
+    // BGM。少し先の分まで並べておく
+    if (TK.music) {
+      music = TK.music.mix(ctx, master); music.play(mood); music.mute(muted);
+      setInterval(() => { if (!document.hidden && ctx.state === 'running') music.fill(ctx.currentTime + 1.5); }, 100);
+    }
   }
+  // 画面を一度さわるまで音は出せないので、最初の操作でメニューの曲を始める
+  for (const e of ['pointerdown', 'touchend', 'keydown']) window.addEventListener(e, unlock, true);
   function burst(vol, freq, dur, type) {
     if (!ctx || muted || vol < 0.02) return;
     const s = ctx.createBufferSource(); s.buffer = noise;
@@ -197,6 +204,7 @@ TK.audio = (function () {
     // ミサイルの飛ぶ音（近いほど大きく。pan は -1（左）〜1（右））
     hiss(v, pan) {
       if (!ctx || muted || v < 0.02) return;
+      if (music) music.duck(0.4);
       const s = ctx.createBufferSource(); s.buffer = noise;
       const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2600; f.Q.value = 1.4;
       const g = ctx.createGain(), t = ctx.currentTime;
@@ -210,6 +218,7 @@ TK.audio = (function () {
     // 落ちてくる砲弾の音。dur 秒かけて高い音から下がり、大きくなる。pan は -1（左）〜1（右）
     whistle(dur, vol, pan) {
       if (!ctx || muted || vol < 0.02) return;
+      if (music) music.duck(dur);
       const t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain();
       o.type = 'triangle'; o.frequency.setValueAtTime(1900, t); o.frequency.exponentialRampToValueAtTime(420, t + dur);
       g.gain.setValueAtTime(0.001, t); g.gain.exponentialRampToValueAtTime(Math.min(1, vol) * 0.45, t + dur * 0.92); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
@@ -225,6 +234,7 @@ TK.audio = (function () {
       engine.o.frequency.setTargetAtTime(38 + level * 40, t, 0.1);
       engine.g.gain.setTargetAtTime(muted || level < 0 ? 0 : 0.07 + level * 0.08, t, 0.1);
     },
-    toggle() { muted = !muted; return !muted; }
+    bgm(name) { mood = name; if (music) music.play(name); },
+    toggle() { muted = !muted; if (music) music.mute(muted); return !muted; }
   };
 })();

@@ -41,6 +41,8 @@
   <button id="fire"><span id="fireText">発射</span></button>
 </div>
 
+<button id="menuSound" class="soundBtn" onclick="TK.game.sound()">音 ON</button>
+
 <div id="menu">
   <div class="sheet">
     <h1>戦車戦</h1>
@@ -98,6 +100,7 @@
     <p id="resText"></p>
     <button id="againBtn" onclick="TK.game.again()">もう一度</button>
     <button onclick="TK.game.toMenu(true)">メニューへ</button>
+    <button class="soundBtn" onclick="TK.game.sound()">音 ON</button>
   </div>
 </div>
 <div id="xfer" class="dialog top" hidden>
@@ -266,6 +269,8 @@
 <script src="js/campaign/shop_img.js"></script>
 <script src="js/campaign/campaign.js"></script>
 <script src="js/campaign/squad.js"></script>
+<script src="js/music_songs.js"></script>
+<script src="js/music.js"></script>
 <script src="js/fx.js"></script>
 <script src="js/hitfx.js"></script>
 <script src="js/mission/mission_view.js"></script>
