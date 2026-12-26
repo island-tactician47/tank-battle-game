@@ -7,7 +7,7 @@ TK.net = TK.net || {};
 TK.net.session = (function () {
   const L = TK.net.link, C = TK.net.codec, V3 = THREE.Vector3;
   const SNAP_SEC = 0.05, INPUT_SEC = 1 / 30, LOST_SEC = 3, HOST_LOST_SEC = 6, MAX_PLAYERS = 8;
-  const RELAY = ['spawn', 'remove', 'fire', 'impact', 'hit', 'kill', 'wave', 'cleared', 'objective', 'artyFire', 'artyBoom', 'atgm', 'burst', 'subFire'];
+  const RELAY = ['spawn', 'remove', 'fire', 'impact', 'hit', 'kill', 'wave', 'cleared', 'objective', 'artyFire', 'artyBoom', 'atgm', 'burst', 'subFire', 'blast', 'ram'];
   const S = { role: null, room: '', link: null, me: '', host: '', players: [], setup: null, inGame: false, opt: null, on: {} };
   const tell = (name, a) => { if (S.on[name]) S.on[name](a); };
   let helloTimer = 0;
@@ -19,7 +19,7 @@ TK.net.session = (function () {
     S.me = S.host = S.link.id;
     S.players = [{ peer: S.me, name: me.name, tank: me.tank, team: 0 }];
     watch();
-    S.setup = Object.assign({ kind: 'vs-team', stage: 'plain', size: 3, difficulty: 'normal', fill: true, cstage: 0 }, S.setup || {});
+    S.setup = Object.assign({ kind: '', stage: 'plain', size: 3, difficulty: 'normal', fill: true }, S.setup || {});
     S.link.on = hostMsg;
     lobby();
   }
@@ -45,7 +45,7 @@ TK.net.session = (function () {
     if (S.link) { S.link.send({ type: 'bye' }); S.link.close(); }
     clearInterval(helloTimer);
     endGame();
-    Object.assign(S, { role: null, link: null, players: [], host: '', inGame: false, preparing: false });
+    Object.assign(S, { role: null, link: null, players: [], host: '', inGame: false, preparing: false, busy: false });
   }
   const lobby = () => { S.link.send({ type: 'lobby', players: S.players, setup: S.setup }); tell('lobby', S); };
   function setSetup(patch) { if (S.role !== 'host') return; Object.assign(S.setup, patch); lobby(); }
@@ -62,6 +62,7 @@ TK.net.session = (function () {
       S.players.push({ peer: m.from, name: String(m.name || 'ゲスト').slice(0, 12), tank: TK.byId[m.tank] ? m.tank : S.players[0].tank, team: S.players.length % 2 });
       lobby();
     } else if (m.type === 'hello' && p) lobby();
+    else if (m.type === 'hello' && (S.inGame || S.preparing)) S.link.send({ type: 'busy' }, m.from);
     else if (m.type === 'pick' && p) { if (TK.byId[m.tank]) p.tank = m.tank; if (m.team === 0 || m.team === 1) p.team = m.team; lobby(); }
     else if (m.type === 'bye' && p) { S.players.splice(S.players.indexOf(p), 1); if (S.inGame) lost(m.from); else lobby(); }
     else if (m.type === 'in' && S.inGame) { const r = remote[m.from]; if (r && !(m.q <= r.q)) { r.f = m.f; r.q = m.q; r.at = clock; if (m.f[5]) r.fire = true; } }
@@ -70,24 +71,32 @@ TK.net.session = (function () {
     if (m.type === 'lobby') {
       if (!S.host) S.host = m.from;
       if (m.from !== S.host) return;
+      if (S.busy) { S.busy = false; S.status = { state: 'open', text: '' }; }
       S.players = m.players; S.setup = m.setup; tell('lobby', S);
-    } else if (m.from !== S.host) return;
+    } else if (m.type === 'busy' && !S.players.some(p => p.peer === S.me)) { S.busy = true; S.status = { state: 'wait', text: '部屋は戦いの最中です。終わると自動で入ります' }; tell('status', S); }
+    else if (m.from !== S.host) return;
     else if (m.type === 'start') { S.opt = m.opt; tell('start', m.opt); }
     else if (m.type === 'snap' && S.inGame) { inbox.push(m); lastSnapAt = clock; }
+    else if (m.type === 'over' && S.inGame) hostGone('部屋主が戦いをやめた');
     else if (m.type === 'bye') { S.host = ''; S.players = []; tell('closed', S); if (S.inGame) hostGone(); }
   }
 
-  // ホスト: 顔ぶれと設定から、全員に配る出撃の設定を作る（AIの戦車もここで決めてしまう）
+  // ホスト: 対戦を始める（顔ぶれと設定から。AIの戦車もここで決めてしまう）
   function start() {
     if (S.role !== 'host') return null;
-    const M = S.setup.kind.startsWith('vs') ? TK.modes.vs : TK.modes.coop;
-    const why = M.check(S.setup, S.players);
-    if (why) return why;
-    const opt = M.build(S.setup, S.players);
+    const why = S.setup.kind ? TK.modes.vs.check(S.setup, S.players) : '遊び方を選んでください';
+    return why || deliver(TK.modes.vs.build(S.setup, S.players));
+  }
+  // ホスト: いつもの画面の出撃の設定を、部屋の全員の戦いにする（game.js の start から呼ばれる）
+  function launch(base) {
+    const opt = TK.modes.coop.wrap(base, S.players, S.setup.fill);
+    return typeof opt === 'string' ? opt : deliver(opt);
+  }
+  function deliver(opt) {
+    if (S.preparing) return '前の出撃の準備中です';
     const send = () => { S.link.send({ type: 'start', opt }); tell('start', opt); };
     // 読めない車両の置き換えは、配る前にホストで済ませる（ゲストと顔ぶれをそろえる）
     //  読む間は新しい参加を受けない。部屋を出て作り直したら、古い設定は配らない
-    if (S.preparing) return null;
     if (TK.stock && TK.stock.need(opt).length) {
       const link = S.link; S.preparing = true;
       TK.stock.prepare(opt).then(() => { if (S.link !== link) return; S.preparing = false; if (S.role === 'host' && !S.inGame) send(); });
@@ -115,6 +124,7 @@ TK.net.session = (function () {
     B.net = { update: S.role === 'host' ? hostUpdate : guestUpdate, guest: S.role !== 'host' };
   }
   function endGame() {
+    if (S.inGame && S.role === 'host' && S.link && B && B.state === 'fight') S.link.send({ type: 'over' });   // 途中でやめたらゲストの戦いも終える
     if (B && wrapped) for (const name in wrapped) B.on[name] = wrapped[name];
     wrapped = null;
     if (B) B.net = null;
@@ -141,7 +151,7 @@ TK.net.session = (function () {
       all.ack = {}; for (const peer in remote) if (remote[peer].k) all.ack[peer] = [remote[peer].k, remote[peer].n];
       if (B.ambush) all.am = B.ambush.fields.map(f => f.known ? 1 : 0);          // 踏んで分かった地雷原
       const M = B.mission && TK.missions.current;
-      if (M && (M.points || M.items)) all.mi = { pd: M.points ? M.points.map(p => p.done ? 1 : 0) : null, it: M.items ? M.items.map(it => [Math.round(it.x * 10) / 10, Math.round(it.z * 10) / 10]) : null };
+      if (M && (M.points || M.items || M.phase != null)) all.mi = { ph: M.phase, ro: M.ringOn, ni: M.night, pd: M.points ? M.points.map(p => p.done ? 1 : 0) : null, it: M.items ? M.items.map(it => [Math.round(it.x * 10) / 10, Math.round(it.z * 10) / 10]) : null };
       S.link.send(Object.assign({ type: 'snap' }, C.take(B, obs0, Object.assign({ ev: events }, all))));
       events = [];
     }
@@ -155,7 +165,7 @@ TK.net.session = (function () {
 
   // ------------------------------------------------ ゲスト: 入力を送り、届いた写しを描く
   const perm = r => r === myReal ? 0 : r === 0 ? myReal : r;          // 自分のチームを 0 に見せる（画面は 0 を味方として描く）
-  function hostGone() { if (B && B.state === 'fight') { B.state = 'lose'; B.reason = 'net'; if (B.on.objective) B.on.objective('ホストとの通信が切れた'); if (B.on.end) B.on.end('lose'); } }
+  function hostGone(why) { if (B && B.state === 'fight') { B.state = 'lose'; B.reason = 'net'; if (B.on.objective) B.on.objective(why || 'ホストとの通信が切れた'); if (B.on.end) B.on.end('lose'); } }
   // 遅れの補正:
   //  自分の戦車は先読みする。送った入力（番号つき）で手元でも動かし、ホストの写しが届いたら、
   //  ホストがまだ使っていない入力をやり直して合わせる（ずれは少しずつ消す）。砲塔は手元の狙いですぐ回す
@@ -235,6 +245,7 @@ TK.net.session = (function () {
     for (const [name, a, b, c] of m.ev) {
       if (name === 'spawn') add(a);
       else if (name === 'remove') drop(tankOf(a && a.$t));
+      else if (name === 'blast') { TK.hmap.demolish(); if (B.on.blast) B.on.blast(C.dec(a, tankOf)); }      // 落ちた橋は当たり判定も同じに
       else if (B.on[name]) B.on[name](C.dec(a, tankOf), C.dec(b, tankOf), C.dec(c, tankOf));
     }
     for (const r of m.tk) {
@@ -270,10 +281,12 @@ TK.net.session = (function () {
     for (const i of m.br) if (!broke.has(i) && obs0[i]) { broke.add(i); const o = obs0[i]; if (o.kind === 'cover') TK.world.removeCover(o); else TK.world.breakIt(o); }
     const st = m.st;
     B.time = st.time; B.wave = st.wave; B.waves = st.waves; B.netStatus = st.ms || null;
-    if (st.alive) B.alive = st.alive;
+    if (st.alive) B.alive = st.alive.map(Number);      // 画面にそのまま出すので、数だけにする
     if (B.player) B.kills = B.player.kills || 0;
     if (st.s !== 'fight' && B.state === 'fight') {
       B.winner = st.w; B.reason = st.r;
+      for (const [nid, d] of st.dl || []) { const t = tankOf(nid); if (t) t.dealt = Number(d) || 0; }
+      if (B.mission && st.mw != null) B.mission.wave = Number(st.mw) || 0;
       B.state = S.opt && S.opt.vs ? (st.w === myReal ? 'win' : 'lose') : st.s;
       if (B.on.end) B.on.end(B.state);
     }
@@ -281,6 +294,7 @@ TK.net.session = (function () {
   // 任務の動く部分（偵察・占領の旗の色、回復アイテム）。円そのものは全員が同じ設定から作っている
   function mission(mi) {
     const M = TK.missions.current; if (!M) return;
+    if (mi.ph != null) { M.phase = mi.ph; M.ringOn = mi.ro; M.night = mi.ni; }      // 史実の段階と、目標の円を出すかどうか
     if (M.points && mi.pd) M.points.forEach((p, i) => { p.done = !!mi.pd[i]; });
     if (M.items && mi.it) {
       const keep = M.items.filter(it => mi.it.some(([x, z]) => Math.abs(it.x - x) < 0.5 && Math.abs(it.z - z) < 0.5));
@@ -313,5 +327,7 @@ TK.net.session = (function () {
     for (const a of B.arty) a.t += dt;
   }
 
-  return { state: S, host, join, leave, setSetup, pick, setTeam, start, began, endGame, MAX_PLAYERS };
+  addEventListener('pagehide', () => { if (S.link) S.link.send({ type: 'bye' }); });   // 閉じたり読み込み直したりしたら、部屋の名簿から抜ける
+
+  return { state: S, host, join, leave, setSetup, pick, setTeam, start, launch, began, endGame, MAX_PLAYERS };
 })();

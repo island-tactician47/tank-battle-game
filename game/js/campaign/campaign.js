@@ -38,6 +38,7 @@ TK.campaign = (function () {
   function save() { try { localStorage.setItem(KEY, JSON.stringify(s)); return true; } catch (e) { return false; /* 保存できない環境では、そのまま続ける */ } }
   function replace(next) { s = next; return save(); }        // 引き継ぎコードの読み込み
   function reset() {
+    if (s && TK.zukan) TK.zukan.sync();
     s = fresh();
     // 史実モード全クリアの限定車両は、キャンペーンをやり直しても車庫に残す（二度は配らないので、消すと取り戻せない）
     if (TK.history && TK.history.state().gift) s.garage.push({ uid: 'g' + s.next++, id: TK.history.GIFT });
@@ -71,6 +72,7 @@ TK.campaign = (function () {
     const pay = TK.SHOP.sellPay(g);
     if (pay === null) return '限定車両は売れません';
     const c = st.crew.find(c => c.tank === uid); if (c) c.tank = null;
+    TK.zukan.sync();                           // 手放しても図鑑には残す
     st.garage = st.garage.filter(x => x !== g);
     st.money += pay;
     st.medals += TK.siege.refund(g); save(); return true;      // 改造に使った勲章は半分戻る
@@ -102,7 +104,8 @@ TK.campaign = (function () {
   const unlocked = i => i <= state().cleared;
 
   // ---- 終わったら: 報酬・戦功・経験値。B は TK.combat（t.crew と t.kills を読む）
-  function finish(B, stageIndex) {
+  //  guest: 通信プレイのゲスト。報酬と記録は同じ。自分の仲間は戦車に乗っていないので、参加と勝ちの経験値だけ
+  function finish(B, stageIndex, guest) {
     const st = state(), stg = D.STAGES[stageIndex], win = B.state === 'win';
     const rk0 = rankIndex(st.merit), bonus = 1 + D.RANKS[rk0].bonus;
     const mine = B.tanks.filter(t => t.team === 0 && t.crew);
@@ -118,14 +121,19 @@ TK.campaign = (function () {
     st.stats.battles++; if (win) st.stats.wins++; st.stats.kills += kills;
     if (firstClear) st.cleared = Math.min(D.STAGES.length, stageIndex + 1);
     const crew = [];
-    for (const t of mine) {
+    if (guest) for (const c of team()) {
+      const lv0 = level(c), gain = D.XP.battle + (win ? D.XP.win : 0);
+      c.xp += gain; c.battles++;
+      crew.push({ name: c.name, kills: 0, gain, lv0, lv: level(c), dead: false });
+    }
+    for (const t of guest ? [] : mine) {
       if (t.crew === 'player') continue;
       const c = st.crew.find(c => c.uid === t.crew); if (!c) continue;
       const lv0 = level(c), gain = D.XP.battle + (t.kills || 0) * D.XP.kill + (t.dead ? 0 : D.XP.survive) + (win ? D.XP.win : 0);
       c.xp += gain; c.kills += t.kills || 0; c.battles++;
       crew.push({ name: c.name, kills: t.kills || 0, gain, lv0, lv: level(c), dead: t.dead });
     }
-    const me = mine.find(t => t.crew === 'player');
+    const me = mine.find(t => t.isPlayer);
     const rk1 = rankIndex(st.merit), joined = join(st);
     save();
     return { joined, win, pay, base, dealt, myDealt: me ? me.dealt || 0 : 0, dmgPay, kills, myKills: me ? me.kills || 0 : 0, bonus, firstClear, crew, promoted: rk1 > rk0 ? D.RANKS[rk1].name : null, rank: D.RANKS[rk1].name, allClear: st.cleared >= D.STAGES.length };

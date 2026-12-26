@@ -23,6 +23,8 @@ body.scoped #vignette{display:block}
 .hp{height:10px;background:rgba(0,0,0,.55);border-radius:5px;overflow:hidden;margin:3px 0}
 .hp i{display:block;height:100%}
 #hpText{font-size:12px}
+.sCard.secret .noImg{font-size:26px;opacity:.5}
+@media (orientation:portrait){.sSide.zk img.big{display:block;max-height:14vh;margin:0 auto}.cTabs button{flex:1;min-width:0;white-space:nowrap;padding-left:0;padding-right:0;font-size:13px}}
 #squad div{display:flex;align-items:center;gap:5px;font-size:10.5px;line-height:13px}
 #squad span{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #squad b{flex:0 0 44px;height:5px;background:rgba(0,0,0,.55);border-radius:3px;overflow:hidden}
@@ -212,3 +214,6 @@ body.playing #menuSound{display:none}
 .camoList i{display:inline-block;width:14px;height:14px;margin-right:3px;vertical-align:-2px;border-radius:3px}
 .xchg{margin-bottom:6px}
 .sSide img.camoPic{display:block}
+
+/* 通信の部屋を開いたまま、ほかの画面にいるときの帯 */
+#netBar{position:fixed;right:22px;top:6px;z-index:60;font-size:12px;padding:3px 10px;white-space:nowrap}

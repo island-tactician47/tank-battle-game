@@ -36,7 +36,7 @@ TK.campaignUI = (function () {
     const bar = n ? '<em><i style="width:' + Math.min(100, (s.merit - r.merit) / (n.merit - r.merit) * 100) + '%"></i></em><small>次の ' + n.name + ' まで 戦功 ' + (n.merit - s.merit) + '</small>' : '<small>最高の階級</small>';
     return '<div class="cHead"><div><b class="rank">' + r.name + '</b> 戦車長<div class="merit">' + bar + '</div></div>' +
       '<div class="money">' + yen(s.money) + '</div></div>' +
-      '<div class="cTabs">' + [['sortie', '出撃'], ['garage', '車庫'], ['shop', '購入'], ['mod', '改造'], ['crew', '仲間']].map(([k, l]) => '<button data-act="tab" data-v="' + k + '"' + (tab === k ? ' class="on"' : '') + '>' + l + '</button>').join('') + '</div>' +
+      '<div class="cTabs">' + [['sortie', '出撃'], ['garage', '車庫'], ['shop', '購入'], ['mod', '改造'], ['crew', '仲間'], ['zukan', '図鑑']].map(([k, l]) => '<button data-act="tab" data-v="' + k + '"' + (tab === k ? ' class="on"' : '') + '>' + l + '</button>').join('') + '</div>' +
       (note ? '<p class="cNote">' + esc(note) + '</p>' : '');
   }
   const tname = id => TK.byId[id].name;
@@ -115,8 +115,9 @@ TK.campaignUI = (function () {
   function shelf(cards, o) {
     const one = c => {
       const id = c.ids.includes(o.sel) ? o.sel : (o.chosen || {})[c.ids[0]] || c.ids[0], vid = o.vid ? o.vid(id) : id;   // vid: 車庫では id が uid
-      return '<div class="sCard' + (c.ids.includes(o.sel) ? ' on' : '') + (o.dim(id) ? ' dimc' : '') + '"><button class="sPick" data-act="pick" data-v="' + id + '">' + (img(vid) || '<div class="noImg">画像なし</div>') +
-        '<i>' + o.tag(c, id) + '</i><b>' + short(vid) + '</b>' + (o.nation ? '<small>' + TK.NATIONS[TK.byId[vid].nation] + '</small>' : '') + '</button>' +
+      const secret = o.hide && o.hide(vid);     // 図鑑の未発見: 絵は影だけ、名前は伏せる
+      return '<div class="sCard' + (c.ids.includes(o.sel) ? ' on' : '') + (o.dim(id) ? ' dimc' : '') + (secret ? ' secret' : '') + '"><button class="sPick" data-act="pick" data-v="' + id + '">' + (secret ? '<div class="noImg">？</div>' : img(vid) || '<div class="noImg">画像なし</div>') +
+        '<i>' + o.tag(c, id) + '</i><b>' + (secret ? '？？？' : short(vid)) + '</b>' + (o.nation ? '<small>' + TK.NATIONS[TK.byId[vid].nation] + '</small>' : '') + '</button>' +
         (c.ids.length > 1 ? '<div class="sVar">' + c.ids.map(v => '<button data-act="pick" data-v="' + v + '"' + (v === id ? ' class="on"' : '') + '>' + short(v) + '</button>').join('') + '</div>' : '') +
         '<span>' + o.foot(id) + '</span></div>';
     };
@@ -184,8 +185,8 @@ TK.campaignUI = (function () {
   }
 
   function draw() {
-    const body = tab === 'garage' ? garage() : tab === 'shop' ? TK.siegeUI.exchange() + shop() : tab === 'mod' ? TK.siegeUI.modView() : tab === 'crew' ? crew() : TK.teamUI.on() ? TK.teamUI.screen(null) : sortie();
-    $('camp').classList.toggle('inShop', tab === 'shop' || tab === 'garage');
+    const body = tab === 'garage' ? garage() : tab === 'shop' ? TK.siegeUI.exchange() + shop() : tab === 'mod' ? TK.siegeUI.modView() : tab === 'crew' ? crew() : tab === 'zukan' ? TK.zukan.view() : TK.teamUI.on() ? TK.teamUI.screen(null) : sortie();
+    $('camp').classList.toggle('inShop', tab === 'shop' || tab === 'garage' || tab === 'zukan');
     if (tab !== 'crew') TK.stock.loadImages(draw);
     keep($('camp'), () => { $('campBody').innerHTML = head() + body; });
     note = '';
@@ -216,6 +217,7 @@ TK.campaignUI = (function () {
     else if (a === 'camoSee') camoSee = v;
     else if (a === 'camoBuy') { r = TK.camo.buy(v); if (r === true) r = TK.camo.set(gsel, v); }
     else if (a === 'camoSet') r = TK.camo.set(gsel, v);
+    else if (a === 'znat' || (a === 'pick' && tab === 'zukan')) TK.zukan.act(a, v);
     else if (a === 'pick' && tab === 'garage') { gsel = v; camoSee = null; }
     else if (a === 'pick') { sel = v; chosen[S.card(v).ids[0]] = v; }
     else if (a === 'stage') pick = +v;

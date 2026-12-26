@@ -170,6 +170,8 @@ TK.missions = (function () {
     else if (!t.spec.arty && !t.spec.fixed && !t.spec.rail) t.goalPoint = B.lead.pos;
   }
   const HORDE = { waves: 3, next: [0, 100, 220], heal: 0.25 };                // 大群: この秒数か、残り2両以下で次の波
+  // 放置対策の「当てたか」は、隊長車か、人が操作する味方（通信プレイのゲスト）の命中で数える
+  const byPlayer = h => !!h && (h === B.lead || h.human && h.team === 0);
   const LIMIT = { horde: 600, sweep: 900, battery: 900, fortress: 900, destroy: 600, escort: 420, recon: 300, withdraw: 240, flagship: 720, capture: 720 };          // これを過ぎたら負け（放置では勝てない）
   let B = null, api = null, M = null;
 
@@ -271,7 +273,7 @@ TK.missions = (function () {
       M.shellCap = FORT.cap; M.nextShot = 0;
       const group = f => ({ list: all.filter(f), awake: true });
       M.groups = [group(t => t.pos.z < 0), group(t => t.pos.z >= 0 && t.pos.z < 110), group(t => t.pos.z >= 110)];
-      M.navals = sets[2][0]; M.heavies = sets[1][0]; M.items = [];
+      M.navals = sets[2][0]; M.forts = [].concat(sets[0][0], sets[1][0], sets[2][0]); M.items = [];
     } else if (kind === 'sweep') {
       const xz = p => ({ x: p[0], z: p[1] }), s = xz(SWEEP.start), sites = SWEEP.sites.map(xz), n = sites.length;
       crew.forEach((t, i) => place(t, s.x + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 14, s.z - (t === lead ? 0 : 10), 0));
@@ -341,10 +343,10 @@ TK.missions = (function () {
   // 毎フレーム: 時間・拠点の取り合い・偵察・トラックの到着
   // 回復アイテム: 自分が触れると、生きている味方全員の耐久が戻る（掃討と40面）
   function pickups() {
-    const lead = B.lead;
+    const takers = B.tanks.filter(t => !t.dead && (t === B.lead || t.human && t.team === 0));   // 隊長車と、通信プレイのゲスト
     for (let i = M.items.length - 1; i >= 0; i--) {
       const it = M.items[i];
-      if (!lead || lead.dead || Math.hypot(lead.pos.x - it.x, lead.pos.z - it.z) > SWEEP.pick) continue;
+      if (!takers.some(t => Math.hypot(t.pos.x - it.x, t.pos.z - it.z) <= SWEEP.pick)) continue;
       M.items.splice(i, 1);
       for (const c of B.tanks) if (c.team === 0 && !c.dead) c.hp = Math.min(c.spec.hp, c.hp + Math.round(c.spec.hp * SWEEP.heal));
       api.emit('objective', '回復アイテムを拾った　味方の耐久が戻った');
@@ -400,7 +402,8 @@ TK.missions = (function () {
         api.emit('objective', M.kind === 'battery' ? '砲兵陣地が撃ち始めた' : '要塞の守りが動き出した');
       }
       if (M.kind === 'fortress') {
-        for (const t of M.heavies) if (t.dead && !t.dropped) { t.dropped = true; M.items.push({ x: t.pos.x, z: t.pos.z - 12 }); api.emit('objective', '要塞砲を撃破　回復アイテムが落ちた'); }
+        // どの要塞砲を壊しても回復アイテム。艦砲塔は大きいので、少し離して置く
+        for (const t of M.forts) if (t.dead && !t.dropped) { t.dropped = true; M.items.push({ x: t.pos.x, z: t.pos.z - (t.spec.naval ? 16 : 12) }); api.emit('objective', '要塞砲を撃破　回復アイテムが落ちた'); }
         pickups();
       }
     } else if (M.kind === 'sweep') {
@@ -417,7 +420,7 @@ TK.missions = (function () {
       pickups();
     } else if (M.kind === 'siege') {
       M.waveT += dt;
-      if (foes().some(t => t.lastHitBy === B.lead)) M.fought = true;
+      if (foes().some(t => byPlayer(t.lastHitBy))) M.fought = true;
       const clear = !foes().some(t => !t.dead);
       if (M.queue.length && (M.waveT >= M.nextAt || (clear && M.waveT > SIEGE.gap))) release();
       convoyUpdate(dt);
@@ -435,7 +438,7 @@ TK.missions = (function () {
       } else if (over) M.done = true;
     } else if (M.kind === 'horde') {
       const left = foes().filter(t => !t.dead).length;
-      if (foes().some(t => t.lastHitBy === B.lead)) M.fought = true;     // 自分が一度も当てていなければ勝ちにならない（放置対策）
+      if (foes().some(t => byPlayer(t.lastHitBy))) M.fought = true;     // 自分が一度も当てていなければ勝ちにならない（放置対策）
       if (M.wave < HORDE.waves && (M.t > HORDE.next[M.wave] || left <= 2)) {
         const ids = M.later[M.wave - 1]; M.wave++;
         ids.forEach((id, i) => { const t = api.spawnAt(id, 1, (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 22, 170, Math.PI); t.goalPoint = lead.pos; });
@@ -492,10 +495,10 @@ TK.missions = (function () {
         if (M.points.filter(p => p.done).length >= 2) return { state: 'win' };
         return M.t > M.limit ? { state: 'lose', reason: 'late' } : null;
       case 'siege':
-        if (M.done) return M.fought || foes().some(t => t.lastHitBy === lead) ? { state: 'win' } : { state: 'lose', reason: 'idle' };
+        if (M.done) return M.fought || foes().some(t => byPlayer(t.lastHitBy)) ? { state: 'win' } : { state: 'lose', reason: 'idle' };
         return null;
       case 'horde':
-        if (allDead && M.wave >= HORDE.waves) return M.fought || foes().some(t => t.lastHitBy === lead) ? { state: 'win' } : { state: 'lose', reason: 'idle' };
+        if (allDead && M.wave >= HORDE.waves) return M.fought || foes().some(t => byPlayer(t.lastHitBy)) ? { state: 'win' } : { state: 'lose', reason: 'idle' };
         return M.t > M.limit ? { state: 'lose', reason: 'late' } : null;
       case 'flagship':
         if (M.flag.dead) return { state: 'win' };

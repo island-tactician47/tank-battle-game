@@ -128,7 +128,12 @@ TK.scenario = (function () {
     Object.assign(M, { phase: 1, phaseT: 0, plant: 0, fuse: 0, after: 0, held: 0, shell: 6, night: false, limit: D.limit || LIMIT, trucks: [] });
     if (D.phases) Object.assign(M, { name: D.kindName, goal: D.goal, shell: (D.phases[0].barrage || {}).after || 8, ringAt: D.survive || (D.phases.find(p => p.goto) || {}).goto || null, ringOn: false });
     const crew = [B.lead].concat(B.tanks.filter(t => t.team === 0 && t.slot));
-    crew.forEach((t, i) => { if (D.crew[i]) place(t, D.crew[i]); });
+    const last = D.crew[D.crew.length - 1];
+    crew.forEach((t, i) => {
+      if (D.crew[i]) return place(t, D.crew[i]);
+      const k = (i - D.crew.length + 1) * 9;      // 席より人が多いとき（通信プレイ）は、最後の席の後ろに並ぶ
+      place(t, { x: last.x - Math.sin(last.h) * k, z: last.z - Math.cos(last.h) * k, h: last.h });
+    });
     if (SK) { B.fairAI = true; crew.forEach(t => { if (!t.isPlayer) rank(t, SK[0]); }); }   // 敵味方とも同じ条件
     M.friends = D.friends.filter(u => !u.wave || u.wave === 1).map(u => spawn(u, 0));
     for (const u of D.foes) if (!u.wave || u.wave === 1) spawn(u, 1);

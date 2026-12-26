@@ -154,6 +154,8 @@ TK.game = (function () {
         v.marker.visible = false;
         TK.hitfx.kill(v, t);
       }
+      // 図鑑: 自分の側が倒した車両。サンドボックス（好きな車両を並べられる）は数えない
+      if (B.player && from.team === B.player.team && t.team !== from.team && !(net ? net.from === 'sandbox' : !camp && sel.foes)) TK.zukan.kill(t.id);
       feed((from.isPlayer && t.team !== from.team ? '★ ' : '') + from.spec.name + ' → ' + t.spec.name + ' 撃破', t.team === 0 ? 'bad' : 'good');
     };
     B.on.wave = (n, count) => banner(B.mission ? '敵の増援 ' + count + ' 両が北から来る！' : '第' + n + 'ウェーブ　敵 ' + count + ' 両', 2.4);
@@ -224,13 +226,21 @@ TK.game = (function () {
   // ------------------------------------------------ 開始と終了
   // opt.campaign があればキャンペーンの出撃（sel は自由戦の選択なので書き換えない）
   // 在庫の車両が出る戦いは、遠景を読み終えてから始める。読む物がなければ、すぐ始まる
+  let netWaiting = 0;
   let waiting = 0;
   function start(opt) {
-    const ticket = ++waiting;
+    const netGo = !!(opt && opt.net), ticket = ++waiting, netTicket = netGo ? ++netWaiting : 0;
     const what = opt || { tank: sel.tank };
+    // 通信の部屋を開いている部屋主が出撃したら、部屋の全員の戦いにする（net 付きの設定は、配られて戻ってきたもの）
+    const room = TK.net && TK.net.session.state;
+    if (opt && !opt.net && room && room.role === 'host' && room.players.length > 1) {
+      const why = TK.net.session.launch(opt);
+      if (why || room.preparing) TK.netUI.open(why || '車両を読み込んでいます…');
+      return;
+    }
     if (TK.stock && TK.stock.need(what).length) {
       const screens = () => ['menu', 'camp', 'hist', 'siege', 'result'].map(i => $(i).hidden).join(), was = screens();
-      TK.stock.prepare(what, !!(opt && opt.net && opt.net.role === 'guest')).then(() => { if (ticket === waiting && (net || opt && opt.net || screens() === was)) begin(opt); });
+      TK.stock.prepare(what, !!(opt && opt.net && opt.net.role === 'guest')).then(() => { if (netGo ? netTicket === netWaiting : ticket === waiting && (net || screens() === was)) begin(opt); });
       return;
     }
     begin(opt);
@@ -243,7 +253,7 @@ TK.game = (function () {
     campDone = false;
     A.unlock(); C.reset(); camera.clearViewOffset(); C.state.scope = false; $('scope').classList.remove('on');
     $('feed').innerHTML = ''; $('msg').className = ''; $('banner').classList.remove('show'); nextTip = '';
-    if (net) { B.start(opt); TK.net.session.began(opt); if (camp && camp.siege) TK.siege.begin(camp.siege); }   // 種は全員で同じ
+    if (net) { B.start(opt); TK.net.session.began(opt); if (camp && camp.siege && !isGuest()) TK.siege.begin(camp.siege); }   // 種は全員で同じ
     else if (camp && camp.siege) { B.start(camp); TK.siege.begin(camp.siege); }
     else if (camp) B.start(Object.assign({}, camp, { seed: Math.floor(Math.random() * 1e9) + 1 }));
     else B.start({ mode: sel.mode, stage: sel.stage, size: +sel.size, difficulty: sel.difficulty, tank: sel.tank, enemyNation: sel.enemyNation, seed: sel.seed, allies: sel.allies, foes: sel.foes });
@@ -254,7 +264,7 @@ TK.game = (function () {
     battleSong = '';
     running = true; paused = false;
     document.body.classList.add('playing');
-    $('menu').hidden = true; $('camp').hidden = true; $('sandbox').hidden = true; $('hist').hidden = true; $('siege').hidden = true; $('result').hidden = true; $('pauseBox').hidden = true;
+    $('menu').hidden = true; $('camp').hidden = true; $('sandbox').hidden = true; $('hist').hidden = true; $('siege').hidden = true; $('net').hidden = true; $('result').hidden = true; $('pauseBox').hidden = true;
     $('myName').textContent = B.player.spec.name;
     if (net) banner(net.title + (B.mission ? '　' + B.mission.goal : B.vsKind === 'vs-royale' ? '　最後の1両まで生き残れ' : '　敵チームを全滅させろ'), 3.2);
     else if (camp && camp.history && B.map) banner(TK.HISTORY[camp.history.battle].name + '　' + (B.mission && TK.hmap.data.banner || 'まず町を川まで取り返せ'), 3.6);   // 任務の全文は長いので出さない（説明画面にある）
@@ -264,20 +274,26 @@ TK.game = (function () {
     else if (sel.mode === 'team') banner('敵チームを全滅させろ', 2.4);
     if (camp && camp.campaign) nextTip = TK.CAMPAIGN.STAGES[camp.campaign.stage].tip;   // 新しい敵が出る面は、続けて倒し方を1行
     $('mission').hidden = !B.mission; missionT = 0;
-    $('orders').hidden = !(camp && camp.roster.allies.length); setOrder('follow', true);
-    $('againBtn').textContent = net ? '部屋へ戻る' : camp ? (camp.history ? '史実モードへ' : camp.siege ? '迎撃戦の画面へ' : 'キャンペーンへ') : 'もう一度';
+    $('orders').hidden = !(camp && !isGuest() && camp.roster.allies.length); setOrder('follow', true);
+    $('againBtn').textContent = net ? (net.role === 'host' && net.from ? { campaign: 'キャンペーンへ', siege: '迎撃戦の画面へ', history: '史実モードへ', sandbox: 'サンドボックスへ' }[net.from] : '部屋へ戻る') : camp ? (camp.history ? '史実モードへ' : camp.siege ? '迎撃戦の画面へ' : 'キャンペーンへ') : 'もう一度';
     C.lock();
   }
+  const isGuest = () => !!net && net.role === 'guest';
   // 迎撃戦: 勝敗が決まった後、結果が出る前に抜けても、その勝敗を数える
   function keepResult() {
-    if (camp && camp.siege && !campDone && (B.state === 'win' || B.state === 'lose')) { campDone = true; TK.siege.finish(B, camp.siege); }
-    if (camp && camp.history && !campDone && B.state === 'win') { campDone = true; TK.history.finish(B, camp.history.battle); }   // 勝ってすぐ抜けても記録と報酬を残す
+    if (B.reason === 'net') return;      // 通信が切れた戦いは数えない
+    if (camp && camp.siege && !campDone && (B.state === 'win' || B.state === 'lose')) { campDone = true; TK.siege.finish(B, camp.siege, isGuest()); }
+    if (net && camp && camp.campaign && !campDone && (B.state === 'win' || B.state === 'lose')) { campDone = true; TK.campaign.finish(B, camp.campaign.stage, isGuest()); }
+    if (camp && camp.history && !campDone && B.state === 'win') { campDone = true; TK.history.finish(B, camp.history.battle, isGuest()); }   // 勝ってすぐ抜けても記録と報酬を残す
   }
   // キャンペーン中はキャンペーンの画面へ戻る（main のときはモード選択のメニューへ）
   function toMenu(main) {
     waiting++;
     keepResult();
-    if (net) { net = null; camp = null; TK.net.session.endGame(); stop(); TK.netUI.open(); return; }   // 通信プレイは部屋の画面へ
+    if (net) {   // 通信プレイ: 部屋主は選んだモードの画面へ戻り、ほかは部屋の画面へ（部屋は残る）
+      const ui = !main && net.role === 'host' && { campaign: TK.campaignUI, siege: TK.siegeUI, history: TK.historyUI, sandbox: TK.sandboxUI }[net.from];
+      net = null; camp = null; TK.net.session.endGame(); stop(); (ui || TK.netUI).open(); return;
+    }
     const c = camp, was = running; camp = null; stop();
     if (c && !main) (c.history ? TK.historyUI.open() : c.siege ? TK.siegeUI.open() : TK.campaignUI.open()); else if (was && !c && !main && sel.foes) TK.sandboxUI.open(); else { menu(); $('menu').hidden = false; }
   }
@@ -297,10 +313,10 @@ TK.game = (function () {
     $('resTitle').textContent = win ? '勝利' : '敗北';
     $('resTitle').className = win ? 'good' : 'bad';
     $('resText').textContent = '撃破 ' + B.kills + ' 両　／　' + Math.floor(B.time / 60) + '分' + Math.floor(B.time % 60) + '秒' + (B.mode === 'solo' ? '　／　第' + B.wave + 'ウェーブ' : '');
-    if (camp && !campDone) {                                              // キャンペーン: 報酬・昇進・仲間の成長
+    if (camp && !campDone && B.reason !== 'net') {                        // キャンペーン: 報酬・昇進・仲間の成長
       campDone = true;
-      $('resText').innerHTML = (REASON[B.reason] ? REASON[B.reason] + '<br>' : '') + (camp.history ? TK.historyUI.result(TK.history.finish(B, camp.history.battle))
-        : camp.siege ? TK.siegeUI.result(TK.siege.finish(B, camp.siege)) : TK.campaignUI.result(TK.campaign.finish(B, camp.campaign.stage)));
+      $('resText').innerHTML = (REASON[B.reason] ? REASON[B.reason] + '<br>' : '') + (camp.history ? TK.historyUI.result(TK.history.finish(B, camp.history.battle, isGuest()))
+        : camp.siege ? TK.siegeUI.result(TK.siege.finish(B, camp.siege, isGuest())) : TK.campaignUI.result(TK.campaign.finish(B, camp.campaign.stage, isGuest())));
     }
     // 撃破されたときは、何にやられたかを結果にも出す
     const P = B.player, by = P && P.dead && (P.ownBlast || P.lastHitBy);
@@ -628,6 +644,7 @@ TK.game = (function () {
 
   return {
     init, start, toMenu, pause, sel,
+    cancelNet: () => { netWaiting++; }, keep: () => { if (net) keepResult(); },      // keep: 次の出撃が届く前に、決着した戦いの記録を残す
     // メニューの大きいボタン
     go() { TK.campaignUI.open(); },
     again() { keepResult(); if (net) toMenu(); else if (camp && campDone) toMenu(); else start(camp && camp.siege ? TK.siege.battleOpt(camp.siege.fixed ? { level: camp.siege.gauge } : undefined) : camp || undefined); },      // 迎撃戦のやり直しは負けに数えて編成も引き直す

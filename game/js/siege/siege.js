@@ -270,20 +270,26 @@ TK.siege = (function () {
   const begin = o => { if (o && o.fixed) return; K.state().siegeOpen = true; K.save(); };   // 固定の難易度は、途中で抜けても何も減らない
 
   // ---- 終わったら: 勲章とゲージ。仲間の経験値はキャンペーンと同じ
-  function finish(B, info) {
-    const st = K.state(), win = B.state === 'win', fixed = !!(info && info.fixed), before = fixed ? info.gauge : st.gauge, waves = B.mission.wave;
+  function finish(B, info, guest) {
+    const st = K.state(), win = B.state === 'win', fixed = !!(info && info.fixed), before = fixed ? info.gauge : st.gauge, level = guest ? info.gauge : before,      // 通信のゲストは、戦った難易度（部屋主の達人ゲージ）で数える
+      waves = B.mission.wave;
     const mine = B.tanks.filter(t => t.team === 0 && t.crew);
     const kills = mine.reduce((n, t) => n + (t.kills || 0), 0);
     const dealt = mine.reduce((n, t) => n + (t.dealt || 0), 0);      // 勲章の撃破の分は与ダメージ（敵1両を削り切って1）
-    const gain = B.reason === 'idle' ? 0 : Math.round((win ? 10 + before / 10 + dealt / 2 : 5 + waves * 3 + dealt / 4) * MEDAL_RATE);    // 当てずに終わったら0
+    const gain = B.reason === 'idle' ? 0 : Math.round((win ? 10 + level / 10 + dealt / 2 : 5 + waves * 3 + dealt / 4) * MEDAL_RATE);    // 当てずに終わったら0
     st.medals += gain;
     if (!fixed) {
       st.gauge = Math.max(0, Math.min(GAUGE.max, before + (win ? GAUGE.win : -GAUGE.lose)));
-      st.siegeOpen = false;
-      if (win) st.siegeWon = Math.max(won(), before);
+      if (!guest) st.siegeOpen = false;
+      if (win) st.siegeWon = Math.max(won(), level);
     }
     const crew = [];
-    for (const t of mine) {
+    if (guest) for (const c of K.team()) {
+      const lv0 = K.level(c), xp = D.XP.battle + (win ? D.XP.win : 0);
+      c.xp += xp; c.battles++;
+      crew.push({ name: c.name, gain: xp, lv0, lv: K.level(c) });
+    }
+    for (const t of guest ? [] : mine) {
       if (t.crew === 'player') continue;
       const c = st.crew.find(c => c.uid === t.crew); if (!c) continue;
       const lv0 = K.level(c), xp = D.XP.battle + (t.kills || 0) * D.XP.kill + (t.dead ? 0 : D.XP.survive) + (win ? D.XP.win : 0);

@@ -56,7 +56,7 @@ TK.history = (function () {
     };
   }
   // 戦いのあと: 記録を残して、報酬を配り、結果の表示に使う値を返す
-  function finish(B, i) {
+  function finish(B, i, guest) {
     const h = TK.HISTORY[i], s = state(), win = B.state === 'win';
     const r = s.rec[h.id] || (s.rec[h.id] = { tries: 0, wins: 0, best: 0 });
     r.tries++;
@@ -73,7 +73,7 @@ TK.history = (function () {
     save();
     const mine = B.tanks.filter(t => t.team === 0 && t.crew);
     return { win, first, opened: opened ? i + 2 : 0, medals, gift, sec, best: r.best, kills: B.tanks.filter(t => t.team === 1 && t.dead).length, foes: h.foes.length,
-      myKills: (mine.find(t => t.crew === 'player') || {}).kills || 0, lost: mine.filter(t => t.dead).length, all: TK.HISTORY.every(x => won(x.id)) };
+      myKills: (mine.find(t => t.isPlayer) || {}).kills || 0, lost: mine.filter(t => t.dead).length, all: TK.HISTORY.every(x => won(x.id)) };
   }
   // 記録を消しても、選んだ戦車と受け取った報酬は残す
   function reset() { const s = state(); st = { rec: {}, tank: s.tank, paid: s.paid, gift: s.gift }; save(); }
