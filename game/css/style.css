@@ -23,6 +23,11 @@ body.scoped #vignette{display:block}
 .hp{height:10px;background:rgba(0,0,0,.55);border-radius:5px;overflow:hidden;margin:3px 0}
 .hp i{display:block;height:100%}
 #hpText{font-size:12px}
+#squad div{display:flex;align-items:center;gap:5px;font-size:10.5px;line-height:13px}
+#squad span{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#squad b{flex:0 0 44px;height:5px;background:rgba(0,0,0,.55);border-radius:3px;overflow:hidden}
+#squad b i{display:block;height:100%}
+#squad .down{opacity:.5}
 #count{position:fixed;left:50%;top:calc(8px + env(safe-area-inset-top));transform:translateX(-50%);font-size:14px;white-space:nowrap;background:rgba(0,0,0,.45);border-radius:8px;padding:4px 12px;pointer-events:none}
 #corner{position:fixed;right:calc(8px + env(safe-area-inset-right));top:calc(8px + env(safe-area-inset-top));display:flex;flex-direction:column;align-items:flex-end;gap:5px}
 #mini{width:min(140px,30vh);height:min(140px,30vh);background:rgba(10,20,10,.55);border-radius:50%;pointer-events:none}

@@ -12,6 +12,7 @@ TK.landship = (function () {
   const S = 0.7;                               // 大きさ（実物に対する倍率）
   const TH = 6;                                // 喫水線の高さ（水面下は切り落として、この高さの車台に載せる）
   const HP = 10000;                            // 大和全体の耐久
+  const HP_BY = [0, 3300, 5500, 7800, HP];     // 仲間がやられた時の最大耐久（生き残りの両数ごと。残りの割合は変えない）
   const REACH = 260;                           // 艦の外形からこれより遠い弾は効かない
   const SPEED = 3.6, TURN = 0.018;             // 進む速さ(m/s)と旋回(rad/s)
   const DEP = 8 * Math.PI / 180;               // 主砲の俯角（艦から約100mより内側は撃てない）
@@ -215,6 +216,12 @@ TK.landship = (function () {
     if (D.dead) return;
     const crew = live();
     if (!crew.length) return;
+    if (D.crewN == null) D.crewN = crew.length;
+    else if (crew.length < D.crewN) {                                     // 仲間がやられた: 残りの割合のまま、最大耐久を下げる
+      D.crewN = crew.length;
+      const max = Math.min(D.max, HP_BY[crew.length] || HP);
+      D.hp = D.hp / D.max * max; D.max = max;
+    }
     const lead = B.lead.dead ? crew[0] : B.lead;
     move(dt, lead);
     bosses(lead);

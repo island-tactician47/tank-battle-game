@@ -236,6 +236,7 @@ TK.game = (function () {
     begin(opt);
   }
   function begin(opt) {
+    squadShown = null;
     net = opt && opt.net || null;
     if (net) camp = net.reward ? opt : null;              // 通信プレイ: 報酬はホストだけ（net/ui.js が決める）
     else if (opt && (opt.campaign || opt.history || opt.siege)) camp = opt; else if (opt) { camp = null; sel.allies = sel.foes = null; Object.assign(sel, opt); }
@@ -448,6 +449,19 @@ TK.game = (function () {
       if (v.bar) updateBar(v, t);
     }
   }
+  // 仲間の耐久: 左上の自分の下に小さく並べる（仲間のいる戦いだけ。多い時は8両まで）
+  let squadShown = null;
+  function squadHud(p) {
+    const list = B.tanks.filter(t => t !== p && t.team === p.team && (t.crew || t.human || t.vsName) && t.id !== 'truck').slice(0, 8);
+    const key = list.map(t => t.id + ':' + Math.max(0, Math.ceil(t.hp)) + (t.dead ? 'x' : '')).join();
+    if (key === squadShown) return;
+    squadShown = key;
+    $('squad').innerHTML = list.map(t => {
+      const r = t.dead ? 0 : Math.max(0, Math.min(1, t.hp / t.spec.hp));
+      return '<div class="' + (t.dead ? 'down' : '') + '"><span>' + (t.dead ? '✕ ' : '') + t.spec.name + '</span><b><i style="width:' + r * 100 + '%;background:' + (r > 0.5 ? '#6fd25a' : r > 0.25 ? '#e8b53a' : '#e5483a') + '"></i></b></div>';
+    }).join('');
+    $('feed').style.top = ($('status').offsetTop + $('status').offsetHeight + 6) + 'px';   // 撃破の知らせは一覧の下へ
+  }
   function hud(dt) {
     const p = B.player;
     if (!p) return;
@@ -455,6 +469,7 @@ TK.game = (function () {
     $('hpBar').style.width = r * 100 + '%';
     $('hpBar').style.background = r > 0.5 ? '#6fd25a' : r > 0.25 ? '#e8b53a' : '#e5483a';
     $('hpText').textContent = p.hp + ' / ' + p.spec.hp;
+    squadHud(p);
     const alive = B.alive || [1, 1];
     $('count').innerHTML = B.rules ? B.rules.hud(B) : B.mode === 'team' ? '<b class="good">味方 ' + alive[0] + '</b>　<b class="bad">敵 ' + alive[1] + '</b>' : 'ウェーブ ' + B.wave + '/' + B.waves + '　<b class="bad">敵 ' + alive[1] + '</b>　撃破 ' + B.kills;
     const load = 1 - p.reload / p.reloadMax;
