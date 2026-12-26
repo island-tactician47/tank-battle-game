@@ -23,6 +23,13 @@ TK.siegeUI = (function () {
       '<div class="cTabs">' + [['sortie', '出撃'], ['trade', '勲章ショップ'], ['mod', '改造']].map(([k, l]) => '<button data-act="tab" data-v="' + k + '"' + (tab === k ? ' class="on"' : '') + '>' + l + '</button>').join('') + '</div>' +
       (note ? '<p class="cNote">' + esc(note) + '</p>' : '');
   }
+  // 交換所（資金 → 勲章）。勲章ショップと、キャンペーンの購入の画面に出す
+  function exchange() {
+    if (!S.exchangeOpen()) return '';
+    const money = K.state().money, can = Math.floor(money / S.RATE);
+    return '<div class="card xchg"><b>交換所</b><small>資金 ' + S.RATE.toLocaleString() + ' 円 → 勲章 1 枚（戻せません）　資金 ' + money.toLocaleString() + ' 円・勲章 ' + S.medals() + ' 枚</small><div class="sNat">' +
+      [[1, '1枚'], [10, '10枚'], [can, '全部（' + can + '枚）']].map(([n, l]) => '<button data-act="xchg" data-v="' + n + '"' + (can < Math.max(1, n) ? ' disabled' : '') + '>' + l + '</button>').join('') + '</div></div>';
+  }
   function sortie() {
     return '<p class="mGoal">' + TK.missions.KINDS.siege.goal + '</p>' +
       '<p class="dim">勝つとゲージが上がり、敵の数と質が増えて、もらえる勲章も増えます。負けたり途中で抜けたりすると少し下がります。敵の時代はゲージで決まり（自分の戦車は関係ありません）、上がるほど新しく強い戦車が混じります。</p>' +
@@ -79,10 +86,15 @@ TK.siegeUI = (function () {
   function mod() {
     const open = tuned && K.tankOf(tuned);
     if (open) return tune(open);
-    let h = source() + '<p class="dim">車両を選ぶと改造できます。性能は改造を反映した値です。</p><div class="mList">';
-    for (const g of K.state().garage)
-      h += '<button class="sCard mCard" data-act="open" data-v="' + g.uid + '">' + image(g.id, '') + '<b>' + TK.byId[g.id].name + '</b><small>' + tunedStats(g) + '</small><span>' + levels(g) + '</span></button>';
-    return h + '</div>';
+    let h = source() + '<p class="dim">車両を選ぶと改造できます。性能は改造を反映した値です。</p>';
+    // tier の低い順の段に分ける（車庫と同じ並び）
+    for (const [label, list] of TK.SHOP.byTier(K.state().garage)) {
+      h += '<h4>' + (label === '特別' ? label : 'tier ' + label) + '</h4><div class="mList">';
+      for (const g of list)
+        h += '<button class="sCard mCard" data-act="open" data-v="' + g.uid + '">' + image(g.id, '') + '<b>' + TK.byId[g.id].name + '</b><small>' + tunedStats(g) + '</small><span>' + levels(g) + '</span></button>';
+      h += '</div>';
+    }
+    return h;
   }
   // 改造の画面の性能の一覧。[名前, 値, 文字, ゲージの長さ, ゲージの目盛り, 右のボタンで上げる項目]。値はどれも modSpec の結果から出す
   //  各行には、項目ごとの「上げた後」を隠して置き、ボタンに乗せた（スマホは1回押した）項目のものだけを CSS で出す
@@ -141,7 +153,7 @@ TK.siegeUI = (function () {
   }
   function draw() {
     $('siege').classList.toggle('inShop', tab === 'trade');
-    TK.campaignUI.keep($('siege'), () => { $('siegeBody').innerHTML = head() + (tab === 'trade' ? trade() : tab === 'mod' ? mod() : TK.teamUI.on() ? TK.teamUI.screen(null) : sortie()); });
+    TK.campaignUI.keep($('siege'), () => { $('siegeBody').innerHTML = head() + (tab === 'trade' ? exchange() + trade() : tab === 'mod' ? mod() : TK.teamUI.on() ? TK.teamUI.screen(null) : sortie()); });
     note = '';
     TK.stock.loadImages(draw);
   }
@@ -151,6 +163,7 @@ TK.siegeUI = (function () {
     if (a === 'tab') { tab = v; tuneReset(); TK.teamUI.reset(); }
     else if (TK.teamUI.ACTS.includes(a)) { const x = TK.teamUI.act(a, v, $('siege')); r = x.r; top = x.top; }
     else if (a === 'open' || a === 'back' || a === 'mod') { const x = tuneAct(a, v, $('siege')); r = x.r; top = x.top; }
+    else if (a === 'xchg') r = S.exchange(+v);
     else if (a === 'kind') kind = v;
     else if (a === 'pick') msel = v;
     else if (a === 'nat') nat = v;
@@ -177,5 +190,5 @@ TK.siegeUI = (function () {
     for (const c of r.crew) L.push(c.name + '　経験 +' + c.gain + (c.lv > c.lv0 ? '　★ Lv' + c.lv + ' に上がった' : '　Lv' + c.lv));
     return L.map(esc).join('<br>');
   }
-  return { open, close, init, result, draw, modView: mod, tuneAct, tuneReset, parts: { image, tunedStats, levels } };
+  return { open, close, init, result, draw, modView: mod, exchange, tuneAct, tuneReset, parts: { image, tunedStats, levels } };
 })();

@@ -601,7 +601,7 @@ TK.combat = (function () {
     if (t.smart) TK.smartAI.aim(t, o, inp.aim);            // 抜ける所（車体か砲塔）を狙う
     inp.aim.add(ai.err);
     const d = t.pos.distanceTo(o.pos);
-    const lead = t.spec.atgm ? 0 : o.v * (d / t.spec.shell) * 0.8;     // 誘導弾は見越し射撃をしない
+    const lead = t.spec.atgm ? 0 : o.v * (d / t.spec.shell) * (t.level && t.team === 0 && t.smart && TK.smartAI.has(t, 'lead') ? 1 : 0.8);     // 誘導弾は見越し射撃をしない
     inp.aim.x += Math.sin(o.heading) * lead; inp.aim.z += Math.cos(o.heading) * lead;
     }
 
@@ -730,8 +730,9 @@ TK.combat = (function () {
       if (B.player) B.player.crew = 'player';
       else { const p = spawnAt(opt.tank, 0, 0, pz, 0); p.crew = 'player'; p.skill = R.botSkill || null; }
       modify(B.tanks.find(t => t.crew === 'player'), R.playerMod);
+      B.tanks.find(t => t.crew === 'player').camo = R.playerCamo;
       B.lead = B.tanks.find(t => t.crew === 'player');            // 隊長車（自分）。やられたら隊は撤退して負け
-      R.allies.forEach((a, k) => { const i = k + 1, t = spawnAt(a.id, 0, (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 14, -155, 0); t.crew = a.crew; t.skill = a.skill; t.level = a.level || 1; t.slot = i; modify(t, a.mod); });
+      R.allies.forEach((a, k) => { const i = k + 1, t = spawnAt(a.id, 0, (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 14, -155, 0); t.crew = a.crew; t.skill = a.skill; t.level = a.level || 1; t.slot = i; modify(t, a.mod); t.camo = a.camo; });
       (opt.mission === 'yamato' || opt.map ? [] : R.foes).forEach((id, i) => { const t = spawnAt(id, 1, (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 18, 145, Math.PI); t.home = t.pos.clone(); });
       TK.squad.start(B, { rand, canSee, steer, expect, DIFF });
       B.mission = null;

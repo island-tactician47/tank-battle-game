@@ -69,6 +69,20 @@ TK.campaignUI = (function () {
 
   // ---- 車庫: 持っている戦車を tier の段のカードで見て、選んで売る（部品は店と同じ）。車両は uid で区別する
   let gsel = '';
+  // 迷彩: 押すとこの車両に塗った絵が出る。持っていなければ買える（見た目だけ）
+  let camoSee = null;                                  // 見ている迷彩（null は今の塗装、'' は元の塗装）
+  function paintShop(g) {
+    const C = TK.camo, cur = g.camo || '', see = camoSee === null ? cur : camoSee, c = C.get(see), money = K.state().money;
+    const pic = camoSee === null ? undefined : C.preview(g.id, see, draw);   // 迷彩を押すまで描かない
+    const chips = [{ id: '', name: '元の塗装' }].concat(C.LIST).map(x => {
+      const color = x.base === undefined ? '' : '<i style="background:linear-gradient(135deg,#' + x.base.toString(16).padStart(6, '0') + ' 55%,#' + x.a.toString(16).padStart(6, '0') + ' 55%)"></i>';
+      return '<button data-act="camoSee" data-v="' + x.id + '"' + (see === x.id ? ' class="on"' : '') + '>' + color + x.name + (cur === x.id ? '✓' : '') + '</button>';
+    }).join('');
+    const act = see === cur ? '<button class="cGo" disabled>この塗装です</button>'
+      : !see || C.owned().includes(see) ? '<button class="cGo" data-act="camoSet" data-v="' + see + '">この車両に塗る</button>'
+        : '<button class="cGo" data-act="camoBuy" data-v="' + see + '"' + (money < c.price ? ' disabled' : '') + '>' + yen(c.price) + ' で買って塗る</button>';
+    return '<h4>迷彩（見た目だけ。一度買えばどの車両にも塗れます）</h4>' + (pic ? '<img class="camoPic" src="' + pic + '" alt="">' : '<p class="dim">' + (pic === '' ? '読み込み中…' : pic === null ? 'この端末では見本を出せません' : '名前を押すと、この車両に塗った見本が出ます') + '</p>') + '<div class="camoList">' + chips + '</div>' + act;
+  }
   function garage() {
     const s = K.state(), of = uid => K.tankOf(uid), mine = TK.byId[of(s.player).id];
     if (!of(gsel)) gsel = s.player;
@@ -82,7 +96,7 @@ TK.campaignUI = (function () {
     const g = of(gsel), t = TK.byId[g.id], v = pay(g);
     const foot = '<small>乗る人: ' + esc(rider(g.uid) || 'なし') + '<br>' + levels(g) + '</small>' + (v !== null ? '<button class="cGo" data-act="sell" data-v="' + g.uid + '">売る ' + yen(v) + '</button>'
       : '<button class="cGo" disabled>' + (K.holder(g.uid) === 'player' ? '自分が乗っている車両は売れません' : '限定車両（売れません）') + '</button>');
-    return '<h4>車庫（' + s.garage.length + '両）</h4><div class="shop"><div class="sList">' + list + '</div>' + detail(t, mine, foot) + '</div>';
+    return '<h4>車庫（' + s.garage.length + '両）</h4><div class="shop"><div class="sList">' + list + '</div>' + detail(t, mine, foot + paintShop(g)) + '</div>';
   }
 
   // ---- 店: 国のタブ → tier の段 → カード（型違いは1枚にまとめる）。右に選んだ車両の絵と、今の自分の戦車との差
@@ -146,15 +160,22 @@ TK.campaignUI = (function () {
       foot + '</div>';
   }
 
+  // 覚えた技と、次に覚える技
+  function skills(lv) {
+    const all = TK.smartAI.SKILLS, got = all.filter(k => lv >= k[1]), next = all.find(k => lv < k[1]);
+    return '<small>覚えた技: ' + got.map(k => k[2]).join('・') + '</small>' + (next ? '<small class="dim">次の技: Lv' + next[1] + '「' + next[2] + '」</small>' : '');
+  }
+
   // ---- 仲間: 経験値と階位、雇う・別れる
   function crew() {
     const s = K.state();
     let h = '<p class="dim">仲間はステージをクリアすると加わります（自分を含めて4両まで）。乗る戦車は「出撃」の画面で選びます。</p><div class="cGrid">';
     for (const c of s.crew) {
-      const lv = K.level(c), lo = lv <= 1 ? 0 : (lv - 1) * (lv - 1) * 60, hi = D.nextXp(lv), sk = D.skill(lv);
+      const lv = K.level(c), lo = D.xpOf(lv), hi = D.nextXp(lv), sk = D.skill(lv);
       const pct = hi === Infinity ? 100 : (c.xp - lo) / (hi - lo) * 100;
       h += '<div class="card"><b>' + esc(c.name) + '　Lv' + lv + '</b><div class="merit"><em><i style="width:' + pct + '%"></i></em><small>' + (hi === Infinity ? '最高の階位' : '次まで ' + (hi - c.xp)) + '</small></div>' +
         '<small>狙いのずれ ' + Math.round(sk.aim * 100) + '%・装填 ' + Math.round(sk.reload * 100) + '%・判断 ' + Math.round(sk.react * 100) + '%</small>' +
+        skills(lv) +
         '<small>戦車: ' + (c.tank ? tname(K.tankOf(c.tank).id) : 'なし') + '　出撃 ' + c.battles + '回・撃破 ' + c.kills + '両</small>' +
         (c.tank ? '' : '<small class="warn">戦車が選ばれていないので留守番です</small>') + '</div>';
     }
@@ -163,7 +184,7 @@ TK.campaignUI = (function () {
   }
 
   function draw() {
-    const body = tab === 'garage' ? garage() : tab === 'shop' ? shop() : tab === 'mod' ? TK.siegeUI.modView() : tab === 'crew' ? crew() : TK.teamUI.on() ? TK.teamUI.screen(null) : sortie();
+    const body = tab === 'garage' ? garage() : tab === 'shop' ? TK.siegeUI.exchange() + shop() : tab === 'mod' ? TK.siegeUI.modView() : tab === 'crew' ? crew() : TK.teamUI.on() ? TK.teamUI.screen(null) : sortie();
     $('camp').classList.toggle('inShop', tab === 'shop' || tab === 'garage');
     if (tab !== 'crew') TK.stock.loadImages(draw);
     keep($('camp'), () => { $('campBody').innerHTML = head() + body; });
@@ -191,7 +212,11 @@ TK.campaignUI = (function () {
     if (a === 'tab') { tab = v; TK.siegeUI.tuneReset(); TK.teamUI.reset(); }
     else if (TK.teamUI.ACTS.includes(a)) { const x = TK.teamUI.act(a, v, $('camp')); r = x.r; top = x.top; }
     else if (a === 'nat') nat = v;
-    else if (a === 'pick' && tab === 'garage') gsel = v;
+    else if (a === 'xchg') r = TK.siege.exchange(+v);
+    else if (a === 'camoSee') camoSee = v;
+    else if (a === 'camoBuy') { r = TK.camo.buy(v); if (r === true) r = TK.camo.set(gsel, v); }
+    else if (a === 'camoSet') r = TK.camo.set(gsel, v);
+    else if (a === 'pick' && tab === 'garage') { gsel = v; camoSee = null; }
     else if (a === 'pick') { sel = v; chosen[S.card(v).ids[0]] = v; }
     else if (a === 'stage') pick = +v;
     else if (a === 'go') { close(); TK.game.start(K.battleOpt(pick)); return; }

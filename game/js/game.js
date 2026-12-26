@@ -67,7 +67,7 @@ TK.game = (function () {
   // ------------------------------------------------ 出来事
   // 車両の形と材質は共有なので残し、1両ごとに作った目印と焼けた材質だけ捨てる
   const wreck = new THREE.MeshStandardMaterial({ color: 0x1c1a18, roughness: 1 });
-  function drop(v) { if (v.base) { v.base.geometry.dispose(); v.base.userData.mat.dispose(); } scene.remove(v.root); v.marker.geometry.dispose(); v.marker.material.dispose(); if (v.hullMat) v.hullMat.dispose(); if (v.bar) { v.bar.material.map.dispose(); v.bar.material.dispose(); } }
+  function drop(v) { if (v.base) { v.base.geometry.dispose(); v.base.userData.mat.dispose(); } scene.remove(v.root); v.marker.geometry.dispose(); v.marker.material.dispose(); if (v.hullMat) v.hullMat.dispose(); if (v.paintMat) v.paintMat.dispose(); if (v.bar) { v.bar.material.map.dispose(); v.bar.material.dispose(); } }
   function events() {
     B.on.world = () => {
       for (const v of views.values()) drop(v);
@@ -245,8 +245,12 @@ TK.game = (function () {
     else if (camp && camp.siege) { B.start(camp); TK.siege.begin(camp.siege); }
     else if (camp) B.start(Object.assign({}, camp, { seed: Math.floor(Math.random() * 1e9) + 1 }));
     else B.start({ mode: sel.mode, stage: sel.stage, size: +sel.size, difficulty: sel.difficulty, tank: sel.tank, enemyNation: sel.enemyNation, seed: sel.seed, allies: sel.allies, foes: sel.foes });
+    TK.camo.release();
+    for (const t of B.tanks) { const v = views.get(t); if (v && t.camo) TK.models.paint(v, t.camo); }   // 買った迷彩
     cam.yaw = B.map || (net && B.player) ? B.player.heading : 0; cam.pitch = -0.1;   // 固定地図と通信プレイは自分の車両の向きから始める
     spectate = null; endTimer = 0; hurtTimer = 0; acc = 0;
+    let n = Math.random(); while (lastPick && Math.floor(n * 8) === Math.floor(lastPick * 8)) n = Math.random();   // 前の戦いと同じ曲は続けない
+    songPick = lastPick = n;
     running = true; paused = false;
     document.body.classList.add('playing');
     $('menu').hidden = true; $('camp').hidden = true; $('sandbox').hidden = true; $('hist').hidden = true; $('siege').hidden = true; $('result').hidden = true; $('pauseBox').hidden = true;
@@ -550,14 +554,19 @@ TK.game = (function () {
   let show = null, showId = '', showStage = '', spin = 0;
   function dropShow() { scene.remove(show.root); if (show.hullMat) show.hullMat.dispose(); }
   // いまの場面の曲。毎コマ呼ぶ（同じ曲なら何もしない）
+  let songPick = 0, lastPick = '';                     // 戦いごとの曲の番号（戦いの乱数は使わない。通信がずれるため）
+  const songOf = scene => {
+    const list = Object.keys(TK.SONGS).filter(k => k === scene || k.startsWith(scene + '_'));
+    return list[(Math.floor(songPick * list.length) + Math.floor(B.time / 110)) % list.length] || scene;   // 長い戦いは次の曲へ
+  };
   function song() {
     if (running) {
       if (!$('result').hidden) return B.state === 'win' ? 'win' : 'lose';
-      if (B.tanks.some(t => !t.dead && t.spec.foe === 'boss')) return 'boss';
-      if (camp && camp.siege) return 'siege';
-      if (camp && camp.history) return 'history';
+      if (B.tanks.some(t => !t.dead && t.spec.foe === 'boss')) return songOf('boss');
+      if (camp && camp.siege) return songOf('siege');
+      if (camp && camp.history) return songOf('history');
       const era = B.player && B.player.spec.era;
-      return era === 'cold' || era === 'modern' ? era : 'ww2';
+      return songOf(era === 'cold' || era === 'modern' ? era : 'ww2');
     }
     if (!$('camp').hidden) return $('camp').classList.contains('inShop') ? 'shop' : 'menu';   // 起動して最初に出る画面はメインテーマ
     return ['hist', 'siege', 'sandbox'].some(id => !$(id).hidden) ? 'base' : 'menu';

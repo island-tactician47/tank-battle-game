@@ -11,8 +11,12 @@ TK.smartAI = (function () {
   const START = { campaign: 30, siegeTier: 4 };     // キャンペーン31面から、迎撃戦は「達人」（ゲージ200）から敵も強いAI
   const DEG = Math.PI / 180, ANGLE = 28 * DEG;
   // キャンペーンの仲間は、レベルで技が増える。それ以外（敵・チーム戦の味方）は全部使う
-  const UNLOCK = { weak: 1, team: 1, angle: 3, avoid: 5, hide: 7 };
-  const has = (t, k) => !(t.team === 0 && t.level) || t.level >= UNLOCK[k];
+  //  [名前, 覚える Lv, 画面に出す名前]。Lv11 から先は仲間だけの技（2026-12-26。中身は campaign/squad.js）
+  const SKILLS = [['weak', 1, '弱点を狙う'], ['team', 1, '連携'], ['angle', 3, '車体を斜めに'], ['avoid', 5, '抜けない敵を避ける'], ['hide', 7, '撃ったら隠れる'],
+    ['lead', 11, '偏差射撃'], ['flank', 14, '横へ回り込む'], ['peek', 17, '遠くの陰も使う'], ['weave', 20, '蛇行してかわす'], ['finish', 23, '手負いを仕留める'], ['threat', 26, '危ない敵から潰す'], ['ace', 30, 'エース（装填がさらに速い）']];
+  const UNLOCK = Object.fromEntries(SKILLS.map(k => [k[0], k[1]]));
+  const NEW = 11;                                      // ここから先の技は仲間だけ（敵やチーム戦の味方は使わない）
+  const has = (t, k) => t.team === 0 && t.level ? t.level >= UNLOCK[k] : UNLOCK[k] < NEW;
   let api = null;
   const init = a => { api = a; };
 
@@ -85,5 +89,5 @@ TK.smartAI = (function () {
   // 3 止まって向き合うときの車体の向き（正面から少し傾ける）。陰に隠れている間はそのまま
   const angle = t => t.ai.cover || !has(t, 'angle') ? 0 : t.ai.side * ANGLE;
 
-  return { init, foesSmart, pref, goal, aim, angle, START, UNLOCK, has };
+  return { init, foesSmart, pref, goal, aim, angle, START, UNLOCK, SKILLS, has, faceTo, canPen, cover };
 })();

@@ -95,7 +95,7 @@ TK.campaign = (function () {
     const st = state(), stg = D.STAGES[i];
     return {
       mode: 'team', stage: stg.stage, difficulty: 'easy', tank: tankOf(st.player).id, size: 1 + team().length,
-      roster: { playerMod: tankOf(st.player).mod, allies: team().map(c => ({ id: tankOf(c.tank).id, mod: tankOf(c.tank).mod, crew: c.uid, level: level(c), skill: D.skill(level(c)) })), foes: stg.foes.slice() },
+      roster: { playerMod: tankOf(st.player).mod, playerCamo: tankOf(st.player).camo, allies: team().map(c => ({ id: tankOf(c.tank).id, mod: tankOf(c.tank).mod, camo: tankOf(c.tank).camo, crew: c.uid, level: level(c), skill: D.skill(level(c)) })), foes: stg.foes.slice() },
       mission: stg.mission, campaign: { stage: i }, seed: Math.floor(Math.random() * 1e9) + 1
     };
   }

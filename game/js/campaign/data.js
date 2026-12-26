@@ -46,12 +46,19 @@ TK.CAMPAIGN = (function () {
   // ---- 仲間: ステージをクリアすると加わる（アルファは1面、ブラボーは3面、チャーリーは5面のクリアで。自分を含めて4両まで）
   //  戦うと経験値が貯まり、階位が上がると狙い・装填・判断が良くなる。乗る戦車は自分で買って割り当てる
   const CREW = [{ name: 'アルファ', after: 1 }, { name: 'ブラボー', after: 3 }, { name: 'チャーリー', after: 5 }];
-  const MAX_LEVEL = 10;
+  const MAX_LEVEL = 30;
   const XP = { battle: 40, kill: 35, survive: 25, win: 30 };
-  const levelOf = xp => Math.min(MAX_LEVEL, 1 + Math.floor(Math.sqrt(xp / 60)));
-  const nextXp = lv => lv >= MAX_LEVEL ? Infinity : lv * lv * 60;
+  //  Lv10 まではこれまでどおり（必要な経験 lv² × 60）。その先は1つ上がるごとに 800
+  const XP10 = 9 * 9 * 60, STEP = 800;
+  const levelOf = xp => Math.min(MAX_LEVEL, xp < XP10 ? 1 + Math.floor(Math.sqrt(xp / 60)) : 10 + Math.floor((xp - XP10) / STEP));
+  const xpOf = lv => lv <= 1 ? 0 : lv <= 10 ? (lv - 1) * (lv - 1) * 60 : XP10 + (lv - 10) * STEP;   // その Lv になる経験
+  const nextXp = lv => lv >= MAX_LEVEL ? Infinity : xpOf(lv + 1);
   // 腕前: aim は狙いのずれの倍率（小さいほど正確）、reload は装填時間の倍率、react は考える間隔の倍率
-  const skill = lv => ({ aim: 0.7 - (lv - 1) * 0.04, reload: 1 - (lv - 1) * 0.025, react: 1 - (lv - 1) * 0.05 });
+  //  Lv11 からは上がり幅を小さくする
+  const skill = lv => {
+    const a = Math.min(lv, 10) - 1, b = Math.max(0, lv - 10);
+    return { aim: 0.7 - a * 0.04 - b * 0.01, reload: (1 - a * 0.025 - b * 0.007) * (lv >= MAX_LEVEL ? 0.9 : 1), react: 1 - a * 0.05 - b * 0.0125 };
+  };
 
   // ---- ステージ: 40面。1〜16面は第二次大戦、17〜28面は冷戦、29〜40面は現代の戦車が敵。
   //  時代の中では進むほど強い車両が混ざり、敵の数は2両から8両へ増える。顔ぶれは面ごとに決まっている
@@ -145,5 +152,5 @@ TK.CAMPAIGN = (function () {
   // ---- ほかのモードが開くのに要るクリア面数（仮）。サンドボックスは全部クリアで開く。通信プレイは最初から
   const UNLOCK = { net: 0, siege: 8, history: 16, sandbox: STAGES.length };
 
-  return { UNLOCK, power, price, yenOf, PRICE, SELL, RANKS, MERIT, CREW, MAX_LEVEL, XP, levelOf, nextXp, skill, STAGES, KILL_PAY, LOSE_PAY, START };
+  return { UNLOCK, power, price, yenOf, PRICE, SELL, RANKS, MERIT, CREW, MAX_LEVEL, XP, levelOf, xpOf, nextXp, skill, STAGES, KILL_PAY, LOSE_PAY, START };
 })();

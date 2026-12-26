@@ -368,7 +368,14 @@ TK.models = (function () {
     'vec3 nw=normalize(vN); float up=clamp(nw.y,0.0,1.0);',
     'if(vCamo>0.01){',
     '  float ao=vCamo;',
-    '  if(camoOn>0.5){ if(vn(vP*1.25+3.0)>0.60) diffuseColor.rgb=camoA*ao; else if(vn(vP*1.05+11.0)>0.63) diffuseColor.rgb=camoB*ao; }',
+    // 買った迷彩は地の色も塗り替える。模様は camoMode で選ぶ（0 まだら、1 しま、2 四角、3 角ばった切り抜き）
+    '  if(baseOn>0.5) diffuseColor.rgb=camoBase*ao;',
+    '  if(camoOn>0.5){',
+    '    if(camoMode<0.5){ if(vn(vP*1.25+3.0)>0.60) diffuseColor.rgb=camoA*ao; else if(vn(vP*1.05+11.0)>0.63) diffuseColor.rgb=camoB*ao; }',
+    '    else if(camoMode<1.5){ if(sin(vP.z*5.2+vP.y*2.6+vn(vP*1.4)*5.0)>0.62) diffuseColor.rgb=camoA*ao; }',
+    '    else if(camoMode<2.5){ vec3 q=floor(vP*7.0)/7.0; if(vn(q*1.7+3.0)>0.58) diffuseColor.rgb=camoA*ao; else if(vn(q*2.1+11.0)>0.60) diffuseColor.rgb=camoB*ao; }',
+    '    else { float u=vP.x*1.3+vP.z*0.8+vP.y*0.5, w=vP.z*1.1-vP.y*1.7+vP.x*0.4; float k=h3(vec3(floor(u),floor(w),3.0)); if(k>0.64) diffuseColor.rgb=camoA*ao; else if(k<0.28) diffuseColor.rgb=camoB*ao; }',
+    '  }',
     // 鋼板のムラ（大きな濃淡と細かいざらつき）
     '  diffuseColor.rgb*=0.80+0.40*fbm(vP*0.9+5.0); diffuseColor.rgb*=0.92+0.16*vn(vP*7.0);',
     // 上を向いた面のほこりと色あせ
@@ -386,20 +393,22 @@ TK.models = (function () {
     'diffuseColor.rgb=mix(diffuseColor.rgb, vec3(0.15,0.105,0.06)*(0.6+0.4*fbm(vP*12.0)), mud*(vCamo>0.01?0.88:0.75));',
   ].join('\n');
   // tr: 履帯を回す設定（1両ごとの車体の材質だけが持つ）。off は左右の履帯の進んだ距離、pitch は板の間隔
-  function material(m, tr) {
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.08 });
+  function material(m, tr, skin) {
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: skin && skin.metal ? 0.42 : 0.82, metalness: skin && skin.metal || 0.08 });
     const T = tr || { off: new THREE.Vector2(), on: { value: 0 }, pitch: 0.17 };
     mat.userData.tread = T;
-    const c = (m.camo || [m.color, m.color]).map(h => new THREE.Color(h).convertSRGBToLinear());
-    const amount = m.camo ? 1 : 0;
+    const lin3 = h => new THREE.Color(h).convertSRGBToLinear();
+    const c = (skin ? [skin.a, skin.b] : m.camo || [m.color, m.color]).map(lin3), base = lin3(skin ? skin.base : 0);
+    const amount = skin || m.camo ? 1 : 0;
     mat.onBeforeCompile = function (s) {
       s.uniforms.camoA = { value: c[0] }; s.uniforms.camoB = { value: c[1] }; s.uniforms.camoOn = { value: amount };
+      s.uniforms.camoBase = { value: base }; s.uniforms.baseOn = { value: skin ? 1 : 0 }; s.uniforms.camoMode = { value: skin ? skin.mode : 0 };
       s.uniforms.treadOff = { value: T.off }; s.uniforms.treadOn = T.on; s.uniforms.treadPitch = { value: T.pitch }; 
       // 履帯の板を、1つ後ろの板の位置へ向けて板1枚分の間でずらし続ける（板が同じ形で並ぶので回って見える）。左右（+x が左）で別の距離
       s.vertexShader = 'attribute float camo;\nattribute float hoff;\nattribute float tread;\nuniform vec2 treadOff;\nuniform float treadOn;\nuniform float treadPitch;\nvarying float vCamo;\nvarying vec3 vP;\nvarying vec3 vN;\nvarying float vH;\n' +
         s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCamo = camo; vP = position; vN = normal; vH = position.y + hoff;\n' +
           'if (tread > 0.5 && treadOn > 0.5) { float sh = mod(position.x > 0.0 ? treadOff.x : treadOff.y, treadPitch); float ang = (tread - 1.0) * 6.2831853 / 254.0; transformed.z += cos(ang) * sh; transformed.y += sin(ang) * sh; }');
-      s.fragmentShader = 'uniform vec3 camoA; uniform vec3 camoB; uniform float camoOn;\nvarying float vCamo;\nvarying vec3 vP;\nvarying vec3 vN;\nvarying float vH;\n' +
+      s.fragmentShader = 'uniform vec3 camoBase; uniform float baseOn; uniform float camoMode;\nuniform vec3 camoA; uniform vec3 camoB; uniform float camoOn;\nvarying float vCamo;\nvarying vec3 vP;\nvarying vec3 vN;\nvarying float vH;\n' +
         WEATHER_GLSL + '\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + WEATHER_FRAG);
     };
     mat.customProgramCacheKey = () => 'tankcamo';
@@ -526,7 +535,16 @@ TK.models = (function () {
     g.add(gm); tur.add(tm, g); root.add(h, tur);
     const subs = addSubs(id, root, meshes);
     for (const m of meshes) { m.castShadow = true; m.receiveShadow = true; }
-    return { root, turret: tur, gun: g, barrel, meshes, subs, p, detailed: false, tread: tr, hullMat: tr ? hm : null };
+    return { id, root, turret: tur, gun: g, barrel, meshes, subs, p, detailed: false, tread: tr, hullMat: tr ? hm : null };
+  }
+  // 買った迷彩（campaign/camo.js）を、この1両だけに塗る（同じ車種の敵には塗らない）
+  function paint(v, camo) {
+    const skin = TK.camo && TK.camo.get(camo);
+    if (!skin) return;
+    const id = v.id, m = TK.byId[id].m, mat = material(m, null, skin), hm = v.tread ? material(m, v.tread, skin) : mat;
+    if (v.hullMat) v.hullMat.dispose();
+    v.meshes.forEach((x, i) => { x.material = i ? mat : hm; });
+    v.hullMat = v.tread ? hm : null; v.paintMat = mat;
   }
   // 副砲（spec.subs）: TK.FAR の副砲の形を台座の位置に載せる。近景への差し替えは本体の4つだけ
   let subGeo = null;
@@ -567,5 +585,5 @@ TK.models = (function () {
   // 戦闘室ごとは回らず、砲だけが左右に振れる車両（見せ方だけの区別。前からある車両は表の一覧）
   const fixedHouse = id => !!(TK.byId[id].casemate || TK.STOCK_DATA && TK.STOCK_DATA.casemate.includes(id));      // 在庫の車両は印
 
-  return { build, proto, detail, loadNear, loadFar, lay, fixedHouse, unpack };
+  return { build, paint, proto, detail, loadNear, loadFar, lay, fixedHouse, unpack };
 })();

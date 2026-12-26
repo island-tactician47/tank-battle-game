@@ -199,3 +199,11 @@ body.playing #rotate.show{display:block;bottom:auto;top:96px}
 /* メニューの各画面の消音ボタン（戦闘中は右上の盤の方を使う） */
 #menuSound{position:fixed;bottom:calc(8px + env(safe-area-inset-bottom));right:calc(8px + env(safe-area-inset-right));z-index:30;padding:6px 10px;font-size:12px}
 body.playing #menuSound{display:none}
+/* 迷彩の店と交換所 */
+.camoPic{width:100%;max-width:360px;display:block;margin:0 auto}
+.camoList{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}
+.camoList button{padding:4px 6px;font-size:12px}
+.camoList button.on{outline:2px solid #ffd76a}
+.camoList i{display:inline-block;width:14px;height:14px;margin-right:3px;vertical-align:-2px;border-radius:3px}
+.xchg{margin-bottom:6px}
+.sSide img.camoPic{display:block}

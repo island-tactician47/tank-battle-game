@@ -14,6 +14,7 @@ TK.squad = (function () {
 
   const fwd = h => new V3(Math.sin(h), 0, Math.cos(h));
   const right = h => new V3(-Math.cos(h), 0, Math.sin(h));          // heading が減ると右へ回る決まりに合わせる
+  const trained = t => t.smart && !String(t.crew).startsWith('h');   // 育てる仲間（史実モードの味方は含めない）
   const smart = t => 0.35 + (t.level || 1) * 0.065;                 // 賢い判断をする割合（Lv1 4割 → Lv10 10割）
 
   function start(b, a) {
@@ -45,8 +46,8 @@ TK.squad = (function () {
   function think(t) {
     const ai = t.ai, lead = B.lead, rand = api.rand;
     if (!lead || lead.dead) return;
-    const wise = rand() < smart(t), lv = t.level || 1;
-    const hpRate = t.hp / t.spec.hp, weak = hpRate < 0.25 + lv * 0.02;        // 弱ったら下がる（Lv が高いほど早めに）
+    const wise = rand() < smart(t), lv = t.level || 1, S = TK.smartAI, has = k => t.smart && S.has(t, k);
+    const hpRate = t.hp / t.spec.hp, weak = hpRate < 0.25 + Math.min(lv, 10) * 0.02;        // 弱ったら下がる（Lv が高いほど早めに。Lv10 で打ち止め）
     // 敵と向き合っているか: 隊のだれかが 220m 以内の敵を見ている、または隊長が最近撃たれた
     for (const o of B.tanks) {
       if (o.dead || o.team === 0) continue;
@@ -74,11 +75,15 @@ TK.squad = (function () {
         if (c < 0.6) sc *= 0.75;
         else if (api.expect(t.spec, o.spec, 'hull', 'front').kind === 'bounce') sc *= 1.8;
       }
+      // 一撃で倒せる敵は逃さない。危ない敵（こちらを抜ける敵・こちらを狙っている敵・自走砲）を先に
+      if (vis && has('finish') && o.hp <= api.expect(t.spec, o.spec, 'hull', S.faceTo(o, t)).dmg) sc *= 0.45;
+      if (has('threat') && (o.spec.arty || (o.ai && (o.ai.target === t || o.ai.target === lead) && (S.canPen(o, t, 'front') || S.canPen(o, lead, 'front'))))) sc *= 0.7;
       sc *= 0.9 + rand() * 0.2;
       if (sc < score) { score = sc; best = o; }
     }
-    if (best !== ai.target) { ai.target = best; ai.seen = 0; }
-    if (best) {
+    const same = best === ai.target;
+    if (!same) { ai.target = best; ai.seen = 0; }
+    if (best && !(trained(t) && same)) {                       // 同じ敵を狙う間は、詰めた狙いを捨てない
       const d = t.pos.distanceTo(best.pos);
       const jit = api.DIFF.normal.err * (t.skill ? t.skill.aim : 0.7) * (1 + d / 90) * 1.1;
       ai.err.set((rand() - 0.5) * jit, (rand() - 0.4) * jit * 0.45, (rand() - 0.5) * jit);
@@ -111,6 +116,21 @@ TK.squad = (function () {
       if (!best) ai.face = h;
     }
     const W = TK.world;
+    ai.cover = null;
+    if (t.smart && best && B.order !== 'hold') {
+      // 横へ回り込む: 今の向きでは抜けず、横なら抜ける敵
+      if (has('flank') && !weak && !S.canPen(t, best, S.faceTo(best, t)) && S.canPen(t, best, 'side')) {
+        const side = right(best.heading), s = side.dot(t.pos.clone().sub(best.pos)) >= 0 ? 1 : -1;
+        const p = best.pos.clone().add(side.multiplyScalar(s * 55));
+        if (B.order === 'charge' || p.distanceTo(lead.pos) < 80) g = p;     // 「突撃」以外は隊長から離れすぎない
+      }
+      // 撃ったら隠れる: 装填中と傷ついたときは、近くの陰へ（隊長から離れすぎる陰は使わない）
+      const hurt = t.hp < t.spec.hp * 0.35;
+      if (has('hide') && (hurt || t.reload > 2.5 && t.reload < t.reloadMax - 0.5)) {
+        const c = S.cover(t, best, W, hurt ? 60 : has('peek') ? 30 : 14);
+        if (c && Math.hypot(c.x - lead.pos.x, c.z - lead.pos.z) < 80) { g.set(c.x, g.y, c.z); ai.cover = c; }
+      }
+    }
     g.x = Math.max(-W.HALF + 8, Math.min(W.HALF - 8, g.x)); g.z = Math.max(-W.HALF + 8, Math.min(W.HALF - 8, g.z));
     ai.goal.copy(g);
   }
@@ -118,8 +138,11 @@ TK.squad = (function () {
   function ai(t, dt) {
     const a = t.ai;
     a.think -= dt;
-    if (a.think <= 0 || (a.target && a.target.dead)) { think(t); a.think = (0.8 + api.rand() * 0.8) * (t.skill ? t.skill.react : 1); }
+    if (a.think <= 0 || (a.target && a.target.dead)) { think(t); a.think = (0.8 + api.rand() * 0.8) * (t.skill ? t.skill.react : 1) * (trained(t) ? 0.6 : 1); }
     api.steer(t, dt);
+    // 蛇行してかわす: 装填中に狙われていたら、進みながら左右に振る
+    if (t.smart && B.order !== 'hold' && t.reload > 1.5 && TK.smartAI.has(t, 'weave') && t.input.throttle > 0.3 && B.tanks.some(o => !o.dead && o.team !== t.team && o.ai && o.ai.target === t))
+      t.input.steer = Math.max(-1, Math.min(1, t.input.steer + Math.sin(B.time * 2.4 + t.slot) * 0.6));
   }
 
   return { start, order, ai, ORDERS };

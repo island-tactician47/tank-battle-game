@@ -75,6 +75,15 @@ TK.siege = (function () {
 
   const gauge = () => K.state().gauge;
   const medals = () => K.state().medals;
+  // ---- 交換所: 資金 7000 円を勲章 1 枚に（迎撃戦と一緒に開く。戻すことはできない）
+  const RATE = 7000;
+  const exchangeOpen = () => K.state().cleared >= D.UNLOCK.siege;
+  function exchange(n) {
+    const st = K.state(), can = Math.floor(st.money / RATE), k = Math.min(n, can);
+    if (!exchangeOpen()) return '交換所はまだ開いていません';
+    if (k < 1) return '資金が足りません（勲章1枚に ' + RATE.toLocaleString() + ' 円）';
+    st.money -= k * RATE; st.medals += k; K.save(); return true;
+  }
   const tier = g => Math.min(TIER_NAME.length - 1, Math.floor(g / 50));
 
   // 交換できるのは、持っている車両のいちばん高い tier まで（レールガン車は数えない）
@@ -252,8 +261,8 @@ TK.siege = (function () {
       mode: 'team', stage, difficulty: 'easy', tank: me.id, size: 1 + team.length, mission: 'siege', seed, siege: { gauge: level, fixed }, waves, waveSec: WAVE_SEC, batch: TUNE.batch, every: TUNE.every, heal: TUNE.heal,
       alt: TK.stock ? TK.stock.lastAlt : {},                          // 置き換えた車両 → 元の車両（読めないときに戻す）
       roster: {
-        playerMod: me.mod,
-        allies: team.map(c => { const g = K.tankOf(c.tank); return { id: g.id, mod: g.mod, crew: c.uid, level: K.level(c), skill: D.skill(K.level(c)) }; }),
+        playerMod: me.mod, playerCamo: me.camo,
+        allies: team.map(c => { const g = K.tankOf(c.tank); return { id: g.id, mod: g.mod, camo: g.camo, crew: c.uid, level: K.level(c), skill: D.skill(K.level(c)) }; }),
         foes: [].concat(...waves.map(w => w.ids))
       }
     };
@@ -289,5 +298,6 @@ TK.siege = (function () {
   // 改造に使った勲章の合計と、売ったときに戻る数（半分・端数は切り捨て）
   const spent = g => Object.keys(UPGRADES).reduce((n, k) => n + priceOf(0, level(g, k)), 0);
   const refund = g => Math.floor(spent(g) / 2);
-  return { BOSS, bossStats, claim, catchBase, LEVELS, won, spent, refund, needs, released, GAUGE, UPGRADES, BREAK_AT, pct, LEVEL_LIMIT, maxOf, move, costOf, priceOf, STAGES, COMPS, TIER_NAME, limited, medalShop, price, gauge, medals, tier, tierCap, trade, level, upgrade, makeWaves, mixAt, settle, battleOpt, begin, finish };
+  return { RATE, exchange, exchangeOpen, BOSS, bossStats, claim, catchBase, LEVELS, won, spent, refund, needs, released, GAUGE, UPGRADES, BREAK_AT, pct, LEVEL_LIMIT, maxOf, move, costOf, priceOf, STAGES, COMPS, TIER_NAME, limited, medalShop, price, gauge, medals, tier, tierCap, trade, level, upgrade, makeWaves, mixAt, settle, battleOpt, begin, finish };
 })();
+
