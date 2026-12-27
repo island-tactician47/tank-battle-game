@@ -369,7 +369,7 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
       t.hp = Math.round(80 + t.ton * 1.5);
       // 威力は口径に比例、爆風は口径の平方根（155mm が時代ごとの値）。装填は持続射撃の速さから（上限なし）
       const A = TK.ARTY_DATA, k = t.cal / 155, ex = A.except[t.id] || {};
-      t.reload = Math.round(Math.max(6, 1.2 + 60 / (A.rof[t.id] || s.gun.rof) * 0.45) * 10) / 10;
+      t.reload = ex.reload || Math.round(Math.max(6, 1.2 + 60 / (A.rof[t.id] || s.gun.rof) * 0.45) * 10) / 10;
       t.dmg = ex.dmg || Math.round((t.era === 'ww2' ? 45 : t.era === 'cold' ? 55 : 65) * k);
       t.arty = { r: ex.r || Math.round((t.era === 'modern' ? 8 : 7) * Math.sqrt(k) * 10) / 10, dur: 3.5, dmg: t.dmg, min: 60, max: 320 };
     } else if (t.foe === 'rocket') {
@@ -391,6 +391,7 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
       Object.assign(t, t.fix);
       t.rail = true; t.accel = t.turn = 0; t.range = 300; t.rail_speed = t.kmh / 3.6;
     }
+    if (t.arty) TK.ARTY_HIST.set(t);
     if (t.foe === 'boss') t.hp = t.fixHp;
     if (t.fixHp && t.hist) t.hp = t.fixHp;                          // 史実モードだけの軽い車両と砲
     if (t.fixDmg) t.dmg = t.fixDmg;

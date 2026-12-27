@@ -32,7 +32,8 @@ TK.netUI = (function () {
     setInterval(() => {
       sync();
       bar.hidden = !(S.role && box.hidden && !document.body.classList.contains('playing'));
-      if (!bar.hidden) bar.textContent = '通信の部屋 ' + S.room + '（' + S.players.length + '人）― 部屋へ戻る';
+      const guests = S.players.slice(1), ready = S.role === 'host' && guests.length ? '・準備 ' + guests.filter(p => p.ready).length + '/' + guests.length : '';
+      if (!bar.hidden) bar.textContent = '通信の部屋 ' + S.room + '（' + S.players.length + '人' + ready + '）― 部屋へ戻る';
     }, 300);
   }
   function open(why) {
@@ -50,9 +51,9 @@ TK.netUI = (function () {
   // 車庫に同じ車種が何両もあれば、いちばん強化した1両を使う
   const levels = g => Object.values(g.mod || {}).reduce((a, b) => a + b, 0);
   const best = id => TK.campaign.state().garage.filter(g => g.id === id).sort((a, b) => levels(b) - levels(a) || !!b.camo - !!a.camo)[0] || {};
-  const camoOf = id => best(id).camo;
+  const camoOf = id => { const s = TK.campaign.state(), same = s.garage.filter(g => g.id === id && g.camo); return best(id).camo || (same.find(g => g.uid === s.player) || same[0] || {}).camo; };
   // 部屋へ知らせる自分の戦車（勲章の強化と迷彩も一緒に）
-  const loadout = id => ({ tank: id, mod: best(id).mod || null, camo: best(id).camo || null });
+  const loadout = id => ({ tank: id, mod: best(id).mod || null, camo: camoOf(id) || null });
   let sent = '';
   // 部屋にいる間の車庫の変化（売った・強化した・塗った）を知らせる。店にいる間に出撃されても古いままにならない
   function sync() {
@@ -108,12 +109,12 @@ TK.netUI = (function () {
     h += '<h4>参加者（' + S.players.length + '／' + N.MAX_PLAYERS + '人）</h4><ul class="team netPlayers">';
     for (const p of S.players) {
       const mine = p.peer === S.me, t = TK.byId[p.tank];
-      h += '<li><b>' + esc(p.name) + '</b>' + (p === S.players[0] ? '（ホスト）' : '') + (mine ? '（あなた）' : '') + '　' +
+      h += '<li><b>' + esc(p.name) + '</b>' + (p === S.players[0] ? '（ホスト）' : '') + (mine ? '（あなた）' : '') + (p === S.players[0] ? '' : p.ready ? '　<b class="netReady">✔準備完了</b>' : '　<span class="dim">準備中</span>') + '　' +
         (mine ? tankButton(p.tank) : '<span class="netPic">' + pic(p.tank, p.camo) + '</span>' + esc(t ? t.name : p.tank)) +
         (st.kind === 'vs-team' ? '　' + ((host || mine) ? '<button data-act="team" data-peer="' + p.peer + '" class="' + (p.team ? 'netRed' : 'netBlue') + '">' + (p.team ? '赤チーム' : '青チーム') + '</button>' : (p.team ? '赤チーム' : '青チーム')) : '') + '</li>';
     }
     const me = S.players.find(p => p.peer === S.me);
-    h += '</ul>' + (me ? tankCards(me.tank) : '') + '<div class="cRow">' + (host ? (vs ? '<button class="cGo" data-act="start">対戦に出撃</button>' : '') : '<span class="dim">部屋主の出撃を待っています</span>') + '<button data-act="leave">部屋を出る</button></div>';
+    h += '</ul>' + (me ? tankCards(me.tank) : '') + '<div class="cRow">' + (host ? (vs ? '<button class="cGo" data-act="start">対戦に出撃</button>' : '') : '<button class="cGo" data-act="ready">' + (me && me.ready ? '準備完了を取り消す' : '出撃準備完了') + '</button><span class="dim">' + (me && me.ready ? '部屋主の出撃を待っています' : '全員が押すと、部屋主が出撃できます') + '</span>') + '<button data-act="leave">部屋を出る</button></div>';
     b.innerHTML = h;
   }
 
@@ -133,6 +134,8 @@ TK.netUI = (function () {
     const act = el.dataset.act, v = el.dataset.v;
     note = '';
     if (act === 'open') { N.setSetup({ kind: '' }); close(); COOP.find(c => c[0] === v)[2]().open(); return; }
+    if ((act === 'shop' || act === 'medals') && S.role === 'guest') N.pick({ ready: false });      // 店にいる間に出撃されないように
+    if (act === 'ready') { const p = S.players.find(x => x.peer === S.me); if (p) N.pick({ ready: !p.ready }); }
     if (act === 'shop') { close(); TK.campaignUI.open('shop'); return; }
     if (act === 'medals') { close(); TK.siegeUI.open('trade'); return; }
     if (act === 'menu') { TK.game.cancelNet(); N.leave(); close(); TK.game.toMenu(true); return; }

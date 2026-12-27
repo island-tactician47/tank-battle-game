@@ -81,7 +81,7 @@ TK.foeView = (function () {
     for (let i = 0; i < 3; i++) FX.puff(pos.clone().add(new V3((Math.random() - 0.5) * 2, -i * 0.3, (Math.random() - 0.5) * 2)), 0xe6e0d2, 1.8, 1.6, new V3((Math.random() - 0.5) * 3, 0.5, (Math.random() - 0.5) * 3), { opacity: 0.6, grow: 2.2 });
   }
   // 大口径の自走砲の弾か（大和やドーラの砲撃は前のまま）
-  const big = s => !!(s.from && s.from.spec && s.from.spec.arty && s.from.spec.arty.r >= 8.5);
+  const big = s => !!(s.from && s.from.spec && s.from.spec.arty && (s.r || s.from.spec.arty.r) >= 8.5);
   function boom(FX, s) {
     const p = point(s);
     if (s.salvo) { FX.impact(p, 'ground'); FX.puff(p.clone().add(new V3(0, 1.2, 0)), 0xff9a30, 4.5, 0.3, null, { add: true }); return; }

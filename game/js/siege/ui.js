@@ -9,9 +9,11 @@ TK.siegeUI = (function () {
 
   // 迎撃戦がまだ開いていない人（通信の部屋から勲章ショップに来た人）には、出撃を出さない
   const locked = () => K.state().cleared < TK.CAMPAIGN.UNLOCK.siege;
+  // 通信の部屋の参加者にも出撃は出さない（出撃するのは部屋主）
+  const guest = () => !!TK.net && TK.net.session.state.role === 'guest';
+  const noSortie = () => guest() || locked();
   function open(t) {
     if (t) tab = t;
-    if (locked() && tab === 'sortie') tab = 'trade';
     TK.siege.claim();                                 // 400 で勝ったことがある保存には、ここで超重戦車を渡す
     K.state();
     if (S.settle()) note = '前の戦いを途中で抜けたので、達人ゲージが下がりました';
@@ -24,7 +26,7 @@ TK.siegeUI = (function () {
     const g = S.gauge();
     return '<div class="cHead"><div><b class="rank">' + S.TIER_NAME[S.tier(g)] + '</b> 達人ゲージ ' + g + '／' + S.GAUGE.max + '<div class="merit"><em><i style="width:' + g / S.GAUGE.max * 100 + '%"></i></em></div></div>' +
       '<div class="money">勲章 ' + S.medals() + '</div></div>' +
-      '<div class="cTabs">' + [['sortie', '出撃'], ['trade', '勲章ショップ'], ['mod', '改造']].filter(t => t[0] !== 'sortie' || !locked()).map(([k, l]) => '<button data-act="tab" data-v="' + k + '"' + (tab === k ? ' class="on"' : '') + '>' + l + '</button>').join('') + '</div>' +
+      '<div class="cTabs">' + [['sortie', '出撃'], ['trade', '勲章ショップ'], ['mod', '改造']].filter(t => t[0] !== 'sortie' || !noSortie()).map(([k, l]) => '<button data-act="tab" data-v="' + k + '"' + (tab === k ? ' class="on"' : '') + '>' + l + '</button>').join('') + '</div>' +
       (note ? '<p class="cNote">' + esc(note) + '</p>' : '');
   }
   // 交換所（資金 → 勲章）。勲章ショップと、キャンペーンの購入の画面に出す
@@ -82,7 +84,7 @@ TK.siegeUI = (function () {
   // 改造を反映した性能
   function tunedStats(g) {
     const t = TK.byId[g.id], m = TK.combat.modSpec(t, g.mod || {}), kmh = Math.round(t.kmh * (t.speedRoad ? m.speedRoad / t.speedRoad : 1));
-    const hit = m.arty ? '威力 ' + Math.round(m.arty.dmg) + (m.arty.n ? '×' + m.arty.n : '') : '威力 ' + Math.round(m.dmg) + '・貫徹 ' + Math.round(m.pen) + '・正面 ' + Math.round(t.armor[3]);
+    const hit = m.arty ? '威力 ' + TK.ARTY_HIST.dmg(m.arty) + (m.arty.n ? '×' + m.arty.n : '') : '威力 ' + Math.round(m.dmg) + '・貫徹 ' + Math.round(m.pen) + '・正面 ' + Math.round(t.armor[3]);
     return hit + '・耐久 ' + m.hp + '・' + kmh + 'km/h・装填 ' + m.reload.toFixed(1) + '秒';
   }
   const levels = g => Object.entries(S.UPGRADES).map(([k, u]) => u.name + ' ' + S.level(g, k)).join('・');
@@ -110,7 +112,7 @@ TK.siegeUI = (function () {
   const one = v => String(Math.round(v * 10) / 10), whole = v => String(Math.round(v));
   const statRows = t => [
     ['装填(秒)', (t, m) => m.reload, v => v.toFixed(2), v => 60 / v, 30, 'reload'],
-    ...(t.arty ? [['威力', (t, m) => m.arty.dmg, one, null, 200, 'power']] : [['貫徹', (t, m) => m.pen, whole, null, 1000, 'power'], ['威力', (t, m) => m.dmg, one, null, 120, '']]),
+    ...(t.arty ? [['威力', (t, m) => TK.ARTY_HIST.dmg(m.arty), one, null, 2600, 'power']] : [['貫徹', (t, m) => m.pen, whole, null, 1000, 'power'], ['威力', (t, m) => m.dmg, one, null, 120, '']]),
     ['耐久', (t, m) => m.hp, one, null, 500, 'armor'],
     ['速度km/h', KMH, one, null, 100, 'speed'],
     ['正面装甲', t => Math.round(t.armor[3]), whole, null, 1000, null]
@@ -160,9 +162,11 @@ TK.siegeUI = (function () {
     return { r: S.upgrade(uid, key, +n), top: -1 };
   }
   function draw() {
+    if (noSortie() && tab === 'sortie') tab = 'trade';
     $('siege').classList.toggle('inShop', tab === 'trade');
     TK.campaignUI.keep($('siege'), () => { $('siegeBody').innerHTML = head() + (tab === 'trade' ? exchange() + trade() : tab === 'mod' ? mod() : TK.teamUI.on() ? TK.teamUI.screen(null) : sortie()); });
     note = '';
+    document.querySelector('#siege .cFoot [data-act="menu"]').textContent = guest() ? '部屋へ戻る' : 'メニューへ';
     TK.stock.loadImages(draw);
   }
   function act(a, v, el) {
@@ -176,14 +180,14 @@ TK.siegeUI = (function () {
     else if (a === 'pick') msel = v;
     else if (a === 'nat') nat = v;
     else if (a === 'where') S.place(v);
-    else if (a === 'go') { close(); TK.game.start(S.battleOpt()); return; }
-    else if (a === 'fixed') { close(); TK.game.start(S.battleOpt({ level: +v })); return; }
+    else if (a === 'go') { if (guest()) return; close(); TK.game.start(S.battleOpt()); return; }
+    else if (a === 'fixed') { if (guest()) return; close(); TK.game.start(S.battleOpt({ level: +v })); return; }
     else if (a === 'trade') { r = S.trade(v); if (typeof r !== 'string') note = TK.byId[v].name + ' を車庫に入れました。出撃の画面で乗る人を選べます。'; }
     else if (a === 'seat') {
       if (el.value) r = K.assign(v, el.value);
       else { const c = K.state().crew.find(c => c.uid === v); if (c) { c.tank = null; K.save(); } }
     }
-    else if (a === 'menu') { close(); TK.game.toMenu(); return; }
+    else if (a === 'menu') { close(); if (guest()) TK.netUI.open(); else TK.game.toMenu(); return; }
     if (typeof r === 'string') note = r;
     draw();
     if (top >= 0) $('siege').scrollTop = top;

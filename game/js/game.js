@@ -67,7 +67,7 @@ TK.game = (function () {
   // ------------------------------------------------ 出来事
   // 車両の形と材質は共有なので残し、1両ごとに作った目印と焼けた材質だけ捨てる
   const wreck = new THREE.MeshStandardMaterial({ color: 0x1c1a18, roughness: 1 });
-  function drop(v) { if (v.base) { v.base.geometry.dispose(); v.base.userData.mat.dispose(); } scene.remove(v.root); v.marker.geometry.dispose(); v.marker.material.dispose(); if (v.hullMat) v.hullMat.dispose(); if (v.paintMat) v.paintMat.dispose(); if (v.bar) { v.bar.material.map.dispose(); v.bar.material.dispose(); } }
+  function drop(v) { if (v.base) { v.base.geometry.dispose(); v.base.userData.mat.dispose(); } scene.remove(v.root); v.marker.geometry.dispose(); v.marker.material.dispose(); if (v.hullMat) v.hullMat.dispose(); if (v.paintMat) v.paintMat.dispose(); for (const s of [v.bar, v.name]) if (s) { s.material.map.dispose(); s.material.dispose(); } }
   function events() {
     B.on.world = () => {
       for (const v of views.values()) drop(v);
@@ -83,13 +83,14 @@ TK.game = (function () {
       v.root.add(v.marker);
       if (!t.isPlayer) { v.bar = hpBar(); v.root.add(v.bar); }   // 自分の耐久は左上に出ている
       views.set(t, v); scene.add(v.root);
+      if (t.camo) TK.models.paint(v, t.camo);
       if (t.spec.naval) TK.missionView.naval(v);
     };
     B.on.spawn = addView;
     // 復活: 焼けた表示を作り直す（spawn・remove は通信で配られるので、ここでは使わない）
     B.on.revive = t => {
       const v = views.get(t); if (v) { drop(v); views.delete(t); }
-      addView(t); if (t.camo) TK.models.paint(views.get(t), t.camo);
+      addView(t);
       if (t.isPlayer) { spectate = null; say('復活した', 'pen'); if (!paused) C.lock(); }
     };
     B.on.remove = t => { const v = views.get(t); if (v) { drop(v); views.delete(t); } };
@@ -191,6 +192,16 @@ TK.game = (function () {
     s.renderOrder = 6; s.center.set(0.5, 0);                  // 下の端を基準に、目印のすぐ上へ
     return s;
   }
+  // 通信の仲間が操作する戦車の名前（HPバーのすぐ上に小さく出す）
+  function nameTag(text) {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 40;
+    const g = c.getContext('2d'); g.font = 'bold 28px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineWidth = 6; g.strokeStyle = 'rgba(0,0,0,.8)'; g.strokeText(text, 128, 21, 250); g.fillStyle = '#fff'; g.fillText(text, 128, 21, 250);
+    const tex = new THREE.CanvasTexture(c); tex.encoding = THREE.sRGBEncoding; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter;
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, depthWrite: false, transparent: true, fog: false }));
+    s.renderOrder = 6; s.center.set(0.5, 0);
+    return s;
+  }
   function paintBar(v, t) {
     const b = v.bar, hp = Math.max(0, Math.ceil(t.hp));
     if (b.userData.hp === hp) return;
@@ -207,7 +218,9 @@ TK.game = (function () {
     const b = v.bar;
     const d = camera.position.distanceTo(t.pos);
     // 大人数の戦闘はバーで埋まるので、近い戦車・照準を合わせている戦車・直前に自分が当てた戦車に絞る
-    b.visible = !t.dead && (views.size <= 16 || d < (camera.fov < 40 ? 300 : 120) || t === aimed || B.time - (t.shotAt || -99) < 4);
+    const mate = !!(net && t.human && t.team === 0 && !t.isPlayer);      // 通信の仲間は、大人数でも隠さない
+    if (v.name) v.name.visible = !t.dead;
+    b.visible = !t.dead && (mate || views.size <= 16 || d < (camera.fov < 40 ? 300 : 120) || t === aimed || B.time - (t.shotAt || -99) < 4);
     if (!b.visible) return;
     paintBar(v, t);
     // 画面の高さに対する割合で大きさを決める（照準鏡の拡大も打ち消す）。遠い戦車ほど細くして、隣と重ならないようにする
@@ -217,6 +230,11 @@ TK.game = (function () {
     const unit = 2 * e * Math.tan(camera.fov * Math.PI / 360), h = unit * 0.05 * own * Math.max(0.3, Math.min(1, e / (camera.fov < 40 ? 8 : 24))), w = h * 128 / 48 * Math.max(0.27, Math.min(1, 80 * Math.tan(31 * Math.PI / 180) / (d * Math.tan(camera.fov * Math.PI / 360))));   // 照準鏡では広くする
     b.scale.set(w, h * 14 / 48, 1);
     b.position.y = v.marker.position.y + 0.45 * v.marker.scale.y + 0.1;
+    if (mate) {
+      if (!v.name) { v.name = nameTag(t.vsName || ''); v.root.add(v.name); }
+      const nh = unit * 0.028;
+      v.name.scale.set(nh * 256 / 40, nh, 1); v.name.position.y = b.position.y + b.scale.y;
+    }
   }
   function say(text, kind) { const el = $('msg'); el.textContent = text; el.className = 'show ' + kind; msgTimer = 1.3; }
   function feed(text, kind) {
@@ -268,7 +286,8 @@ TK.game = (function () {
     TK.camo.release();
     for (const t of B.tanks) { const v = views.get(t); if (v && t.camo) TK.models.paint(v, t.camo); }   // 買った迷彩
     cam.yaw = B.map || (net && B.player) ? B.player.heading : 0; cam.pitch = -0.1;   // 固定地図と通信プレイは自分の車両の向きから始める
-    spectate = null; endTimer = 0; hurtTimer = 0; acc = 0;
+    spectate = null; top = null; lastTop = null; endTimer = 0; hurtTimer = 0; acc = 0;
+    $('scope').textContent = B.player.spec.arty ? '上から狙う' : '照準鏡';
     battleSong = '';
     running = true; paused = false;
     document.body.classList.add('playing');
@@ -354,8 +373,31 @@ TK.game = (function () {
   // ------------------------------------------------ 照準カメラ
   const look = new V3();
   let aimed = null;                        // 照準の先にある戦車
+  // 自走砲は照準鏡のかわりに「上から狙う」: 着弾点を地面の上で直接動かす（低い視点だと丘や木で遠くを狙えない）
+  let top = null, lastTop = null;          // { x, z, yaw } 狙っている地点と、画面の上の向き。lastTop: 閉じたときの地点（開き直すとそこから）
+  const topAiming = () => !!(C.state.scope && B.player && !B.player.dead && B.player.spec.arty);
+  // 初めて開くときは、届く中でいちばん近い敵の所から。いなければ向いている先の 250m
+  function openTop(t) {
+    const a = t.spec.arty, far = o => Math.hypot(o.pos.x - t.pos.x, o.pos.z - t.pos.z);
+    const e = B.tanks.filter(o => o.team !== t.team && !o.dead && !o.gone && !o.hidden && far(o) >= a.min && far(o) <= a.max).sort((p, q) => far(p) - far(q))[0];
+    const p = lastTop || (e ? e.pos : { x: t.pos.x + Math.sin(cam.yaw) * 250, z: t.pos.z + Math.cos(cam.yaw) * 250 });
+    return { x: p.x, z: p.z, yaw: Math.atan2(p.x - t.pos.x, p.z - t.pos.z) };
+  }
+  function moveTop(t) {
+    if (!top) top = openTop(t);
+    const m = 190 / Math.max(400, innerHeight), dx = C.state.look.x * m, dz = -C.state.look.y * m, s = Math.sin(top.yaw), c = Math.cos(top.yaw);
+    C.state.look.x = C.state.look.y = 0;
+    top.x += -c * dx + s * dz; top.z += s * dx + c * dz;
+    const d = Math.hypot(top.x - t.pos.x, top.z - t.pos.z) || 1, k = Math.max(t.spec.arty.min, Math.min(t.spec.arty.max, d)) / d;     // 届く距離に収める
+    top.x = t.pos.x + (top.x - t.pos.x) * k; top.z = t.pos.z + (top.z - t.pos.z) * k;
+  }
   let hissT = 0;                           // ミサイルの飛ぶ音を鳴らす間隔
   function aimPoint(t) {
+    if (topAiming() && top) {
+      const r = t.spec.arty.hr + (t.spec.arty.spread || 0);
+      aimed = B.tanks.find(o => o.team !== t.team && !o.dead && !o.gone && !o.hidden && Math.hypot(o.pos.x - top.x, o.pos.z - top.z) < r) || null;
+      return new V3(top.x, W.height(top.x, top.z) + 1, top.z);
+    }
     const from = camera.position, start = from.distanceTo(t.pos) + 3;
     const a = from.clone().addScaledVector(look, C.state.scope ? 4 : start), b = from.clone().addScaledVector(look, B.yamato ? 1000 : 600);
     let k = W.rayWorld(a, b);
@@ -376,10 +418,20 @@ TK.game = (function () {
       t = spectate;
     }
     if (!t) return;
-    const zoom = C.state.scope && t === p && !p.dead;
+    const above = t === p && topAiming(), zoom = !above && C.state.scope && t === p && !p.dead;
     if (p && p.dead) { C.state.scope = false; const mine = views.get(p); if (mine) for (const m of mine.meshes) m.visible = true; }
-    const fov = zoom ? 22 : 62;
+    const fov = above ? 50 : zoom ? 22 : 62;
     camera.fov += (fov - camera.fov) * Math.min(1, dt * 12); camera.updateProjectionMatrix();
+    if (above) {
+      moveTop(t); cam.yaw = top.yaw;                      // ミニマップや音の左右は画面の向きに合わせる
+      const y = W.height(top.x, top.z), v = views.get(t);
+      if (v) for (const m of v.meshes) m.visible = true;
+      camera.position.set(top.x - Math.sin(top.yaw) * 45, y + 100, top.z - Math.cos(top.yaw) * 45);
+      camera.lookAt(top.x, y, top.z);
+      sun.position.set(top.x + 60, y + 100, top.z + 35); sun.target.position.set(top.x, y, top.z);
+      return;
+    }
+    if (top) { cam.yaw = Math.atan2(top.x - t.pos.x, top.z - t.pos.z); cam.pitch = -0.1; lastTop = top; top = null; }     // 戻ったら、狙っていた方を向く
     const sens = 0.0052 * camera.fov / 62 * (900 / Math.max(500, innerWidth));
     cam.yaw -= C.state.look.x * sens;
     cam.pitch = Math.max(-0.55, Math.min(0.4, cam.pitch - C.state.look.y * sens));
@@ -419,7 +471,7 @@ TK.game = (function () {
     }
     const a = TK.foes.aimAt(p);
     artyRing.visible = true; artyRing.position.set(a.x, W.height(a.x, a.z) + 0.4, a.z);
-    artyRing.scale.setScalar(p.spec.arty.r + (p.spec.arty.spread || 0));   // 斉射はばらける広さまで
+    artyRing.scale.setScalar(p.spec.arty.hr + (p.spec.arty.spread || 0));   // 斉射はばらける広さまで
     artyRing.material.color.setHex((p.off || 0) > 0.2 ? 0xff5040 : 0x6fff8a);
   }
 
@@ -505,7 +557,7 @@ TK.game = (function () {
     $('fireText').textContent = flying ? '誘導中' : p.reload > 0 ? p.reload.toFixed(1) : moving ? '停車' : '発射';
     // 砲が今向いている先
     const g = $('gunmark');
-    if (!p.dead) {
+    if (!p.dead && !topAiming()) {
       const m = B.muzzlePoint(p), d = Math.max(8, m.pos.distanceTo(p.input.aim)), tm = d / p.spec.shell;
       const end = m.pos.clone().addScaledVector(m.dir, d); if (!msl) end.y -= 4.9 * tm * tm;
       end.project(camera);
@@ -514,12 +566,12 @@ TK.game = (function () {
       g.style.top = (-end.y * 0.5 + 0.5) * innerHeight + 'px';
       g.classList.toggle('on', p.off < 0.02 && p.reload <= 0 && !flying && !moving);      // 緑は、狙いが定まって装填も済んだとき
     } else g.style.display = 'none';
-    $('cross').style.display = p.dead ? 'none' : 'block';
+    $('cross').style.display = p.dead || topAiming() ? 'none' : 'block';
     $('spectate').hidden = !(p.dead && B.state === 'fight');
     if (p.dead) { const text = p.down > 0 ? 'やられた。復活まで ' + Math.ceil(p.down) + ' 秒' : '撃破された。味方の戦いを観戦中', n = $('spectate').firstChild; if (n.textContent !== text) n.textContent = text; }
     if (p.dead) C.unlock();                                    // 観戦中はメニューのボタンを押せるように
     document.body.classList.toggle('dead', p.dead);
-    document.body.classList.toggle('scoped', C.state.scope && !p.dead);
+    document.body.classList.toggle('scoped', C.state.scope && !p.dead && !p.spec.arty);
     msgTimer -= dt; if (msgTimer <= 0) $('msg').className = '';
     bannerT -= dt; if (bannerT <= 0) { $('banner').classList.remove('show'); if (nextTip) { banner(nextTip, 4.5); nextTip = ''; } }
     hurtTimer -= dt;

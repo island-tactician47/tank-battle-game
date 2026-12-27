@@ -249,7 +249,7 @@ TK.missions = (function () {
       crew.forEach((t, i) => place(t, s[0] + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 14, s[1] - (t === lead ? 0 : 10), 0));
       const all = foes(), front = all.filter(t => !t.spec.arty), guns = all.filter(t => t.spec.arty);
       front.forEach((t, i) => { const p = BATTERY.line[i % BATTERY.line.length]; place(t, p[0], p[1], Math.PI); t.home = t.pos.clone(); });
-      guns.forEach(longReach);
+      guns.forEach(longReach); crew.filter(t => t.spec.arty).forEach(longReach);      // 自分の自走砲も敵と同じだけ届く
       M.groups = BATTERY.sites.map((site, g) => {
         const list = guns.filter((t, i) => i % BATTERY.sites.length === g);
         list.forEach((t, i) => { place(t, site[0] + (i - (list.length - 1) / 2) * 22, site[1] + (i % 2) * 18, Math.PI); t.home = t.pos.clone(); t.input.aim.set(t.pos.x, t.pos.y + 2, t.pos.z - 100); });
@@ -272,7 +272,7 @@ TK.missions = (function () {
       const all = foes(), take = f => all.filter(f);
       const sets = [[take(t => t.id === 'fort_l_m'), FORT.light], [take(t => t.id === 'fort_h_m'), FORT.heavy], [take(t => t.spec.naval), FORT.naval], [take(t => t.spec.arty), FORT.spg], [take(t => !t.spec.foe), FORT.tank]];
       for (const [list, spots] of sets) list.forEach((t, i) => { const p = spots[i % spots.length]; place(t, p[0], p[1], Math.PI); t.home = t.pos.clone(); t.input.aim.set(t.pos.x, t.pos.y + 2, t.pos.z - 100); });
-      take(t => t.spec.arty).forEach(longReach);
+      take(t => t.spec.arty).forEach(longReach); crew.filter(t => t.spec.arty).forEach(longReach);
       take(t => !t.spec.foe).forEach(t => { t.home = null; });                // 戦車は持ち場に留まらず、門から出てくる
       M.shellCap = FORT.cap; M.nextShot = 0;
       const group = f => ({ list: all.filter(f), awake: true });

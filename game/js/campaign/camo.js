@@ -10,6 +10,7 @@ TK.camo = (function () {
     { id: 'winter', name: '冬季の白', price: 5000, mode: 0, base: 0xe4e6e2, a: 0xc3c9c8, b: 0x8d9391 },
     { id: 'urban', name: '市街の灰色', price: 8000, mode: 2, base: 0x8b9096, a: 0x4c5157, b: 0xc2c6ca },
     { id: 'tiger', name: '虎じま', price: 12000, mode: 1, base: 0xc08a3a, a: 0x1d1a14, b: 0x1d1a14 },
+    { id: 'pink', name: 'ピンク', price: 15000, mode: 0, base: 0xe86aa0, a: 0xb83c74, b: 0xf7b6d0 },
     { id: 'digital', name: '電子迷彩', price: 20000, mode: 2, base: 0x6d7446, a: 0x333b24, b: 0xa99a6c },
     { id: 'splinter', name: '切り紙迷彩', price: 30000, mode: 3, base: 0x7f8a72, a: 0x3a4438, b: 0xb9b08c },
     { id: 'night', name: '夜戦の黒', price: 50000, mode: 0, base: 0x23262b, a: 0x101215, b: 0x343a44 },

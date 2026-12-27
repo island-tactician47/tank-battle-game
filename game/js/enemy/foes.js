@@ -30,7 +30,7 @@ TK.foes = (function () {
     if (d < a.min || d > a.max) return;
     // 砲兵陣地の面: 一斉に降ってくると避けようがないので、飛んでいる弾の数を抑えて、撃つ間をずらす
     const M = B.mission;
-    if (M && M.shellCap) { if (new Set(B.arty.filter(q => q.from.team !== 0).map(q => q.from)).size >= M.shellCap || B.time < M.nextShot) return; M.nextShot = B.time + 1.2; }
+    if (M && M.shellCap && t.team !== 0) { if (new Set(B.arty.filter(q => q.from.team !== 0).map(q => q.from)).size >= M.shellCap || B.time < M.nextShot) return; M.nextShot = B.time + 1.2; }
     // 少し先を狙う（まっすぐ走り続けると当たりやすく、向きを変えれば外れる）
     const lead = o.v * a.dur * 0.5, err = rand() * diff.err * 2.5, ang = rand() * Math.PI * 2;
     const x = o.pos.x + Math.sin(o.heading) * lead + Math.sin(ang) * err, z = o.pos.z + Math.cos(o.heading) * lead + Math.cos(ang) * err;
@@ -52,6 +52,7 @@ TK.foes = (function () {
     t.reload = t.reloadMax = reload;
     t.recoil = 1;
     const base = { r: a.r, dmg: a.dmg, dur: a.dur, from: t, sx: m.x, sy: m.y, sz: m.z };
+    if (t.human || t.isPlayer) Object.assign(base, { r: a.hr, dmg: TK.ARTY_HIST.dmg(a), hist: { r: a.r, dmg: a.dmg } });   // 人の砲は史実の法則の威力。hist: 元の値
     if (!a.n) {
       const shot = Object.assign({ x, z, t: 0 }, base);
       B.arty.push(shot);
@@ -60,7 +61,7 @@ TK.foes = (function () {
       return;
     }
     // 斉射。t が負の弾はまだ撃っていない。salvo は全弾で共有し、回避と落下音に使う
-    const salvo = { x, z, r: a.spread + a.r };
+    const salvo = { x, z, r: a.spread + base.r };
     for (let i = 0; i < a.n; i++) {
       const d = Math.sqrt(rand()) * a.spread, q = rand() * Math.PI * 2;
       B.arty.push(Object.assign({ x: x + Math.sin(q) * d, z: z + Math.cos(q) * d, t: -0.01 - i * a.gap, salvo }, base));
@@ -79,9 +80,9 @@ TK.foes = (function () {
       for (const t of B.tanks) {
         if (t.dead || t.team === s.from.team) continue;
         const d = Math.hypot(t.pos.x - s.x, t.pos.z - s.z);
-        if (d <= s.r) damage(t, s.from, s.dmg * (1 - 0.4 * d / s.r));
+        if (d <= s.r) damage(t, s.from, s.hist ? TK.ARTY_HIST.at(s.dmg, d, s.r, t.spec.ton) : s.dmg * (1 - 0.4 * d / s.r));
       }
-      if (B.yamato && s.from.team === 0) TK.landship.splash(s);      // 40面: 自走砲は大和の部位も削る
+      if (B.yamato && s.from.team === 0) TK.landship.splash(s.hist ? Object.assign({}, s, s.hist) : s);      // 40面: 自走砲は大和の部位も削る
       emit('artyBoom', s);
     }
   }

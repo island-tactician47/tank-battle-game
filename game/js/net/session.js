@@ -71,7 +71,7 @@ TK.net.session = (function () {
       lobby();
     } else if (m.type === 'hello' && p) lobby();
     else if (m.type === 'hello' && (S.inGame || S.preparing)) S.link.send({ type: 'busy' }, m.from);
-    else if (m.type === 'pick' && p) { if (TK.byId[m.tank]) Object.assign(p, { tank: m.tank, mod: cleanMod(m.mod), camo: cleanCamo(m.camo) }); if (m.team === 0 || m.team === 1) p.team = m.team; lobby(); }
+    else if (m.type === 'pick' && p) { if (TK.byId[m.tank]) Object.assign(p, { tank: m.tank, mod: cleanMod(m.mod), camo: cleanCamo(m.camo) }); if (m.team === 0 || m.team === 1) p.team = m.team; if (typeof m.ready === 'boolean') p.ready = m.ready; lobby(); }
     else if (m.type === 'bye' && p) { S.players.splice(S.players.indexOf(p), 1); if (S.inGame) lost(m.from); else lobby(); }
     // 'in' は今の戦いのものだけ受ける: 前の戦いの入力は番号が大きく、残すと新しい入力が全部古い扱いになる
     else if (m.type === 'in' && S.inGame && m.n === round) { const r = remote[m.from]; if (r && !(m.q <= r.q)) { r.f = m.f; r.q = m.q; r.at = clock; if (m.f[5]) r.fire = true; } }
@@ -103,8 +103,10 @@ TK.net.session = (function () {
   }
   function deliver(opt) {
     if (S.preparing) return '前の出撃の準備中です';
+    const wait = S.players.slice(1).filter(p => !p.ready);
+    if (wait.length) return '出撃の準備ができていない人がいます: ' + wait.map(p => p.name).join('・') + '（部屋の画面で「出撃準備完了」を押してもらってください）';
     opt.round = Math.floor(Math.random() * 1e9) + 1;      // どの戦いの入力かを見分ける番号
-    const send = () => { S.link.send({ type: 'start', opt }); tell('start', opt); };
+    const send = () => { for (const p of S.players) p.ready = false; lobby(); S.link.send({ type: 'start', opt }); tell('start', opt); };      // 準備完了は1戦ごと
     // 読めない車両の置き換えは、配る前にホストで済ませる（ゲストと顔ぶれをそろえる）
     //  読む間は新しい参加を受けない。部屋を出て作り直したら、古い設定は配らない
     if (TK.stock && TK.stock.need(opt).length) {

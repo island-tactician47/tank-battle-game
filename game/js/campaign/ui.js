@@ -36,12 +36,12 @@ TK.campaignUI = (function () {
     const bar = n ? '<em><i style="width:' + Math.min(100, (s.merit - r.merit) / (n.merit - r.merit) * 100) + '%"></i></em><small>次の ' + n.name + ' まで 戦功 ' + (n.merit - s.merit) + '</small>' : '<small>最高の階級</small>';
     return '<div class="cHead"><div><b class="rank">' + r.name + '</b> 戦車長<div class="merit">' + bar + '</div></div>' +
       '<div class="money">' + yen(s.money) + '</div></div>' +
-      '<div class="cTabs">' + [['sortie', '出撃'], ['garage', '車庫'], ['shop', '購入'], ['mod', '改造'], ['crew', '仲間'], ['zukan', '図鑑']].map(([k, l]) => '<button data-act="tab" data-v="' + k + '"' + (tab === k ? ' class="on"' : '') + '>' + l + '</button>').join('') + '</div>' +
+      '<div class="cTabs">' + [['sortie', '出撃'], ['garage', '車庫'], ['shop', '購入'], ['mod', '改造'], ['crew', '仲間'], ['zukan', '図鑑']].filter(t => !guest() || GUEST_TABS.includes(t[0])).map(([k, l]) => '<button data-act="tab" data-v="' + k + '"' + (tab === k ? ' class="on"' : '') + '>' + l + '</button>').join('') + '</div>' +
       (note ? '<p class="cNote">' + esc(note) + '</p>' : '');
   }
   const tname = id => TK.byId[id].name;
   function stats(t) {
-    if (t.arty) return '威力 ' + t.arty.dmg + (t.arty.n ? '×' + t.arty.n : '') + '・射程 ' + t.arty.max + 'm・耐久 ' + t.hp + '・' + t.kmh + 'km/h・装填 ' + t.reload.toFixed(1) + '秒';
+    if (t.arty) return '威力 ' + TK.ARTY_HIST.dmg(t.arty) + (t.arty.n ? '×' + t.arty.n : '') + '・射程 ' + t.arty.max + 'm・耐久 ' + t.hp + '・' + t.kmh + 'km/h・装填 ' + t.reload.toFixed(1) + '秒';
     return (t.atgm ? 'ミサイル・' : '') + '貫徹 ' + t.pen + '・正面 ' + Math.round(t.armor[3]) + '・耐久 ' + t.hp + '・' + t.kmh + 'km/h・装填 ' + t.reload.toFixed(1) + '秒';
   }
 
@@ -141,7 +141,7 @@ TK.campaignUI = (function () {
       return '<tr><th>' + label + '</th><td>' + value + '</td><td>' + d + '</td></tr>';
     };
     const a = t.arty, direct = !a && !mine.arty;
-    let rows = a ? row('威力', a.dmg + (a.n ? ' ×' + a.n : ''), null) + row('爆風', a.r + 'm', null) + row('射程', a.min + '〜' + a.max + 'm', null)
+    let rows = a ? row('威力', TK.ARTY_HIST.dmg(a) + (a.n ? ' ×' + a.n : ''), null) + row('爆風', a.hr + 'm', null) + row('射程', a.min + '〜' + a.max + 'm', null)
       : row('火力', t.dmg, direct ? t.dmg - mine.dmg : null);
     rows += row('装填(秒)', t.reload.toFixed(1), Math.round((t.reload - mine.reload) * 10) / 10, true);
     if (!a) rows += row('貫徹', t.pen, direct ? t.pen - mine.pen : null);
@@ -176,12 +176,17 @@ TK.campaignUI = (function () {
     return h + '</div>';
   }
 
+  // 通信の部屋の参加者には、店（購入・車庫・改造）だけを出す。出撃するのは部屋主
+  const guest = () => !!TK.net && TK.net.session.state.role === 'guest';
+  const GUEST_TABS = ['shop', 'garage', 'mod'];
   function draw() {
+    if (guest() && !GUEST_TABS.includes(tab)) tab = 'shop';
     const body = tab === 'garage' ? garage() : tab === 'shop' ? TK.siegeUI.exchange() + shop() : tab === 'mod' ? TK.siegeUI.modView() : tab === 'crew' ? crew() : tab === 'zukan' ? TK.zukan.view() : TK.teamUI.on() ? TK.teamUI.screen(null) : sortie();
     $('camp').classList.toggle('inShop', tab === 'shop' || tab === 'garage' || tab === 'zukan');
     if (tab !== 'crew') TK.stock.loadImages(draw);
     keep($('camp'), () => { $('campBody').innerHTML = head() + body; });
     note = '';
+    document.querySelector('#camp .cFoot [data-act="menu"]').textContent = guest() ? '部屋へ戻る' : 'メニューへ';
     const on = document.querySelector('#camp .stg.on'); if (on) on.scrollIntoView({ block: 'nearest' });
   }
 
@@ -213,13 +218,13 @@ TK.campaignUI = (function () {
     else if (a === 'pick' && tab === 'garage') { gsel = v; camoSee = null; }
     else if (a === 'pick') { sel = v; chosen[S.card(v).ids[0]] = v; }
     else if (a === 'stage') pick = +v;
-    else if (a === 'go') { close(); TK.game.start(K.battleOpt(pick)); return; }
+    else if (a === 'go') { if (guest()) return; close(); TK.game.start(K.battleOpt(pick)); return; }
     else if (a === 'open' || a === 'back' || a === 'mod') { const x = TK.siegeUI.tuneAct(a, v, $('camp')); r = x.r; top = x.top; }
     else if (a === 'buy') { r = K.buy(v); if (typeof r !== 'string') note = tname(v) + ' を買いました。出撃画面で乗る人を選べます。'; }
     else if (a === 'sell') r = sell(v);
     else if (a === 'reset') TK.ask('キャンペーンを最初からやり直しますか？ 資金・戦車・仲間はすべて消えます（ほかのモードもまた閉じます）', 'やり直す', () => { K.reset(); TK.siegeUI.tuneReset(); pick = 0; draw(); });
     else if (a === 'xfer') TK.transferUI.open(() => { TK.siegeUI.tuneReset(); pick = Math.min(K.state().cleared, D.STAGES.length - 1); draw(); });
-    else if (a === 'menu') { close(); TK.game.toMenu(); return; }
+    else if (a === 'menu') { close(); if (guest()) TK.netUI.open(); else TK.game.toMenu(); return; }
     if (typeof r === 'string') note = r;
     draw();
     if (top >= 0) $('camp').scrollTop = top;

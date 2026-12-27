@@ -10,9 +10,10 @@ TK.modes.coop = (function () {
   // いつもの出撃の設定に、人の座る席を足して、全員に配る設定にする。遊べないときは理由（文字列）
   function wrap(base, players, fill) {
     const from = base.campaign ? 'campaign' : base.siege ? 'siege' : base.history ? 'history' : 'sandbox';
-    const opt = Object.assign({}, base), humans = [{ peer: players[0].peer, name: players[0].name, crew: 'player', seat: from === 'sandbox' ? 0 : null }];
+    // サンドボックスは車庫を使わないので、迷彩だけここで運ぶ（ほかは出撃の顔ぶれに入っている）
+    const opt = Object.assign({}, base), humans = [{ peer: players[0].peer, name: players[0].name, crew: 'player', seat: from === 'sandbox' ? 0 : null, camo: from === 'sandbox' ? players[0].camo : null }];
     const guests = players.slice(1);
-    guests.forEach((p, i) => humans.push({ peer: p.peer, name: p.name, crew: 'net:' + p.peer, seat: from === 'sandbox' ? i + 1 : null }));
+    guests.forEach((p, i) => humans.push({ peer: p.peer, name: p.name, crew: 'net:' + p.peer, seat: from === 'sandbox' ? i + 1 : null, camo: from === 'sandbox' ? p.camo : null }));
     if (from === 'sandbox') {             // 顔ぶれは車両の一覧: ゲストは味方の先頭に並ぶ
       opt.allies = guests.map(p => p.tank).concat(fill ? base.allies || [] : []);
     } else {
@@ -37,10 +38,16 @@ TK.modes.coop = (function () {
       const t = h.seat != null ? B.tanks.filter(o => o.team === 0)[h.seat] : B.tanks.find(o => o.team === 0 && o.crew === h.crew);
       if (!t) continue;
       t.human = true; t.owner = h.peer; t.vsName = h.name;
+      if (h.camo) t.camo = h.camo;
       t.home0 = { x: t.pos.x, z: t.pos.z, h: t.heading };      // 復活する場所
       t.skill = null; t.smart = false; t.reloadMax = t.spec.reload; t.reload = 1;      // 人の操作する戦車に AI の練度はかけない（全員同じ条件）
       if (h.peer === me) {
         if (!t.isPlayer) {                                      // ゲスト: 自分の戦車として描き直す
+          for (const o of B.tanks) if (o.isPlayer) {           // それまで自分の扱いだった部屋主の戦車は、仲間に戻す（HPと名前を出す）
+            if (B.on.remove) B.on.remove(o);
+            o.isPlayer = false;
+            if (B.on.spawn) B.on.spawn(o);
+          }
           if (B.on.remove) B.on.remove(t);
           t.isPlayer = true; B.player = t;
           if (B.on.spawn) B.on.spawn(t);

@@ -26,7 +26,7 @@ TK.modes.vs = (function () {
   function aiTank(era) { const l = TK.TANKS.filter(t => t.era === era && !t.proto); return l[Math.floor(Math.random() * l.length)].id; }
   function build(setup, players) {
     const host = TK.byId[players[0].tank], slots = [];
-    const human = p => ({ tank: p.tank, team: p.team, owner: p.peer, name: p.name });
+    const human = p => ({ tank: p.tank, team: p.team, owner: p.peer, name: p.name, camo: p.camo });
     if (setup.kind === 'vs-royale') {
       players.forEach((p, i) => slots.push(Object.assign(human(p), { team: i })));
       if (setup.fill) for (let i = slots.length; i < setup.size; i++) slots.push({ tank: aiTank(TK.byId[players[i % players.length].tank].era), team: i, owner: null, name: 'AI' + i });
@@ -59,7 +59,7 @@ TK.modes.vs = (function () {
     V.slots.forEach((s, i) => {
       const [x, z, h] = spots[i];
       const t = api.spawnAt(s.tank, perm(s.team), x, z, h, !!s.owner && s.owner === me);
-      t.rt = s.team; t.vsName = s.name;
+      t.rt = s.team; t.vsName = s.name; t.camo = s.camo;
       if (s.owner) { t.human = true; t.owner = s.owner; t.ai = null; }
       if (t.isPlayer) B.player = t;
     });
