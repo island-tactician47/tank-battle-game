@@ -264,7 +264,7 @@ TK.game = (function () {
     battleSong = '';
     running = true; paused = false;
     document.body.classList.add('playing');
-    $('menu').hidden = true; $('camp').hidden = true; $('sandbox').hidden = true; $('hist').hidden = true; $('siege').hidden = true; $('net').hidden = true; $('result').hidden = true; $('pauseBox').hidden = true;
+    $('menu').hidden = true; $('camp').hidden = true; $('sandbox').hidden = true; $('hist').hidden = true; $('siege').hidden = true; $('net').hidden = true; $('result').hidden = true; $('pauseBox').hidden = true; $('volBox').hidden = true;
     $('myName').textContent = B.player.spec.name;
     if (net) banner(net.title + (B.mission ? '　' + B.mission.goal : B.vsKind === 'vs-royale' ? '　最後の1両まで生き残れ' : '　敵チームを全滅させろ'), 3.2);
     else if (camp && camp.history && B.map) banner(TK.HISTORY[camp.history.battle].name + '　' + (B.mission && TK.hmap.data.banner || 'まず町を川まで取り返せ'), 3.6);   // 任務の全文は長いので出さない（説明画面にある）
@@ -301,11 +301,12 @@ TK.game = (function () {
     C.unlock(); TK.foeView.clear();
     running = false; paused = false; B.state = 'idle'; A.engine(-1); TK.missionView.detach(); $('mission').hidden = true; aimRing();
     document.body.classList.remove('playing');
-    $('result').hidden = true; $('pauseBox').hidden = true; $('spectate').hidden = true; $('orders').hidden = true;
+    $('result').hidden = true; $('pauseBox').hidden = true; $('volBox').hidden = true; $('spectate').hidden = true; $('orders').hidden = true;
   }
   function pause(on) {
     if (!running) return;
     paused = on; C.reset(); $('pauseBox').hidden = !on;
+    if (!on) $('volBox').hidden = true;
     if (on) { C.unlock(); A.engine(-1); } else C.lock();
   }
   function result() {
@@ -648,6 +649,13 @@ TK.game = (function () {
     // メニューの大きいボタン
     go() { TK.campaignUI.open(); },
     again() { keepResult(); if (net) toMenu(); else if (camp && campDone) toMenu(); else start(camp && camp.siege ? TK.siege.battleOpt(camp.siege.fixed ? { level: camp.siege.gauge } : undefined) : camp || undefined); },      // 迎撃戦のやり直しは負けに数えて編成も引き直す
+    volume(open) {
+      for (const i of document.querySelectorAll('#volBox input')) {
+        const show = () => { i.nextElementSibling.textContent = i.value; };
+        i.value = A.volume(i.dataset.vol); i.oninput = () => { A.setVolume(i.dataset.vol, i.value); show(); }; show();
+      }
+      $('volBox').hidden = !open;
+    },
     sound() {
       const label = A.toggle() ? '音 ON' : '音 OFF';
       for (const b of document.querySelectorAll('.soundBtn')) b.textContent = label;

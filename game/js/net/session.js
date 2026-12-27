@@ -138,7 +138,8 @@ TK.net.session = (function () {
       const r = remote[peer], t = r.t;
       if (!t.human) continue;
       if (r.f) { C.writeInput(t.input, r.f); r.f = null; r.k = r.q; r.n = 0; }       // どの入力を何コマ使ったか（ゲストの先読みの答え合わせ用）
-      if (r.fire && t.reload <= 0) { t.input.fire = true; r.fire = false; }
+      // 装填中に届いた「撃つ」は捨てる: ゲストが自分の発射をまだ知らない間（通信の遅れ）の押下なので、残すと装填後に勝手に撃つ
+      if (r.fire && t.reload <= 0) { t.input.fire = true; r.fire = false; } else if (t.reload > 0.2) r.fire = false;
       if (B.state === 'fight' && (r.at ? clock - r.at > LOST_SEC : clock > 15)) lost(peer);      // 始めは読み込みを待つ
     }
     step(dt);

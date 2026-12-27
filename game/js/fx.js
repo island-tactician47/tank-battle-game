@@ -162,13 +162,20 @@ TK.fx = (function () {
 })();
 
 TK.audio = (function () {
-  let ctx = null, master = null, noise = null, engine = null, muted = false, music = null, mood = 'menu';
+  let ctx = null, master = null, noise = null, engine = null, muted = false, music = null, mood = 'menu', seOut = null, bgmOut = null;
+  // 音量（0〜100）。端末に覚えておく
+  const vol = { bgm: 100, se: 100 };
+  try { const s = JSON.parse(localStorage.getItem('tk-vol')) || {}; for (const k in vol) if (s[k] >= 0 && s[k] <= 100) vol[k] = +s[k]; } catch (e) {}
+  const amp = k => (vol[k] / 100) ** 2;                      // 耳の感じ方に合わせて二乗
   function unlock() {
     if (ctx) { if (ctx.state !== 'running') ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     ctx = new AC();
-    master = ctx.createDynamicsCompressor(); master.connect(ctx.destination);
+    // 曲と効果音は別々に音を整えてから音量を掛ける（整える前に掛けると、下げても大きい音があまり小さくならない）
+    const line = k => { const c = ctx.createDynamicsCompressor(), g = ctx.createGain(); g.gain.value = amp(k); c.connect(g); g.connect(ctx.destination); return { in: c, out: g }; };
+    const se = line('se'), bgm = line('bgm');
+    master = se.in; seOut = se.out; bgmOut = bgm.out;
     noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const d = noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -180,7 +187,7 @@ TK.audio = (function () {
     engine = { o, g };
     // BGM。少し先の分まで並べておく
     if (TK.music) {
-      music = TK.music.mix(ctx, master); music.play(mood); music.mute(muted);
+      music = TK.music.mix(ctx, bgm.in); music.play(mood); music.mute(muted);
       setInterval(() => { if (!document.hidden && ctx.state === 'running') music.fill(ctx.currentTime + 1.5); }, 100);
     }
   }
@@ -237,6 +244,13 @@ TK.audio = (function () {
       engine.g.gain.setTargetAtTime(muted || level < 0 ? 0 : 0.07 + level * 0.08, t, 0.1);
     },
     bgm(name) { mood = name; if (music) music.play(name); },
+    volume(k) { return vol[k]; },
+    setVolume(k, v) {
+      vol[k] = Math.max(0, Math.min(100, +v || 0));
+      const out = k === 'bgm' ? bgmOut : seOut;
+      if (out) out.gain.setTargetAtTime(amp(k), ctx.currentTime, 0.03);
+      try { localStorage.setItem('tk-vol', JSON.stringify(vol)); } catch (e) {}
+    },
     toggle() { muted = !muted; if (music) music.mute(muted); return !muted; }
   };
 })();
