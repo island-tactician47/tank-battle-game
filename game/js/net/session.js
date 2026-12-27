@@ -17,7 +17,7 @@ TK.net.session = (function () {
     leave();
     Object.assign(S, { role: 'host', room, link: L.open(kind || 'tabs', room, null, true), players: [], inGame: false });
     S.me = S.host = S.link.id;
-    S.players = [{ peer: S.me, name: me.name, tank: me.tank, team: 0 }];
+    S.players = [{ peer: S.me, name: me.name, tank: me.tank, mod: me.mod, camo: me.camo, team: 0 }];
     watch();
     S.setup = Object.assign({ kind: '', stage: 'plain', size: 3, difficulty: 'normal', fill: true }, S.setup || {});
     S.link.on = hostMsg;
@@ -29,7 +29,7 @@ TK.net.session = (function () {
     S.me = S.link.id; S.mine = me;
     S.link.on = guestMsg;
     watch();
-    const hello = () => { if (S.role === 'guest' && !S.players.some(p => p.peer === S.me)) S.link.send({ type: 'hello', name: me.name, tank: me.tank }); };
+    const hello = () => { if (S.role === 'guest' && !S.players.some(p => p.peer === S.me)) S.link.send({ type: 'hello', name: me.name, tank: me.tank, mod: me.mod, camo: me.camo }); };
     hello(); helloTimer = setInterval(hello, 1000);
   }
   // つながり具合を画面へ。直結の番号はつながってから決まるので、そのたびに覚え直す
@@ -56,14 +56,22 @@ TK.net.session = (function () {
   }
   function setTeam(peer, team) { const p = S.players.find(x => x.peer === peer); if (S.role === 'host' && p) { p.team = team; lobby(); } }
 
+  // ゲストから届いた強化と迷彩は、知っている項目だけを使う
+  function cleanMod(mod) {
+    const out = {};
+    for (const k of Object.keys(TK.siege.UPGRADES)) { const n = Math.floor(Number(mod && mod[k])); if (n > 0) out[k] = Math.min(TK.siege.LEVEL_LIMIT, n); }
+    return Object.keys(out).length ? out : null;
+  }
+  const cleanCamo = c => typeof c === 'string' && TK.camo.get(c) ? c : null;
   function hostMsg(m) {
     const p = S.players.find(x => x.peer === m.from);
     if (m.type === 'hello' && !p && !S.inGame && !S.preparing && S.players.length < MAX_PLAYERS) {
-      S.players.push({ peer: m.from, name: String(m.name || 'ゲスト').slice(0, 12), tank: TK.byId[m.tank] ? m.tank : S.players[0].tank, team: S.players.length % 2 });
+      const ok = !!TK.byId[m.tank];
+      S.players.push({ peer: m.from, name: String(m.name || 'ゲスト').slice(0, 12), tank: ok ? m.tank : S.players[0].tank, mod: ok ? cleanMod(m.mod) : null, camo: ok ? cleanCamo(m.camo) : null, team: S.players.length % 2 });
       lobby();
     } else if (m.type === 'hello' && p) lobby();
     else if (m.type === 'hello' && (S.inGame || S.preparing)) S.link.send({ type: 'busy' }, m.from);
-    else if (m.type === 'pick' && p) { if (TK.byId[m.tank]) p.tank = m.tank; if (m.team === 0 || m.team === 1) p.team = m.team; lobby(); }
+    else if (m.type === 'pick' && p) { if (TK.byId[m.tank]) Object.assign(p, { tank: m.tank, mod: cleanMod(m.mod), camo: cleanCamo(m.camo) }); if (m.team === 0 || m.team === 1) p.team = m.team; lobby(); }
     else if (m.type === 'bye' && p) { S.players.splice(S.players.indexOf(p), 1); if (S.inGame) lost(m.from); else lobby(); }
     // 'in' は今の戦いのものだけ受ける: 前の戦いの入力は番号が大きく、残すと新しい入力が全部古い扱いになる
     else if (m.type === 'in' && S.inGame && m.n === round) { const r = remote[m.from]; if (r && !(m.q <= r.q)) { r.f = m.f; r.q = m.q; r.at = clock; if (m.f[5]) r.fire = true; } }

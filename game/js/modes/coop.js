@@ -18,7 +18,7 @@ TK.modes.coop = (function () {
     } else {
       const allies = fill ? base.roster.allies.slice() : [];
       guests.forEach((p, i) => {
-        const seat = { id: p.tank, mod: null, crew: 'net:' + p.peer, level: 1, skill: TK.CAMPAIGN.skill(1) };
+        const seat = { id: p.tank, mod: p.mod || null, camo: p.camo, crew: 'net:' + p.peer, level: 1, skill: TK.CAMPAIGN.skill(1) };
         if (i < allies.length) allies[i] = seat; else allies.push(seat);
       });
       opt.roster = Object.assign({}, base.roster, { allies });
