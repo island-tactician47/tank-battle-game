@@ -42,6 +42,7 @@ TK.siegeUI = (function () {
       '<h4>出撃する隊（' + (1 + K.team().length) + '両）</h4>' + TK.campaignUI.seats(K.state()) +
       '<h4>戦場</h4><div class="sNat">' + S.PLACES.map(([k, l]) => '<button data-act="where" data-v="' + k + '"' + (S.place() === k ? ' class="on"' : '') + '>' + l + '</button>').join('') + '</div>' +
       '<p class="dim">駅前の地図は 出典: <a href="https://maps.gsi.go.jp/development/vt.html" target="_blank" rel="noopener" style="color:inherit">国土地理院ベクトルタイル</a> を加工して作成</p>' +
+      '<p id="siegeWait" class="cNote" hidden></p>' +
       '<button class="cGo" data-act="go">出撃</button>' +
       '<h4>難易度を選んで出撃</h4><p class="dim">その数字以上のゲージで勝つと選べるようになります。勲章と経験は入り、達人ゲージは変わりません。</p>' +
       '<div class="sNat">' + S.LEVELS.map(l => '<button data-act="fixed" data-v="' + l + '"' + (S.won() >= l ? '>難易度 ' + l : ' disabled>🔒 ' + l) + '</button>').join('') + '</div>';
@@ -161,11 +162,22 @@ TK.siegeUI = (function () {
     armed = key;
     return { r: S.upgrade(uid, key, +n), top: -1 };
   }
+  // 通信の部屋で準備がまだの人がいる間は、出撃を押せなくして名前を出す（押すと部屋の画面に戻されるだけなので）
+  function refresh() {
+    const p = $('siegeWait');
+    if (!p || $('siege').hidden) return;
+    const wait = TK.net ? TK.net.session.waiting() : [];
+    p.hidden = !wait.length;
+    p.textContent = wait.length ? '準備待ち: ' + wait.join('・') + '（部屋の画面で「出撃準備完了」を押してもらうと出撃できます）' : '';
+    for (const b of $('siegeBody').querySelectorAll('[data-act="go"], [data-act="fixed"]'))
+      b.disabled = !!wait.length || (b.dataset.act === 'fixed' && S.won() < +b.dataset.v);
+  }
   function draw() {
     if (noSortie() && tab === 'sortie') tab = 'trade';
     $('siege').classList.toggle('inShop', tab === 'trade');
     TK.campaignUI.keep($('siege'), () => { $('siegeBody').innerHTML = head() + (tab === 'trade' ? exchange() + trade() : tab === 'mod' ? mod() : TK.teamUI.on() ? TK.teamUI.screen(null) : sortie()); });
     note = '';
+    refresh();
     document.querySelector('#siege .cFoot [data-act="menu"]').textContent = guest() ? '部屋へ戻る' : 'メニューへ';
     TK.stock.loadImages(draw);
   }
@@ -203,5 +215,5 @@ TK.siegeUI = (function () {
     for (const c of r.crew) L.push(c.name + '　経験 +' + c.gain + (c.lv > c.lv0 ? '　★ Lv' + c.lv + ' に上がった' : '　Lv' + c.lv));
     return L.map(esc).join('<br>');
   }
-  return { open, close, init, result, draw, modView: mod, exchange, tuneAct, tuneReset, parts: { image, tunedStats, levels } };
+  return { open, close, init, result, draw, refresh, modView: mod, exchange, tuneAct, tuneReset, parts: { image, tunedStats, levels } };
 })();

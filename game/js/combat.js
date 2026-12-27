@@ -40,7 +40,10 @@ TK.combat = (function () {
       radius: radiusOf(spec),
       ai: isPlayer ? null : { target: null, think: rand() * 0.5, seen: 0, err: new V3(), goal: new V3(), stuck: 0, back: 0, side: rand() < 0.5 ? -1 : 1, last: new V3(x, 0, z), check: 0, detour: 0, detourDir: 1 }
     };
-    if (spec.subs) t.subs = spec.subs.mounts.map(([x, y, z, side]) => ({ x, y, z, side, ty: 0, reload: 2 }));
+    if (spec.subs && spec.subs.manual) {       // 多砲塔: mounts は [x, y, z, 射界の中心(度), 左右の振れ幅(度), 形]
+      t.subs = spec.subs.mounts.map(([x, y, z, c, h, model]) => ({ x, y, z, c: c * DEG, h: h * DEG, mg: model === spec.subs.mg, ty: Math.abs(c) > 90 ? Math.PI : 0, pitch: 0, reload: 1, max: 1 }));
+      Object.assign(t, { mainReload: 1, mainMax: 1, gap: 0 });
+    } else if (spec.subs) t.subs = spec.subs.mounts.map(([x, y, z, side]) => ({ x, y, z, side, ty: 0, reload: 2 }));
     orient(t);
     t.input.aim = muzzlePoint(t).pos.clone().addScaledVector(new V3(Math.sin(heading), 0, Math.cos(heading)), 100);
     B.tanks.push(t);
@@ -300,6 +303,7 @@ TK.combat = (function () {
 
   function fire(t) {
     if (t.dead || t.reload > 0) return false;
+    if (isMulti(t)) { const n = nextGun(t); if (n === undefined) return false; if (n) return fireSub(t, n); }
     const g = t.spec.atgm;
     if (g) {
       if (guiding(t)) return false;                            // 前の1発を誘導している間は撃てない
@@ -322,6 +326,7 @@ TK.combat = (function () {
       mark: t.ai && t.ai.target || null, part: t.ai && !t.ai.target && t.ai.part || null, err: t.ai ? t.ai.err.clone() : null, last: t.input.aim.clone() });     // 10秒は「ゲームの値」（戦場より長く飛ばさない）
     t.reload = t.reloadMax = t.spec.reload * (aiK(t) ? diff.reload : 1) * (t.skill ? t.skill.reload : 1);
     if (rapid) t.reload = t.reloadMax = rapid.reload * t.spec.reload / base0.reload;
+    if (isMulti(t)) { t.mainReload = t.mainMax = t.reload; t.gap = t.reload = t.reloadMax = SUB_GAP; }
     t.recoil = g ? 0 : rapid ? 0.3 : 1;
     // 砲身が建物や地面に食い込んでいるときは、そこで炸裂する
     const base = new V3(0, t.p.deck + t.p.gunY, t.p.tz).applyQuaternion(t.quat).add(t.pos);
@@ -373,6 +378,57 @@ TK.combat = (function () {
       m.reload = sp.reload * (aiK(t) ? diff.reload : 1);
       emit('subFire', t, pos, dir);
     }
+  }
+
+  // ------------------------------------------------ 多砲塔（spec.subs.manual）: 副砲塔も照準を追い、撃つたびに装填の済んだ砲から1門ずつ撃つ
+  const SUB_GAP = 0.3, isMulti = t => !!(t.spec.subs && t.spec.subs.manual);
+  // 副砲塔 m から照準 aim を撃つ向き（車体から見た角度）。bear: 射界に入っているか
+  function subAim(t, m, aim) {
+    const sp = t.spec.subs, pivot = new V3(m.x, m.y + sp.gun, m.z).applyQuaternion(t.quat).add(t.pos), at = aim.clone();
+    const tm = pivot.distanceTo(at) / sp.shell; at.y += 0.5 * G * tm * tm;
+    const local = at.sub(pivot).applyQuaternion(t.quat.clone().invert()), yaw = Math.atan2(local.x, local.z), pitch = Math.atan2(local.y, Math.hypot(local.x, local.z));
+    return { pivot, yaw, pitch, bear: Math.abs(wrap(yaw - m.c)) <= m.h && pitch >= -12 * DEG && pitch <= 25 * DEG };
+  }
+  function aimSubs(t, dt) {
+    t.mainReload -= dt; t.gap -= dt;
+    let next = t.mainReload, max = t.mainMax;
+    for (const m of t.subs) {
+      m.reload -= dt;
+      const a = subAim(t, m, t.input.aim), want = clamp(wrap(a.yaw - m.c), -m.h, m.h), now = wrap(m.ty - m.c);    // 射界の中だけを通って回る
+      m.ty = wrap(m.c + now + clamp(want - now, -SUB_TURN * dt, SUB_TURN * dt));
+      m.pitch = clamp(a.pitch, -12 * DEG, 25 * DEG);
+      m.aligned = a.bear && Math.abs(wrap(a.yaw - m.ty)) < 3 * DEG;
+      if (!m.mg && m.aligned && m.reload < next) { next = m.reload; max = m.max; }
+    }
+    t.reload = Math.max(0, t.gap, next); t.reloadMax = t.gap > next ? SUB_GAP : max;      // 画面と AI は「次の1発」までを見る
+  }
+  // 次に撃つ砲: 狙いが合っていて、いちばん前に装填が終わったもの。どれも合っていなければ主砲。副砲塔はその要素、主砲は null、無ければ undefined
+  function nextGun(t) {
+    let gun, r = 1e-9;
+    if (t.mainReload <= 0 && t.off < 0.05) { gun = null; r = t.mainReload; }
+    for (const m of t.subs) if (!m.mg && m.aligned && m.reload <= 0 && m.reload < r) { gun = m; r = m.reload; }
+    return gun === undefined && t.mainReload <= 0 ? null : gun;
+  }
+  function fireSub(t, m) {
+    const sp = t.spec.subs, base = TK.byId[t.id];          // 改造と乗員の分は、主砲と同じ割合で掛ける
+    m.reload = m.max = sp.reload * (aiK(t) ? diff.reload : 1) * (t.skill ? t.skill.reload : 1) * t.spec.reload / base.reload;
+    t.gap = t.reload = t.reloadMax = SUB_GAP;
+    const dir = new V3(Math.sin(m.ty) * Math.cos(m.pitch), Math.sin(m.pitch), Math.cos(m.ty) * Math.cos(m.pitch)).applyQuaternion(t.quat);
+    const pos = new V3(m.x, m.y + sp.gun, m.z).applyQuaternion(t.quat).add(t.pos).addScaledVector(dir, sp.muzzle);
+    const k = t.isPlayer || t.human ? 0.0015 : 0.004;
+    dir.x += (rand() - 0.5) * k; dir.y += (rand() - 0.5) * k; dir.z += (rand() - 0.5) * k;
+    const sec = { dmg: sp.dmg * t.spec.dmg / base.dmg, pen: sp.pen * t.spec.pen / base.pen, cal: sp.cal, rico: sp.rico, manual: true };      // manual: 人が狙って撃つ砲（陸上大和にも効く）
+    B.shells.push({ pos: pos.clone(), vel: dir.clone().normalize().multiplyScalar(sp.shell), from: t, sec, life: 4 });
+    emit('subFire', t, pos, dir);
+    return true;
+  }
+  // 画面の印: 砲ごとの装填の残り、照準が射界に入っているか、向き終わったか（主砲、副砲の順）。多砲塔でなければ null
+  function guns(t) {
+    if (!isMulti(t)) return null;
+    return [{ reload: t.mainReload, bear: true, aligned: t.off < 0.05 }].concat(t.subs.filter(m => !m.mg).map(m => {
+      const a = subAim(t, m, t.input.aim);
+      return { reload: m.reload, bear: a.bear, aligned: a.bear && Math.abs(wrap(a.yaw - m.ty)) < 3 * DEG };
+    }));
   }
 
   // ------------------------------------------------ 当たり判定
@@ -537,7 +593,7 @@ TK.combat = (function () {
         else if (tooNear(sh, point)) dud(sh, point);
         else if (grazed) { emit('impact', point, 'armor'); burst(sh, point, null); }
         else {
-          if (onShip) { if (sh.sec && !sh.sec.rapid) emit('impact', point, 'armor'); else TK.landship.applyHit(sh, ship, point); }
+          if (onShip) { if (sh.sec && !sh.sec.rapid && !sh.sec.manual) emit('impact', point, 'armor'); else TK.landship.applyHit(sh, ship, point); }
           else if (tank && !tank.dead) applyHit(sh, tank, hit, point);
           else emit('impact', point, tank ? 'armor' : 'ground');
           burst(sh, point, !onShip && tank && tank.team !== sh.from.team ? tank : null);   // 大和の部位には爆風を入れない
@@ -928,7 +984,7 @@ TK.combat = (function () {
       else move(t, dt);
       const off = layGun(t, dt);
       t.off = off;
-      if (t.subs) subs(t, dt, B.state === 'fight');
+      if (isMulti(t)) aimSubs(t, dt); else if (t.subs) subs(t, dt, B.state === 'fight');
       if (B.state !== 'fight') continue;
       if (t.spec.arty && t.ai) TK.foes.launch(t, off, B, rand, diff, emit);
       else if (t.ai && !t.spec.unarmed && !(B.yamato && t.team === 0 && TK.landship.aiFire(t, off))) aiFire(t, off);
@@ -941,6 +997,6 @@ TK.combat = (function () {
     judge();
   }
 
-  Object.assign(B, { shootDown, heroes, downed, modSpec, arty: [], start, update, fire, muzzlePoint, hitTank, canSee, expect, makeTank, makeOld, drive, move, layGun });
+  Object.assign(B, { shootDown, heroes, downed, modSpec, arty: [], start, update, fire, guns, muzzlePoint, hitTank, canSee, expect, makeTank, makeOld, drive, move, layGun });
   return B;
 })();

@@ -280,14 +280,13 @@ TK.game = (function () {
     const n = opt && opt.net, o = opt || {};
     if (n && n.role === 'guest' && n.reward === false) return;      // 同じパソコンの窓同士は保存が共通なので、部屋主の分だけ
     const mode = n ? (n.from || 'vs') : o.campaign ? 'campaign' : o.siege ? 'siege' : o.history ? 'history' : 'sandbox';
-    const name = o.campaign ? o.campaign.stage + 1 + '面 ' + TK.CAMPAIGN.STAGES[o.campaign.stage].name : o.history ? TK.HISTORY[o.history.battle].name
-      : o.siege ? '迎撃戦 ' + (o.siege.fixed ? '難易度 ' : 'ゲージ ') + o.siege.gauge : n && !n.from ? n.title : 'サンドボックス';
-    TK.profile.start(TK.profile.MODES[mode] ? mode : 'sandbox', name, B.player.spec.id);
+    TK.profile.start(TK.profile.MODES[mode] ? mode : 'sandbox', B.player.spec.id);
   }
   function profileEnd() {
     if (!B.player || B.state === 'idle') return;
     const done = B.reason !== 'net' && (B.state === 'win' || B.state === 'lose');
-    TK.profile.end(done ? B.state : 'quit', B.kills, B.player.dealt, B.time);
+    const team = B.tanks.reduce((n, t) => n + (t.team === B.player.team ? t.kills || 0 : 0), 0);
+    TK.profile.end(done ? B.state : 'quit', B.kills, B.player.dealt, B.time, team);
   }
   function begin(opt) {
     profileEnd();
@@ -607,6 +606,10 @@ TK.game = (function () {
     const load = 1 - p.reload / p.reloadMax;
     $('fire').style.setProperty('--load', (load * 360) + 'deg');
     $('fire').classList.toggle('ready', p.reload <= 0);
+    // 多砲塔: 砲ごとの印（撃てる・装填中・その向きには撃てない）
+    const guns = !p.dead && !topAiming() && B.guns(p), gd = $('guns');
+    gd.hidden = !guns;
+    if (guns) gd.innerHTML = guns.map((x, i) => '<i class="' + (!x.bear ? 'no' : x.reload <= 0 && x.aligned ? 'on' : '') + '">' + (i ? '45' : '76') + '</i>').join('');
     const msl = p.spec.atgm, flying = msl && B.shells.some(s => s.from === p && s.guide), moving = msl && Math.abs(p.v) > 0.5;
     $('fireText').textContent = flying ? '誘導中' : p.reload > 0 ? p.reload.toFixed(1) : moving ? '停車' : '発射';
     // 砲が今向いている先

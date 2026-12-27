@@ -31,6 +31,7 @@ TK.netUI = (function () {
     document.body.appendChild(bar);
     setInterval(() => {
       sync();
+      TK.siegeUI.refresh();
       bar.hidden = !(S.role && box.hidden && !document.body.classList.contains('playing'));
       const guests = S.players.slice(1), ready = S.role === 'host' && guests.length ? '・準備 ' + guests.filter(p => p.ready).length + '/' + guests.length : '';
       if (!bar.hidden) bar.textContent = '通信の部屋 ' + S.room + '（' + S.players.length + '人' + ready + '）― 部屋へ戻る';

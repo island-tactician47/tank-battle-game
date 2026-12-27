@@ -141,6 +141,7 @@ body.playing #rotate.show{display:block;bottom:auto;top:96px}
 .sSide th{text-align:left;opacity:.85}
 .sSide u{text-decoration:none;opacity:.6}
 .sSide u.up{color:#7fe06a;opacity:1}.sSide u.down{color:#ff7a68;opacity:1}
+#siege [data-act="go"]:disabled,#siege [data-act="fixed"]:disabled{opacity:.45;cursor:default}
 .sSide .cGo{margin:4px 0 0;padding:7px;font-size:14px;width:100%;position:sticky;bottom:-8px}
 .sSide .cGo:disabled{background:#3b3330;border-color:#77706b;color:#cfc8c2;opacity:1}
 /* 横にした電話では見出しを詰めて、店の一覧と詳細が1画面に入るようにする */
@@ -229,3 +230,5 @@ body.playing #menuSound{display:none}
 #profBtn{position:absolute;right:calc(14px + env(safe-area-inset-right));top:calc(56px + env(safe-area-inset-top));pointer-events:auto}
 #profBox .pfSum{display:flex;flex-wrap:wrap;gap:6px}#profBox .pfSum div{background:rgba(255,255,255,.07);border-radius:8px;padding:4px 10px}#profBox .pfSum small{display:block;font-size:11px;opacity:.75}
 #profBox h4{margin:12px 0 4px}#profBox table{width:100%;border-collapse:collapse;font-size:12px}#profBox th,#profBox td{text-align:left;padding:2px 6px;border-bottom:1px solid rgba(255,255,255,.12)}#profBox .pfNote{font-size:11px;opacity:.7;margin-top:8px}
+#guns{position:fixed;left:50%;top:calc(50% + 26px);transform:translateX(-50%);display:flex;gap:4px;pointer-events:none}#guns[hidden]{display:none}
+#guns i{font:700 10px/1 sans-serif;padding:2px 4px;border-radius:3px;background:rgba(0,0,0,.55);color:#e8b53a;border:1px solid #e8b53a}#guns i.on{color:#7fe06a;border-color:#7fe06a}#guns i.no{color:#8a8a8a;border-color:#666;opacity:.7}

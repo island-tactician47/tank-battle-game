@@ -42,6 +42,14 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
   Object.assign(list[list.length - 1], { proto: true, crusher: true, down: [6, 3, 1.5], baseHp: 500, fixDmg: 260, fixReload: 30,
     subs: Object.assign({ dmg: 45, pen: 260, cal: 155, reload: 4, rico: 80 }, SUBS) });
 
+  // 多砲塔重戦車。キャンペーンを全部クリアした報酬だけ（proto）。subs.manual: 撃つたびに装填の済んだ砲から1門ずつ撃つ
+  //  mounts は [x, y, z, 射界の中心(度), 左右の振れ幅(度), 形]。右が -x。前右と後左が45mm砲、前左と後右は機銃塔（飾り）
+  T('t35', 'su', 'ww2', 1935, 'T-35 多砲塔重戦車', 9.72, 3.2, 3.43, 30, 1.3, 14,
+    { n: 8, wr: 0.24, rr: 4, tt: 'cast', ts: [2.0, 2.2, 0.8], tz: 0, color: 0x4d5a36 });
+  Object.assign(list[list.length - 1], { proto: true, subs: { manual: true, mg: 't35_mg', gun: 0.34, muzzle: 1.9, mounts: [
+    [-0.65, 1.75, 2.15, -65, 95, 't35_45'], [0.65, 1.75, -2.25, 115, 95, 't35_45'],
+    [0.72, 1.75, 3.2, 60, 100, 't35_mg'], [-0.72, 1.75, -3.25, -120, 100, 't35_mg']] } });
+
   T('m4', 'us', 'ww2', 1942, 'M4A3 シャーマン', 5.9, 2.62, 2.74, 42, 2.8, 30,
     { n: 6, wr: 0.27, rr: 3, bogie: 1, tt: 'cast', ts: [2.2, 1.85, 0.82], tz: 0.25, high: 1, star: 1, color: USG });
   T('m26', 'us', 'ww2', 1945, 'M26 パーシング', 6.33, 3.51, 2.78, 40, 4.6, 24,
@@ -403,4 +411,7 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
   TK.TANKS = list.filter(t => !t.hist && !t.foe && !t.shopOnly);
   TK.FOE_TANKS = list.filter(t => t.foe);
   TK.byId = Object.fromEntries(list.map(t => [t.id, t]));
+  // T-35 の副砲塔の 45mm 20K は、BT-5 の砲と同じ数値
+  const k20 = TK.byId.bt5;
+  Object.assign(TK.byId.t35.subs, { dmg: k20.dmg, pen: k20.pen, cal: k20.cal, rico: k20.rico, reload: k20.reload, shell: k20.shell });
 })();

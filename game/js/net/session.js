@@ -101,10 +101,12 @@ TK.net.session = (function () {
     const opt = TK.modes.coop.wrap(base, S.players, S.setup.fill);
     return typeof opt === 'string' ? opt : deliver(opt);
   }
+  // 出撃の準備がまだの参加者の名前（部屋主のときだけ）
+  const waiting = () => S.role === 'host' ? S.players.slice(1).filter(p => !p.ready).map(p => p.name) : [];
   function deliver(opt) {
     if (S.preparing) return '前の出撃の準備中です';
-    const wait = S.players.slice(1).filter(p => !p.ready);
-    if (wait.length) return '出撃の準備ができていない人がいます: ' + wait.map(p => p.name).join('・') + '（部屋の画面で「出撃準備完了」を押してもらってください）';
+    const wait = waiting();
+    if (wait.length) return '出撃の準備ができていない人がいます: ' + wait.join('・') + '（部屋の画面で「出撃準備完了」を押してもらってください）';
     opt.round = Math.floor(Math.random() * 1e9) + 1;      // どの戦いの入力かを見分ける番号
     const send = () => { for (const p of S.players) p.ready = false; lobby(); S.link.send({ type: 'start', opt }); tell('start', opt); };      // 準備完了は1戦ごと
     // 読めない車両の置き換えは、配る前にホストで済ませる（ゲストと顔ぶれをそろえる）
@@ -152,7 +154,7 @@ TK.net.session = (function () {
       if (r.f) { C.writeInput(t.input, r.f); r.f = null; r.k = r.q; r.n = 0; }       // どの入力を何コマ使ったか（ゲストの先読みの答え合わせ用）
       // 装填中に届いた「撃つ」は捨てる: ゲストが自分の発射をまだ知らない間（通信の遅れ）の押下なので、残すと装填後に勝手に撃つ
       if (t.dead) r.fire = false;
-      if (r.fire && t.reload <= 0) { t.input.fire = true; r.fire = false; } else if (t.reload > 0.2) r.fire = false;
+      if (r.fire && t.reload <= 0) { t.input.fire = true; r.fire = false; } else if (t.reload > (t.spec.subs && t.spec.subs.manual ? 0 : 0.2)) r.fire = false;      // 多砲塔は次の砲がすぐ撃てるので、残すと1回の押下で2門出る
       if (B.state === 'fight' && (r.at ? clock - r.at > LOST_SEC : clock > 15)) lost(peer);      // 始めは読み込みを待つ
     }
     step(dt);
@@ -273,7 +275,7 @@ TK.net.session = (function () {
       const t = tankOf(r[0]); if (!t) continue;
       t.hp = r[12]; t.dead = !!(r[13] & 1); t.turretOff = !!(r[13] & 2); t.gone = !!(r[13] & 4); t.hidden = !!(r[13] & 8); t.cut = r[13] & 16 ? 'L' : r[13] & 32 ? 'R' : null;
       t.reload = r[14]; t.recoil = r[15]; t.kills = r[18];
-      if (t.subs && r[21]) t.subs.forEach((m, i) => { m.ty = r[21][i * 2]; m.pitch = r[21][i * 2 + 1]; });      // 副砲の向き
+      if (t.subs && r[21]) { t.subs.forEach((m, i) => { m.ty = r[21][i * 3]; m.pitch = r[21][i * 3 + 1]; m.reload = r[21][i * 3 + 2]; }); t.mainReload = r[22]; }      // 副砲の向きと装填
       if (t === B.player && !t.dead && m.ack && m.ack[S.me]) { serverMine = { r, ack: m.ack[S.me] }; continue; }
       t.v = r[11]; t.trackL = r[16]; t.trackR = r[17]; t.off = r[19];
       (t.hist || (t.hist = [])).push({ at: clock, r });
@@ -353,5 +355,5 @@ TK.net.session = (function () {
 
   addEventListener('pagehide', () => { if (S.link) S.link.send({ type: 'bye' }); });   // 閉じたり読み込み直したりしたら、部屋の名簿から抜ける
 
-  return { state: S, host, join, leave, setSetup, pick, setTeam, start, launch, began, endGame, MAX_PLAYERS };
+  return { state: S, host, join, leave, setSetup, pick, setTeam, start, launch, waiting, began, endGame, MAX_PLAYERS };
 })();

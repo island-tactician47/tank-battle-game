@@ -37,9 +37,17 @@ TK.campaign = (function () {
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(s)); return true; } catch (e) { return false; /* 保存できない環境では、そのまま続ける */ } }
   function replace(next) { s = next; return save(); }        // 引き継ぎコードの読み込み
+  const REWARD = 't35';                                     // キャンペーンを全部クリアすると車庫にもらえる車両
+  function claim() {
+    const st = state();
+    if (st.cleared < D.STAGES.length || st.garage.some(g => g.id === REWARD)) return false;
+    st.garage.push({ uid: 'g' + st.next++, id: REWARD }); save(); return true;
+  }
   function reset() {
     if (s && TK.zukan) TK.zukan.sync();
+    const had = !!s && s.garage.some(g => g.id === REWARD);
     s = fresh();
+    if (had) s.garage.push({ uid: 'g' + s.next++, id: REWARD });      // クリア報酬は、やり直しても残す
     // 史実モード全クリアの限定車両は、キャンペーンをやり直しても車庫に残す（二度は配らないので、消すと取り戻せない）
     if (TK.history && TK.history.state().gift) s.garage.push({ uid: 'g' + s.next++, id: TK.history.GIFT });
     save(); return s;
@@ -60,7 +68,7 @@ TK.campaign = (function () {
   }
   function buy(id) {
     const st = state(), p = D.PRICE[id];
-    if ((TK.byId[id] || {}).proto) return '史実モードの全クリア報酬で、買えません';
+    if ((TK.byId[id] || {}).proto) return id === REWARD ? 'キャンペーンの全クリア報酬で、買えません' : '史実モードの全クリア報酬で、買えません';
     if (!TK.SHOP.card(id)) return '店にない車両です';
     // tier は飛ばせない: 買えるのは、持っている車両の最高 tier の1つ上まで
     const tier = TK.SHOP.tierOf(id);
@@ -140,8 +148,9 @@ TK.campaign = (function () {
     const me = mine.find(t => t.isPlayer);
     const rk1 = rankIndex(st.merit), joined = join(st);
     save();
-    return { joined, win, pay, base, dealt, myDealt: me ? me.dealt || 0 : 0, dmgPay, kills, myKills: me ? me.kills || 0 : 0, bonus, firstClear, crew, promoted: rk1 > rk0 ? D.RANKS[rk1].name : null, rank: D.RANKS[rk1].name, allClear: st.cleared >= D.STAGES.length };
+    const gift = claim();
+    return { gift, joined, win, pay, base, dealt, myDealt: me ? me.dealt || 0 : 0, dmgPay, kills, myKills: me ? me.kills || 0 : 0, bonus, firstClear, crew, promoted: rk1 > rk0 ? D.RANKS[rk1].name : null, rank: D.RANKS[rk1].name, allClear: st.cleared >= D.STAGES.length };
   }
 
-  return { load, save, replace, reset, state, rank, nextRank, tankOf, holder, buy, sell, assign, level, team, battleOpt, unlocked, finish, KEY };
+  return { REWARD, claim, load, save, replace, reset, state, rank, nextRank, tankOf, holder, buy, sell, assign, level, team, battleOpt, unlocked, finish, KEY };
 })();

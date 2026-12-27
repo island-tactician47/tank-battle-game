@@ -441,7 +441,7 @@ TK.models = (function () {
     return g;
   }
   // 部品の原点の高さ: 車体 0、砲塔 deck、砲と砲身 deck+gunY
-  const decodeAll = (data, m) => Object.fromEntries(PARTS.map((k, i) => [k, decode(data[k], [0, m.deck, m.deck + m.gunY, m.deck + m.gunY][i])]));
+  const decodeAll = (data, m) => Object.fromEntries(PARTS.map((k, i) => [k, decode(data[k], [m.base || 0, m.deck, m.deck + m.gunY, m.deck + m.gunY][i])]));
   // 詰め直して小さくした近景（tools/artifact.py）を、元の配列に戻す
   async function unpack(o) {
     if (!o.z) return o;
@@ -550,16 +550,19 @@ TK.models = (function () {
     v.hullMat = v.tread ? hm : null; v.paintMat = mat;
   }
   // 副砲（spec.subs）: TK.FAR の副砲の形を台座の位置に載せる。近景への差し替えは本体の4つだけ
-  let subGeo = null;
+  const subGeo = {};                                        // 形の名前ごと
   function addSubs(id, root, meshes) {
-    const s = TK.byId[id].subs, made = s && TK.FAR && TK.FAR[s.model];
-    if (!made) return null;
-    subGeo = subGeo || decodeAll(made.far, made.meta);
+    const s = TK.byId[id].subs;
+    if (!s || !TK.FAR || s.mounts.some(m => !TK.FAR[m[5] || s.model])) return null;
     const mat = material(TK.byId[id].m);
-    const part = k => { const m = new THREE.Mesh(subGeo[k], mat); m.castShadow = true; m.receiveShadow = true; return m; };
-    return s.mounts.map(([x, y, z]) => {
+    return s.mounts.map(mount => {
+      const [x, y, z, c] = mount, name = mount[5] || s.model;
+      // T-35 の副砲塔は、載る高さを渡して泥はねが付かないようにする（形は地面の高さで作ってある）
+      const geo = subGeo[name] || (subGeo[name] = decodeAll(TK.FAR[name].far, s.manual ? Object.assign({}, TK.FAR[name].meta, { deck: y, gunY: s.gun, base: y }) : TK.FAR[name].meta));
+      const part = k => { const m = new THREE.Mesh(geo[k], mat); m.castShadow = true; m.receiveShadow = true; return m; };
       const base = new THREE.Group(), tur = new THREE.Group(), gun = new THREE.Group();
       base.position.set(x, y, z); gun.position.y = s.gun;
+      if (s.manual && Math.abs(c) > 90) tur.rotation.y = Math.PI;          // 後ろの砲塔は後ろ向きが定位置
       const ms = [part('hull'), part('turret'), part('gun'), part('barrel')];
       meshes.push(...ms);                                   // 撃破の色・照準鏡で隠すのは本体と一緒
       gun.add(ms[2], ms[3]); tur.add(ms[1], gun); base.add(ms[0], tur); root.add(base);
