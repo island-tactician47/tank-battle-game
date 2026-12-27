@@ -34,6 +34,8 @@ TK.siegeUI = (function () {
     return '<p class="mGoal">' + TK.missions.KINDS.siege.goal + '</p>' +
       '<p class="dim">勝つとゲージが上がり、敵の数と質が増えて、もらえる勲章も増えます。負けたり途中で抜けたりすると少し下がります。敵の時代はゲージで決まり（自分の戦車は関係ありません）、上がるほど新しく強い戦車が混じります。</p>' +
       '<h4>出撃する隊（' + (1 + K.team().length) + '両）</h4>' + TK.campaignUI.seats(K.state()) +
+      '<h4>戦場</h4><div class="sNat">' + S.PLACES.map(([k, l]) => '<button data-act="where" data-v="' + k + '"' + (S.place() === k ? ' class="on"' : '') + '>' + l + '</button>').join('') + '</div>' +
+      '<p class="dim">駅前の地図は 出典: <a href="https://maps.gsi.go.jp/development/vt.html" target="_blank" rel="noopener" style="color:inherit">国土地理院ベクトルタイル</a> を加工して作成</p>' +
       '<button class="cGo" data-act="go">出撃</button>' +
       '<h4>難易度を選んで出撃</h4><p class="dim">その数字以上のゲージで勝つと選べるようになります。勲章と経験は入り、達人ゲージは変わりません。</p>' +
       '<div class="sNat">' + S.LEVELS.map(l => '<button data-act="fixed" data-v="' + l + '"' + (S.won() >= l ? '>難易度 ' + l : ' disabled>🔒 ' + l) + '</button>').join('') + '</div>';
@@ -169,6 +171,7 @@ TK.siegeUI = (function () {
     else if (a === 'kind') kind = v;
     else if (a === 'pick') msel = v;
     else if (a === 'nat') nat = v;
+    else if (a === 'where') S.place(v);
     else if (a === 'go') { close(); TK.game.start(S.battleOpt()); return; }
     else if (a === 'fixed') { close(); TK.game.start(S.battleOpt({ level: +v })); return; }
     else if (a === 'trade') { r = S.trade(v); if (typeof r !== 'string') note = TK.byId[v].name + ' を車庫に入れました。出撃の画面で乗る人を選べます。'; }

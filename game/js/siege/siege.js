@@ -112,7 +112,9 @@ TK.siege = (function () {
 
   // ---- 敵の編成。地形を先に決め、その地形に出せる組み合わせだけを引く（装輪戦車は市街と草原、列車は草原と砂漠）
   const STAGES = ['plain', 'town', 'desert', 'snow', 'forest'];
-  const WHEEL_OK = { plain: 1, town: 1 }, TRAIN_OK = { plain: 1, desert: 1 };
+  const WHEEL_OK = { plain: 1, town: 1, takasaki: 1, isesaki: 1 }, TRAIN_OK = { plain: 1, desert: 1 };
+  // 輸送部隊のトラックは戦場の中央を縦にまっすぐ走る。駅前の2戦場はそこに建物があるので出さない
+  const CONVOY_OK = { plain: 1, town: 1, desert: 1, snow: 1, forest: 1 };
   //  keep: 解禁の後は、段階が上がっても候補に残す
   const OLD_MIN_SHARE = 0.8;          // 旧式の大群: 冷戦＋現代の割合がこれを超えるゲージから（今の表では150より上）
   const CONVOY = { trucks: 3, escort: 1.6 };                // 輸送部隊: トラックの両数・護衛は通常の波の何倍か
@@ -132,7 +134,7 @@ TK.siege = (function () {
   const COMPS = {
     tank: { name: '戦車の群れ', tier: 0 },
     charge: { name: '突撃', tier: 1, keep: true },
-    convoy: { name: '輸送部隊', tier: 2, keep: true },
+    convoy: { name: '輸送部隊', tier: 2, keep: true, ok: s => CONVOY_OK[s] },
     spg: { name: '戦車と自走砲', tier: 2 },
     rocket: { name: 'ロケット砲車の支援', tier: 3 },
     barrage: { name: '砲撃', tier: 3, keep: true },
@@ -248,13 +250,19 @@ TK.siege = (function () {
   const lineUp = () => [{ who: 'player', uid: K.state().player }].concat(K.team().map(c => ({ who: c, uid: c.tank })));
   // 固定の難易度: そのゲージ以上の戦いに一度勝つと、いつでも遊べる（達人ゲージは動かない）
   const LEVELS = [100, 200, 300];
+  // 戦場を選んだとき（実在の駅前。field/city_gunma.js）。空ならおまかせ。やり直しでも同じ戦場になる
+  const PLACES = [['', 'おまかせ'], ['takasaki', '高崎駅西口'], ['isesaki', '伊勢崎駅南口']];
+  let where = '';
+  const place = v => { if (v !== undefined) where = PLACES.some(p => p[0] === v) ? v : ''; return where; };
   const won = () => K.state().siegeWon || 0;
   function battleOpt(forced) {
     settle();
     const st = K.state(), team = K.team(), me = K.tankOf(st.player), seed = Math.floor(Math.random() * 1e9) + 1;
     let s = seed % 2147483646 + 1; const rand = () => (s = s * 48271 % 2147483647) / 2147483647; rand(); rand();
     const fixed = !!(forced && forced.level), level = fixed ? forced.level : st.gauge;
-    const stage = (forced && forced.stage) || STAGES[Math.floor(rand() * STAGES.length)];
+    // おまかせ: 駅前の戦場（高崎・伊勢崎）の出る確率は、ほかの戦場の半分
+    const auto = () => { const list = STAGES.concat(STAGES, PLACES.slice(1).map(p => p[0])); return list[Math.floor(rand() * list.length)]; };
+    const stage = (forced && forced.stage) || where || auto();
     let waves = makeWaves(level, stage, rand, fixed);
     if (TK.stock) waves = TK.stock.swapWaves(waves, seed);            // 一部の敵を、同じ時代で戦力の近い在庫の車両に置き換える
     return {
@@ -304,6 +312,6 @@ TK.siege = (function () {
   // 改造に使った勲章の合計と、売ったときに戻る数（半分・端数は切り捨て）
   const spent = g => Object.keys(UPGRADES).reduce((n, k) => n + priceOf(0, level(g, k)), 0);
   const refund = g => Math.floor(spent(g) / 2);
-  return { RATE, exchange, exchangeOpen, BOSS, bossStats, claim, catchBase, LEVELS, won, spent, refund, needs, released, GAUGE, UPGRADES, BREAK_AT, pct, LEVEL_LIMIT, maxOf, move, costOf, priceOf, STAGES, COMPS, TIER_NAME, limited, medalShop, price, gauge, medals, tier, tierCap, trade, level, upgrade, makeWaves, mixAt, settle, battleOpt, begin, finish };
+  return { PLACES, place, RATE, exchange, exchangeOpen, BOSS, bossStats, claim, catchBase, LEVELS, won, spent, refund, needs, released, GAUGE, UPGRADES, BREAK_AT, pct, LEVEL_LIMIT, maxOf, move, costOf, priceOf, STAGES, COMPS, TIER_NAME, limited, medalShop, price, gauge, medals, tier, tierCap, trade, level, upgrade, makeWaves, mixAt, settle, battleOpt, begin, finish };
 })();
 

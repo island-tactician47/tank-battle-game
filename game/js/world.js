@@ -54,7 +54,7 @@ TK.world = (function () {
     if (map) { obstacles = TK.hmap.setup(map); trees = TK.hmap.trees(rnd); HALF = TK.hmap.data.half; return; }
     const spawnClear = (x, z) => Math.abs(z) < HALF - 72 || Math.abs(x) > 70;
     function free(x, z, r) { return obstacles.every(o => Math.abs(o.x - x) > o.hx + r || Math.abs(o.z - z) > o.hz + r); }
-    if (stage.town) { city = TK.city.layout(rnd, HALF); obstacles = city.obstacles; }
+    if (stage.town) { city = (stage.cityMap ? TK.cityMaps[stage.cityMap] : TK.city).layout(rnd, HALF); obstacles = city.obstacles; }
     if (stage.clearings) for (let i = 0; i < Math.round(7 * area); i++) clearings.push({ x: (rnd() - 0.5) * 1.5 * HALF, z: (rnd() - 0.5) * 1.1 * HALF, r: 18 + rnd() * 22 });
     clearings.push({ x: 0, z: 50 - HALF, r: 40 }, { x: 0, z: HALF - 50, r: 40 });       // 出撃の場所は木を少なく
     let n = 0, guard = 0;
@@ -190,6 +190,19 @@ TK.world = (function () {
     if (hm() && TK.hmap.blocked(x, z, r)) return true;
     return obstacles.some(o => !o.low && !o.ghost && Math.abs(o.x - x) < o.hx + r && Math.abs(o.z - z) < o.hz + r);
   }
+  // (x, z) にいちばん近い、戦車を置ける場所（近い順に輪を広げて探す）。車両を出すときの最後の手段
+  //  ok: 追加の条件。合う場所が無ければ、建物に当たらないことを優先する
+  function freeSpot(x, z, r, ok) {
+    const lim = HALF - 4 - r, fit = v => Math.max(-lim, Math.min(lim, v));
+    let any = null;
+    for (let d = 0; d < HALF * 2; d += 4) for (let a = 0; a < 32; a++) {
+      const px = fit(x + Math.sin(a / 16 * Math.PI) * d), pz = fit(z + Math.cos(a / 16 * Math.PI) * d);
+      if (blocked(px, pz, r)) continue;
+      if (!ok || ok(px, pz)) return [px, pz];
+      if (!any) any = [px, pz];
+    }
+    return any || [fit(x), fit(z)];
+  }
 
   // ------------------------------------------------ 表示
   let group = null, treeMesh = null, debrisMat = null;
@@ -256,7 +269,7 @@ TK.world = (function () {
       const w = new THREE.Mesh(new THREE.PlaneGeometry(HALF * 2.2, HALF * 2.2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: lin(0x46564c), roughness: 0.15, metalness: 0.2, transparent: true, opacity: 0.82 }));
       w.position.y = WATER; w.receiveShadow = true; group.add(w);
     }
-    if (city) debrisMat = TK.city.build(group, city, height, lin);
+    if (city) debrisMat = (stage.cityMap ? TK.cityMaps[stage.cityMap] : TK.city).build(group, city, height, lin);
     if (hm()) TK.hmapView.build(group, height, lin);
 
     const rockMat = new THREE.MeshStandardMaterial({ color: lin(stage.rock), roughness: 1, flatShading: true });
@@ -410,5 +423,5 @@ TK.world = (function () {
     trees = trees.filter(t => Math.abs(t.z - z) > w + 1);
   }
 
-  return { addCover, removeCover, breakIt, clearBand, get HALF() { return HALF; }, WATER, generate, build, height, slow, onRoad, pathX, rayObstacles, rayGround, rayWorld, rayShell, rayTrees, pierce, pushOut, blocked, crush, get stage() { return stage; }, get obstacles() { return obstacles; } };
+  return { addCover, removeCover, breakIt, clearBand, get HALF() { return HALF; }, WATER, generate, build, height, slow, onRoad, pathX, rayObstacles, rayGround, rayWorld, rayShell, rayTrees, pierce, pushOut, blocked, freeSpot, crush, get stage() { return stage; }, get obstacles() { return obstacles; } };
 })();

@@ -179,7 +179,11 @@ TK.missions = (function () {
   function place(t, x, z, heading) {
     const W = TK.world, rand = api.rand;
     let px = x, pz = z;
-    for (let i = 0; i < 40 && (W.blocked(px, pz, 4) || B.tanks.some(o => o !== t && Math.hypot(o.pos.x - px, o.pos.z - pz) < 8)); i++) { px = x + (rand() - 0.5) * 30; pz = z + (rand() - 0.5) * 20; }
+    // 迎撃戦は spawnAt（combat.js）と同じ探し方。ほかの任務は、狙った場所からずらしすぎない
+    const siege = M.kind === 'siege', r = siege ? Math.max(4, t.radius) : 4, lead = B.lead;
+    const taken = (a, b) => B.tanks.some(o => o !== t && Math.hypot(o.pos.x - a, o.pos.z - b) < 8) || siege && t.team === 1 && !!lead && Math.hypot(lead.pos.x - a, lead.pos.z - b) < 100;
+    for (let i = 0; i < (siege ? 120 : 40) && (W.blocked(px, pz, r) || taken(px, pz)); i++) { const k = siege ? 1 + Math.max(0, i - 10) / 30 : 1; px = x + (rand() - 0.5) * 30 * k; pz = z + (rand() - 0.5) * 20 * k; }
+    if (siege && (W.blocked(px, pz, r) || taken(px, pz))) [px, pz] = W.freeSpot(px, pz, r, (a, b) => !taken(a, b));
     t.pos.set(px, W.height(px, pz), pz); t.heading = heading; t.v = 0;
     if (t.ai) t.ai.last.set(px, 0, pz);
   }

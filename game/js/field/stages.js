@@ -9,6 +9,9 @@ TK.STAGES = {
   town: { name: '市街地', sky: 0xa4adb3, fog: [110, 480], sun: 0xe8e0d4, low: 0x58554d, high: 0x69655b, rock: 0x77736b, amp: 1.0, town: 1, rocks: 0, trees: 40, leaf: 0x4b5a30, ground: 'dirt', grass: 300 },
   desert: { name: '砂漠', sky: 0xd9c9a4, fog: [160, 700], sun: 0xffe9bc, low: 0xb39460, high: 0xd6bb82, rock: 0x93764f, amp: 5.0, rocks: 60, trees: 0, leaf: 0, ground: 'sand', dunes: 1, paths: 1, soft: 1, track: 0x6e5a3c },
   snow: { name: '雪原', sky: 0xbfcbd6, fog: [100, 460], sun: 0xe8eefc, low: 0xcfd6de, high: 0xf2f5f8, rock: 0x6f737a, amp: 4.5, rocks: 30, trees: 180, leaf: 0x34493c, ground: 'snow', snowy: 1, paths: 1, soft: 1 },
+  // 迎撃戦の実在の駅前（field/city_gunma.js）。cityMap があると市街地の配置をそこから取る。ほかのモードのステージには出さない
+  takasaki: { name: '高崎駅西口', hidden: 1, cityMap: 'takasaki', sky: 0xa9b6c2, fog: [150, 560], sun: 0xeee6d6, low: 0x5a5852, high: 0x66635c, rock: 0x77736b, amp: 0.3, town: 1, rocks: 0, trees: 90, leaf: 0x4b5a30, ground: 'dirt', grass: 0 },
+  isesaki: { name: '伊勢崎駅南口', hidden: 1, cityMap: 'isesaki', sky: 0xa9b6c2, fog: [150, 560], sun: 0xeee6d6, low: 0x5a5852, high: 0x66635c, rock: 0x77736b, amp: 0.3, town: 1, rocks: 0, trees: 110, leaf: 0x4b5a30, ground: 'dirt', grass: 0 },
   // 草原と市街地は 2026-12-23 に暗め・くすんだ色へ
   // 16面（列車砲ドーラ）専用の谷。hidden はメニューのステージに出さない。valley は谷の半分の幅（手前 w0、奥 w1）
   valley: { name: '要塞の谷', hidden: 1, valley: { z0: -190, w0: 95, z1: 70, w1: 44 }, sky: 0x9aa4ae, fog: [240, 900], sun: 0xf2ead8, low: 0x55583c, high: 0x77705a, rock: 0x6c675c, amp: 0.7, rocks: 0, trees: 0, leaf: 0, ground: 'dirt', grass: 700 },

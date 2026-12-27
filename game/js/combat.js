@@ -681,7 +681,11 @@ TK.combat = (function () {
   function spawnAt(id, team, x, z, heading, isPlayer) {
     let px = x, pz = z;
     const r = radiusOf(TK.byId[id]), room = o => r > 4.5 || o.radius > 4.5 ? r + o.radius : 8;
-    for (let i = 0; i < 40 && (W.blocked(px, pz, Math.max(4, r)) || B.tanks.some(o => Math.hypot(o.pos.x - px, o.pos.z - pz) < room(o))); i++) { px = x + (rand() - 0.5) * 40; pz = z + (rand() - 0.5) * 20; }
+    // 迎撃戦: 大きい建物の中に出ないように、外れたら探す範囲を広げる。敵は隊から100m以上離す
+    const siege = cfg.mission === 'siege', min = Math.max(4, r);
+    const taken = (x, z) => B.tanks.some(o => Math.hypot(o.pos.x - x, o.pos.z - z) < room(o)) || siege && team === 1 && !!B.lead && Math.hypot(B.lead.pos.x - x, B.lead.pos.z - z) < 100;
+    for (let i = 0; i < (siege ? 120 : 40) && (W.blocked(px, pz, min) || taken(px, pz)); i++) { const k = siege ? 1 + Math.max(0, i - 10) / 30 : 1; px = x + (rand() - 0.5) * 40 * k; pz = z + (rand() - 0.5) * 20 * k; }
+    if (siege && (W.blocked(px, pz, min) || taken(px, pz))) [px, pz] = W.freeSpot(px, pz, min, (a, b) => !taken(a, b));
     return makeTank(id, team, px, pz, heading, isPlayer);
   }
 
