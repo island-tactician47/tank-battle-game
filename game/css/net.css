@@ -4,7 +4,7 @@
 .netChips button{font-size:13px;padding:6px 12px}
 .netChips button.on{background:#6d7f35;border-color:#d8e59a;font-weight:700}
 .netForm{display:flex;flex-wrap:wrap;gap:10px;margin:8px 0}
-.netForm input,.netTurn input,#net select{font-size:14px;padding:6px;background:#1d221b;color:#eee;border:1px solid rgba(255,255,255,.3);border-radius:6px}
+.netForm input,.netTurn input{font-size:14px;padding:6px;background:#1d221b;color:#eee;border:1px solid rgba(255,255,255,.3);border-radius:6px}
 .netForm input{width:9em}
 .netJoin{background:#2f5f8a;border-color:#a8d4ff}
 .netPlayers li{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
@@ -12,3 +12,8 @@
 .netRed{background:#8a2f2f;border-color:#ffb0a8;font-size:12.5px;padding:4px 10px}
 .netTurn{max-width:520px;margin:8px 0}.netTurn label{display:flex;gap:8px;align-items:center;font-size:13px}.netTurn input:not([type=checkbox]){flex:1}
 .netCheck{font-size:12.5px}.netTurnLine button{font-size:12px;padding:3px 10px}
+.netTank{display:flex;align-items:center;gap:8px;padding:4px 10px 4px 4px;text-align:left}
+.netTank img,.netPic img{width:88px;aspect-ratio:8/5;border-radius:5px;background:#93a0aa;object-fit:contain}
+.netTank small{opacity:.7;font-size:11px}
+.netPic{display:inline-flex}.netPic img{width:64px}
+.netTanks{margin:8px 0}

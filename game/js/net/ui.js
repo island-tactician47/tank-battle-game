@@ -39,19 +39,26 @@ TK.netUI = (function () {
 
   const garage = () => Array.from(new Set(TK.campaign.state().garage.map(g => g.id)), id => TK.byId[id]).filter(Boolean);
   const myTank = () => { const l = garage(), t = TK.game.sel.tank; return l.some(x => x.id === t) ? t : l[0].id; };
-  const tankSelect = (cur, act) => '<select data-act="' + act + '">' + garage().map(t => '<option value="' + t.id + '"' + (t.id === cur ? ' selected' : '') + '>' + esc(t.name) + '</option>').join('') + '</select>';
+  // 戦車は絵の付いたカードから押して選ぶ（塗った迷彩も出す）
+  let picking = false;
+  const camoOf = id => (TK.campaign.state().garage.find(g => g.id === id) || {}).camo;
+  const pic = (id, camo) => TK.camo.img(id, '', camo) || '<div class="noImg">画像なし</div>';
+  const tankButton = id => '<button class="netTank" data-act="tankOpen">' + pic(id, camoOf(id)) + '<b>' + esc(TK.byId[id].name) + '</b><small>' + (picking ? '閉じる' : '戦車を変える') + '</small></button>';
+  const tankCards = cur => !picking ? '' : '<div class="sCards netTanks">' + garage().map(t => '<div class="sCard' + (t.id === cur ? ' on' : '') + '"><button class="sPick" data-act="tankPick" data-v="' + t.id + '">' + pic(t.id, camoOf(t.id)) + '<b>' + esc(t.name) + '</b></button></div>').join('') + '</div>';
   function chips(act, items, cur, can) {
     return '<div class="netChips">' + items.map(([v, l]) => '<button data-act="' + act + '" data-v="' + v + '"' + (String(v) === String(cur) ? ' class="on"' : '') + (can ? '' : ' disabled') + '>' + l + '</button>').join('') + '</div>';
   }
 
   function draw() {
     const b = $('netBody');
+    if (TK.stock) TK.stock.loadImages(() => { if (!$('net').hidden) draw(); });   // 絵は読めてから描き直す（読めた後は呼ばれない）
     $('netMenu').textContent = S.role ? '部屋を出てメニューへ' : 'メニューへ';
     if (!S.role) {
       b.innerHTML = '<h4>つなぎ方</h4>' + chips('way', WAYS, form.kind, true) +
         (form.kind === 'peer' ? '<p class="dim">ホストが部屋を作り、部屋番号を友達に伝えて入ってもらいます。ホストの端末が戦いを計算します。会社や学校のネットワークなど、回線によってはつながらないことがあります。</p>'
           : '<p class="dim">同じパソコンで開いた2つのウィンドウを並べて遊びます（確認用）。タブを切り替えると隠れた方が止まるので、ウィンドウは並べてください。</p>') +
-        '<div class="netForm"><label>名前 <input data-act="name" maxlength="12" value="' + esc(form.name) + '"></label><label>部屋番号 <input data-act="room" maxlength="8" value="' + esc(form.room) + '"></label><label>戦車 ' + tankSelect(myTank(), 'tank0') + '</label></div>' +
+        '<div class="netForm"><label>名前 <input data-act="name" maxlength="12" value="' + esc(form.name) + '"></label><label>部屋番号 <input data-act="room" maxlength="8" value="' + esc(form.room) + '"></label></div>' +
+        tankButton(myTank()) + tankCards(myTank()) +
         (note ? '<p class="cNote">' + esc(note) + '</p>' : '') +
         (form.kind === 'peer' ? turnBox() : '') +
         '<div class="cRow"><button class="cGo" data-act="host">部屋を作る</button><button class="cGo netJoin" data-act="join">部屋に入る</button></div>';
@@ -82,10 +89,11 @@ TK.netUI = (function () {
     for (const p of S.players) {
       const mine = p.peer === S.me, t = TK.byId[p.tank];
       h += '<li><b>' + esc(p.name) + '</b>' + (p === S.players[0] ? '（ホスト）' : '') + (mine ? '（あなた）' : '') + '　' +
-        (mine ? tankSelect(p.tank, 'tank') : esc(t ? t.name : p.tank)) +
+        (mine ? tankButton(p.tank) : '<span class="netPic">' + pic(p.tank) + '</span>' + esc(t ? t.name : p.tank)) +
         (st.kind === 'vs-team' ? '　' + ((host || mine) ? '<button data-act="team" data-peer="' + p.peer + '" class="' + (p.team ? 'netRed' : 'netBlue') + '">' + (p.team ? '赤チーム' : '青チーム') + '</button>' : (p.team ? '赤チーム' : '青チーム')) : '') + '</li>';
     }
-    h += '</ul><div class="cRow">' + (host ? (vs ? '<button class="cGo" data-act="start">対戦に出撃</button>' : '') : '<span class="dim">部屋主の出撃を待っています</span>') + '<button data-act="leave">部屋を出る</button></div>';
+    const me = S.players.find(p => p.peer === S.me);
+    h += '</ul>' + (me ? tankCards(me.tank) : '') + '<div class="cRow">' + (host ? (vs ? '<button class="cGo" data-act="start">対戦に出撃</button>' : '') : '<span class="dim">部屋主の出撃を待っています</span>') + '<button data-act="leave">部屋を出る</button></div>';
     b.innerHTML = h;
   }
 
@@ -101,7 +109,7 @@ TK.netUI = (function () {
       '<div class="cRow"><button data-act="turnSave">保存</button><button data-act="turnClear">使わない</button></div></div>';
   }
   function click(e) {
-    const el = e.target.closest('[data-act]'); if (!el || el.tagName === 'SELECT' || el.tagName === 'INPUT') return;
+    const el = e.target.closest('[data-act]'); if (!el || el.tagName === 'INPUT') return;
     const act = el.dataset.act, v = el.dataset.v;
     note = '';
     if (act === 'open') { N.setSetup({ kind: '' }); close(); COOP.find(c => c[0] === v)[2]().open(); return; }
@@ -113,6 +121,8 @@ TK.netUI = (function () {
       (act === 'host' ? N.host : N.join)(form.room.trim(), me, form.kind);
     }
     if (act === 'leave') { TK.game.cancelNet(); N.leave(); }
+    if (act === 'tankOpen') picking = !picking;
+    if (act === 'tankPick') { TK.game.sel.tank = v; picking = false; if (S.role) N.pick({ tank: v }); }
     if (act === 'way') form.kind = v;
     if (act === 'turnOpen') turnOpen = true;
     if (act === 'turnSave' || act === 'turnClear') {
@@ -141,8 +151,6 @@ TK.netUI = (function () {
     if (act === 'turnPass') turn.pass = el.value;
     if (act === 'turnOnly') turn.only = el.checked;
     if (act === 'room') form.room = el.value;
-    if (act === 'tank0') TK.game.sel.tank = el.value;
-    if (act === 'tank') { TK.game.sel.tank = el.value; N.pick({ tank: el.value }); }
   }
   // 出撃: 配られた設定に「自分が誰か」を足して、いつもの戦いの画面で始める
   function go(opt) {
