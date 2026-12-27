@@ -220,7 +220,7 @@ body.playing #menuSound{display:none}
 .sSide img.camoPic{display:block}
 
 /* 通信の部屋を開いたまま、ほかの画面にいるときの帯 */
-#netBar{position:fixed;right:22px;top:6px;z-index:60;font-size:12px;padding:3px 10px;white-space:nowrap}
+#netBar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(6px + env(safe-area-inset-bottom));z-index:60;font-size:12px;padding:3px 10px;white-space:nowrap}
 
 /* 編成の画面の塗装の欄 */
 .paintBox{max-width:460px}.paintBox img.camoPic{display:block;width:100%;max-width:360px;border-radius:5px}

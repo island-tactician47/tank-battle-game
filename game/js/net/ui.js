@@ -34,7 +34,13 @@ TK.netUI = (function () {
       if (!bar.hidden) bar.textContent = '通信の部屋 ' + S.room + '（' + S.players.length + '人）― 部屋へ戻る';
     }, 300);
   }
-  function open(why) { if (typeof why === 'string') note = why; for (const id of ['menu', 'result', 'camp', 'hist', 'siege', 'sandbox']) $(id).hidden = true; $('net').hidden = false; draw(); }
+  function open(why) {
+    if (typeof why === 'string') note = why;
+    for (const id of ['menu', 'result', 'camp', 'hist', 'siege', 'sandbox']) $(id).hidden = true; $('net').hidden = false;
+    const me = S.role && S.players.find(p => p.peer === S.me);
+    if (me && !garage().some(t => t.id === me.tank)) N.pick({ tank: myTank() });   // お店で今の戦車を売ったとき
+    draw();
+  }
   function close() { $('net').hidden = true; }
 
   const garage = () => Array.from(new Set(TK.campaign.state().garage.map(g => g.id)), id => TK.byId[id]).filter(Boolean);
@@ -70,6 +76,8 @@ TK.netUI = (function () {
     if (S.status && S.status.text) h += '<p class="' + (S.status.state === 'error' ? 'cNote' : 'dim') + '">' + esc(S.status.text) + '</p>';
     if (!st) { b.innerHTML = h + (S.busy ? '' : '<p class="dim">部屋を探しています…（同じ部屋番号でホストが部屋を作っているか確かめてください）</p>') + '<div class="cRow"><button data-act="leave">部屋を出る</button></div>'; return; }
     const vs = !!st.kind;
+    // お店は部屋の全員が使える（自分の資金と勲章で、自分の車庫に買う）
+    h += '<h4>お店（買った戦車は、下の「戦車を変える」で選べる）</h4><div class="netChips"><button data-act="shop">現金の店</button><button data-act="medals">勲章ショップ</button></div>';
     if (host) {
       h += '<h4>みんなで遊ぶ（押すといつもの画面が開く。そこで出撃すると全員で始まる）</h4><div class="netChips">' + COOP.map(([m, l]) => {
         const locked = m !== 'campaign' && TK.campaign.state().cleared < TK.CAMPAIGN.UNLOCK[m];
@@ -113,6 +121,8 @@ TK.netUI = (function () {
     const act = el.dataset.act, v = el.dataset.v;
     note = '';
     if (act === 'open') { N.setSetup({ kind: '' }); close(); COOP.find(c => c[0] === v)[2]().open(); return; }
+    if (act === 'shop') { close(); TK.campaignUI.open('shop'); return; }
+    if (act === 'medals') { close(); TK.siegeUI.open('trade'); return; }
     if (act === 'menu') { TK.game.cancelNet(); N.leave(); close(); TK.game.toMenu(true); return; }
     if (act === 'host' || act === 'join') {
       const me = { name: form.name.trim() || 'プレイヤー', tank: myTank() };

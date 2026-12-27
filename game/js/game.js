@@ -233,6 +233,7 @@ TK.game = (function () {
     const what = opt || { tank: sel.tank };
     // 通信の部屋を開いている部屋主が出撃したら、部屋の全員の戦いにする（net 付きの設定は、配られて戻ってきたもの）
     const room = TK.net && TK.net.session.state;
+    if (opt && !opt.net && room && room.role === 'guest' && room.players.length > 1) { TK.netUI.open('部屋にいる間は、部屋主の出撃で始まります（自分だけで遊ぶときは部屋を出てください）'); return; }
     if (opt && !opt.net && room && room.role === 'host' && room.players.length > 1) {
       const why = TK.net.session.launch(opt);
       if (why || room.preparing) TK.netUI.open(why || '車両を読み込んでいます…');

@@ -7,7 +7,11 @@ TK.siegeUI = (function () {
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const stats = t => '貫徹 ' + t.pen + '・正面 ' + Math.round(t.armor[3]) + '・耐久 ' + t.hp + '・' + t.kmh + 'km/h・装填 ' + t.reload.toFixed(1) + '秒';
 
-  function open() {
+  // 迎撃戦がまだ開いていない人（通信の部屋から勲章ショップに来た人）には、出撃を出さない
+  const locked = () => K.state().cleared < TK.CAMPAIGN.UNLOCK.siege;
+  function open(t) {
+    if (t) tab = t;
+    if (locked() && tab === 'sortie') tab = 'trade';
     TK.siege.claim();                                 // 400 で勝ったことがある保存には、ここで超重戦車を渡す
     K.state();
     if (S.settle()) note = '前の戦いを途中で抜けたので、達人ゲージが下がりました';
@@ -20,7 +24,7 @@ TK.siegeUI = (function () {
     const g = S.gauge();
     return '<div class="cHead"><div><b class="rank">' + S.TIER_NAME[S.tier(g)] + '</b> 達人ゲージ ' + g + '／' + S.GAUGE.max + '<div class="merit"><em><i style="width:' + g / S.GAUGE.max * 100 + '%"></i></em></div></div>' +
       '<div class="money">勲章 ' + S.medals() + '</div></div>' +
-      '<div class="cTabs">' + [['sortie', '出撃'], ['trade', '勲章ショップ'], ['mod', '改造']].map(([k, l]) => '<button data-act="tab" data-v="' + k + '"' + (tab === k ? ' class="on"' : '') + '>' + l + '</button>').join('') + '</div>' +
+      '<div class="cTabs">' + [['sortie', '出撃'], ['trade', '勲章ショップ'], ['mod', '改造']].filter(t => t[0] !== 'sortie' || !locked()).map(([k, l]) => '<button data-act="tab" data-v="' + k + '"' + (tab === k ? ' class="on"' : '') + '>' + l + '</button>').join('') + '</div>' +
       (note ? '<p class="cNote">' + esc(note) + '</p>' : '');
   }
   // 交換所（資金 → 勲章）。勲章ショップと、キャンペーンの購入の画面に出す
