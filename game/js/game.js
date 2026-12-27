@@ -76,7 +76,7 @@ TK.game = (function () {
       W.build(scene);
       sun.color.setHex(W.stage.sun);
     };
-    B.on.spawn = t => {
+    const addView = t => {
       const v = TK.models.build(t.id);
       TK.models.loadNear(t.id);
       v.marker = marker(t);
@@ -84,6 +84,13 @@ TK.game = (function () {
       if (!t.isPlayer) { v.bar = hpBar(); v.root.add(v.bar); }   // 自分の耐久は左上に出ている
       views.set(t, v); scene.add(v.root);
       if (t.spec.naval) TK.missionView.naval(v);
+    };
+    B.on.spawn = addView;
+    // 復活: 焼けた表示を作り直す（spawn・remove は通信で配られるので、ここでは使わない）
+    B.on.revive = t => {
+      const v = views.get(t); if (v) { drop(v); views.delete(t); }
+      addView(t); if (t.camo) TK.models.paint(views.get(t), t.camo);
+      if (t.isPlayer) { spectate = null; say('復活した', 'pen'); if (!paused) C.lock(); }
     };
     B.on.remove = t => { const v = views.get(t); if (v) { drop(v); views.delete(t); } };
     const vol = p => Math.max(0, 1 - camera.position.distanceTo(p) / 320);
@@ -220,7 +227,7 @@ TK.game = (function () {
   }
   let bannerT = 0, missionT = 0, nextTip = '';
   // 負けた理由（任務ごと）
-  const REASON = { idle: '自分の砲弾が1発も当たっていない', lead: '隊長車がやられ、隊は撤退した', captured: '拠点を奪われた', absent: '拠点を守り切れなかった（拠点にいた時間が足りない）', convoy: 'トラックを2台失った', engineers: '工兵のトラックを失い、橋を落とせなかった', breach: '陣地を突破された', late: '時間切れ', surrounded: '退路を断たれ、包囲された', net: 'ホストとの通信が切れた' };
+  const REASON = { lives: '残機がなくなった（3回やられた）', idle: '自分の砲弾が1発も当たっていない', lead: '隊長車がやられ、隊は撤退した', captured: '拠点を奪われた', absent: '拠点を守り切れなかった（拠点にいた時間が足りない）', convoy: 'トラックを2台失った', engineers: '工兵のトラックを失い、橋を落とせなかった', breach: '陣地を突破された', late: '時間切れ', surrounded: '退路を断たれ、包囲された', net: 'ホストとの通信が切れた' };
   function banner(text, sec) { $('banner').textContent = text; $('banner').classList.add('show'); bannerT = sec; }
 
   // ------------------------------------------------ 開始と終了
@@ -490,6 +497,7 @@ TK.game = (function () {
     squadHud(p);
     const alive = B.alive || [1, 1];
     $('count').innerHTML = B.rules ? B.rules.hud(B) : B.mode === 'team' ? '<b class="good">味方 ' + alive[0] + '</b>　<b class="bad">敵 ' + alive[1] + '</b>' : 'ウェーブ ' + B.wave + '/' + B.waves + '　<b class="bad">敵 ' + alive[1] + '</b>　撃破 ' + B.kills;
+    if (B.lives != null) $('count').innerHTML += '　<b>残機 ' + B.lives + '</b>';
     const load = 1 - p.reload / p.reloadMax;
     $('fire').style.setProperty('--load', (load * 360) + 'deg');
     $('fire').classList.toggle('ready', p.reload <= 0);
@@ -508,6 +516,7 @@ TK.game = (function () {
     } else g.style.display = 'none';
     $('cross').style.display = p.dead ? 'none' : 'block';
     $('spectate').hidden = !(p.dead && B.state === 'fight');
+    if (p.dead) { const text = p.down > 0 ? 'やられた。復活まで ' + Math.ceil(p.down) + ' 秒' : '撃破された。味方の戦いを観戦中', n = $('spectate').firstChild; if (n.textContent !== text) n.textContent = text; }
     if (p.dead) C.unlock();                                    // 観戦中はメニューのボタンを押せるように
     document.body.classList.toggle('dead', p.dead);
     document.body.classList.toggle('scoped', C.state.scope && !p.dead);

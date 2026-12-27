@@ -58,8 +58,8 @@ TK.scenario = (function () {
     for (const t of B.tanks) {
       if (t.dorm && t.unit && M.t - t.born > t.unit.delay) t.dorm = false;
       const br = D.bridge;                                         // 橋の上の残骸（道の片付けは橋の上に届かない）
-      if (br && t.dead && !t.gone && t !== B.player && t !== B.lead && Math.abs(t.pos.x - br.x) < br.width + 3 && Math.abs(t.pos.z) < br.half + 14 && (t.wreckT = (t.wreckT || 0) + dt) > 6) { t.gone = true; api.emit('remove', t); }
-      if (t.dead && !t.gone && t !== B.player && t !== B.lead && (TK.hmap.roadDist(t.pos.x, t.pos.z) < 4 || nearGap(t.pos)) && (t.wreckT = (t.wreckT || 0) + dt) > 10) { t.gone = true; api.emit('remove', t); }
+      if (br && t.dead && !t.gone && t !== B.player && t !== B.lead && !t.human && Math.abs(t.pos.x - br.x) < br.width + 3 && Math.abs(t.pos.z) < br.half + 14 && (t.wreckT = (t.wreckT || 0) + dt) > 6) { t.gone = true; api.emit('remove', t); }
+      if (t.dead && !t.gone && t !== B.player && t !== B.lead && !t.human && (TK.hmap.roadDist(t.pos.x, t.pos.z) < 4 || nearGap(t.pos)) && (t.wreckT = (t.wreckT || 0) + dt) > 10) { t.gone = true; api.emit('remove', t); }
       const R = D.breach;                                          // 一度でも線を越えた敵は数え続ける
       if (R && t.team === 1 && !t.dead && !t.spec.fixed && (t.pos[R.axis || 'z'] - R.at) * R.dir > 0) t.broke = true;
     }
@@ -74,19 +74,19 @@ TK.scenario = (function () {
       }
     }
     const S = D.survive, lead = B.lead;                          // 守り切る面: 円の中にいた時間を数える
-    if (S && lead && !lead.dead && Math.hypot(lead.pos.x - S.x, lead.pos.z - S.z) < S.r) M.held += dt;
+    if (S && B.heroes().some(h => Math.hypot(h.pos.x - S.x, h.pos.z - S.z) < S.r)) M.held += dt;
     M.ringOn = !!(phaseNow().goto || S);
   }
   // 突破した敵の数（breach={axis:'x'|'z', at, dir, n}: at の線を dir の向きに越えた敵が、合わせて n 両で負け）
   const breached = () => B.tanks.filter(t => t.broke).length;
   function fieldJudge() {
     const D = TK.hmap.data, p = phaseNow(), lead = B.lead;
-    if (lead && lead.dead) return { state: 'lose', reason: 'lead' };
+    if (B.lives == null && lead && lead.dead) return { state: 'lose', reason: 'lead' };
     if (D.breach && breached() >= D.breach.n) return { state: 'lose', reason: 'breach' };
     if (M.phase === D.phases.length) {
       const g = p.goto;
       // 守り切る面では、敵がいなくなっても一度は陣地（円）に入ること（放っておいて味方だけで勝たないように）
-      if (g ? live().length <= (g.left || 0) && lead && Math.hypot(lead.pos.x - g.x, lead.pos.z - g.z) < g.r : !live().length && (!D.survive || M.held > 0)) return { state: 'win' };
+      if (g ? live().length <= (g.left || 0) && B.heroes().some(h => Math.hypot(h.pos.x - g.x, h.pos.z - g.z) < g.r) : !live().length && (!D.survive || M.held > 0)) return { state: 'win' };
     }
     // 守り切る面（survive={t, need, x, z, r}）: t 秒持ちこたえ、そのあいだに円（守る陣地）の中に合わせて need 秒いれば勝ち
     const S = D.survive;
@@ -190,7 +190,7 @@ TK.scenario = (function () {
   function truck(t) {
     const ai = t.ai, path = t.unit.path, lead = B.lead;
     ai.target = null;
-    t.waiting = !lead || lead.dead || lead.pos.distanceTo(t.pos) > NEAR || live().some(o => o.pos.distanceTo(t.pos) < 40);
+    t.waiting = !B.heroes().some(h => h.pos.distanceTo(t.pos) <= NEAR) || live().some(o => o.pos.distanceTo(t.pos) < 40);
     while (t.step < path.length && Math.hypot(path[t.step][0] - t.pos.x, path[t.step][1] - t.pos.z) < 6) t.step++;
     t.arrived = t.arrived || t.step >= path.length;
     if (t.waiting || t.arrived) { ai.goal.copy(t.pos); ai.face = t.heading; return; }
@@ -224,11 +224,11 @@ TK.scenario = (function () {
   // 爆破: 径間が落ち、その上にいた車両は川へ
   function blow() {
     const [g0, g1] = TK.hmap.gap(), b = bridge(), hit = [];
-    for (const t of B.tanks) if (!t.gone && Math.abs(t.pos.x - b.x) < b.width + 2 && t.pos.z > g0 - 2 && t.pos.z < g1 + 2) hit.push(t);
+    for (const t of B.tanks) if (!t.gone && !(t.down > 0) && Math.abs(t.pos.x - b.x) < b.width + 2 && t.pos.z > g0 - 2 && t.pos.z < g1 + 2) hit.push(t);
     BLASTER.pos = new V3(b.x, b.deck, (g0 + g1) / 2);
     TK.hmap.demolish();
     for (const t of B.tanks) { t.navMem = null; t.crossing = 0; }
-    for (const t of hit) { if (!t.dead) api.blast(t, BLASTER, t.hp + 999); t.gone = true; api.emit('remove', t); }
+    for (const t of hit) { if (!t.dead) api.blast(t, BLASTER, t.hp + 999); if (!t.human) { t.gone = true; api.emit('remove', t); } }
     api.emit('blast', new V3(b.x, b.deck, (g0 + g1) / 2));
   }
 
@@ -263,7 +263,7 @@ TK.scenario = (function () {
       }
     } else if (M.phase === 3) {
       const there = M.trucks.some(t => !t.dead && t.arrived);
-      if (there && lead && !lead.dead && Math.hypot(lead.pos.x - b.x, lead.pos.z - b.half) < NEAR) {
+      if (there && B.heroes().some(h => Math.hypot(h.pos.x - b.x, h.pos.z - b.half) < NEAR)) {
         if (!M.plant) api.emit('objective', '工兵が爆薬を運び始めた。離れるな');
         M.plant += dt;
         if (M.plant >= PLANT) next(4, '導火線に点火！');
@@ -275,7 +275,7 @@ TK.scenario = (function () {
   }
   function judge() {
     if (TK.hmap.data.phases) return fieldJudge();
-    if (B.lead && B.lead.dead) return { state: 'lose', reason: 'lead' };
+    if (B.lives == null && B.lead && B.lead.dead) return { state: 'lose', reason: 'lead' };
     if (M.after > 4) return { state: 'win' };
     if (M.phase === 3 && M.trucks.every(t => t.dead)) return { state: 'lose', reason: 'engineers' };
     return M.t > LIMIT && M.phase < 4 ? { state: 'lose', reason: 'late' } : null;

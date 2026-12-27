@@ -32,6 +32,7 @@ TK.net.codec = (function () {
   function take(B, obs0, extra) {
     const st = { s: B.state, w: B.winner, r: B.reason || '', wave: B.wave, waves: B.waves, time: r2(B.time), alive: B.alive || null };
     if (B.mission) st.ms = TK.missions.status();
+    if (B.lives != null) { st.lv = B.lives; st.dn = B.tanks.filter(t => t.down > 0).map(t => [t.nid, Math.ceil(t.down)]); }      // 残機と、復活までの秒数
     if (B.state !== 'fight') {      // 決着したら、ゲストが自分の報酬を計算するための数も送る（与ダメージ・迎撃戦の波）
       st.dl = B.tanks.filter(t => t.team === 0 && t.crew).map(t => [t.nid, r2(t.dealt || 0)]);
       if (B.mission) st.mw = B.mission.wave;

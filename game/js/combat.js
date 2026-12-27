@@ -65,6 +65,24 @@ TK.combat = (function () {
   function credit(t, from, dmg) {
     if (from && !t.dead && t.team !== from.team) from.dealt = (from.dealt || 0) + Math.max(0, Math.min(dmg, t.hp)) / t.spec.hp;
   }
+  // ---- 残機と復活（通信の協力だけ）
+  const REVIVE_SEC = 5;
+  // 生きている隊長車と、味方の人。偵察・撤退などの目標は、この誰か1人で達成できる
+  const heroes = () => B.tanks.filter(t => !t.dead && t.team === 0 && (t === B.lead || t.human));
+  const downed = () => B.tanks.filter(t => t.down > 0).length;
+  // やられた戦車を同じ物のまま直して、始めた場所へ戻す。そこに敵がいるときは、生きている味方のそばへ
+  function revive(t) {
+    const r = Math.max(4, t.radius), free = (x, z) => !B.tanks.some(o => o !== t && Math.hypot(o.pos.x - x, o.pos.z - z) < (o.team !== t.team && !o.dead ? 45 : t.radius + o.radius));
+    let x = t.home0.x, z = t.home0.z;
+    if (W.blocked(x, z, r) || !free(x, z)) {
+      const f = heroes()[0] || B.tanks.find(o => !o.dead && o.team === 0);
+      [x, z] = W.freeSpot(f ? f.pos.x : x, f ? f.pos.z - 12 : z, r, free);
+    }
+    Object.assign(t, { down: 0, dead: false, hp: t.spec.hp, turretOff: false, gone: false, v: 0, knock: null, wreckT: 0, reload: 1, lastHitBy: null, ownBlast: null });
+    t.input.throttle = t.input.steer = 0; t.input.fire = false;
+    t.pos.set(x, W.height(x, z), z); t.heading = t.home0.h; orient(t);
+    emit('revive', t);
+  }
   // 撃破の始末（直射・爆風で共通）
   function killed(t, from, turretOff) {
     credit(t, from, t.hp);                             // ダメージを経ずに撃破した分（残りの耐久）
@@ -75,6 +93,11 @@ TK.combat = (function () {
     }
     t.turretOff = turretOff;
     emit('kill', t, from);
+    // 通信の協力: 人の戦車は残機を使って復活する（残機は全員で共有。無い時にやられたら失敗）
+    if (B.lives != null && t.human && t.team === 0) {
+      if (B.lives > 0) { B.lives--; t.down = REVIVE_SEC; emit('objective', (t.vsName || t.spec.name) + ' がやられた　残機 ' + B.lives); }
+      else B.outOfLives = true;
+    }
     // 装甲列車は砲の車両が全部やられたら、機関車も撃破（戦える車両がなくなる）
     const T = B.train;
     if (T && t.spec.role === 'gun' && !T.loco.dead && T.guns.every(g => g.dead)) killed(T.loco, from, false);
@@ -501,7 +524,7 @@ TK.combat = (function () {
       if (o === t || o.gone) continue;
       const dx = t.pos.x - o.pos.x, dz = t.pos.z - o.pos.z, d = Math.hypot(dx, dz), min = (t.radius + o.radius) * 0.92;
       if (d < min && d > 1e-4) {
-        if (s.crusher && o.dead) { if (!(B.net && B.net.guest)) { o.gone = true; emit('remove', o); } continue; }      // 通信のゲストはホストの知らせで消す      // 残骸は轢き潰す
+        if (s.crusher && o.dead && !(o.down > 0)) { if (!(B.net && B.net.guest)) { o.gone = true; emit('remove', o); } continue; }      // 通信のゲストはホストの知らせで消す      // 残骸は轢き潰す
         let k = (min - d) / d * (o.dead || o.spec.fixed || o.spec.rail ? 1 : 0.5);   // 要塞砲と列車は押しても動かない
         // 固定地図: 工兵のトラックは味方に道を譲らせる
         if (B.map && o.team === t.team) { if (o.unit && o.unit.role === 'truck' && !o.dead && t.id !== 'truck') k = (min - d) / d; else if (t.unit && t.unit.role === 'truck' && !o.dead && o.id !== 'truck' && !o.spec.fixed) continue; }
@@ -714,7 +737,7 @@ TK.combat = (function () {
     s = s % 2147483646 + 1;
     rand = () => { s = (s * 48271) % 2147483647; return (s - 1) / 2147483646; };
     diff = DIFF[opt.difficulty] || DIFF.normal;
-    B.tanks = []; B.shells = []; B.arty = []; B.nextGiant = 0; B.train = null; B.dora = null; B.yamato = null; B.time = 0; B.wave = 0; B.kills = 0; B.mode = opt.mode; B.state = 'fight'; B.player = null; B.lead = null; B.reason = ''; B.mission = null; B.strict = !!opt.history;
+    B.tanks = []; B.shells = []; B.arty = []; B.nextGiant = 0; B.train = null; B.dora = null; B.yamato = null; B.time = 0; B.wave = 0; B.kills = 0; B.mode = opt.mode; B.state = 'fight'; B.player = null; B.lead = null; B.reason = ''; B.lives = null; B.outOfLives = false; B.mission = null; B.strict = !!opt.history;
     B.map = opt.map || null; if (TK.nav) TK.nav.clear();
     B.ambush = null;
     B.smartAllies = opt.smartAllies != null ? opt.smartAllies : !opt.vs && !opt.map;        // 味方の AI は強いAI（対戦モードは両方いつもの AI）
@@ -793,14 +816,16 @@ TK.combat = (function () {
     const alive = [0, 0];
     for (const t of B.tanks) if (!t.dead) alive[t.team]++;
     B.alive = alive;
+    if (B.outOfLives) { B.state = 'lose'; B.reason = 'lives'; emit('end', B.state); return; }
+    const ours = alive[0] + downed();                          // 復活を待つ戦車がいれば、全滅ではない
     if (B.mode === 'team' && B.mission) {
-      const r = TK.missions.judge(alive);                     // 任務ごとの勝ち負け（mission/missions.js）
+      const r = TK.missions.judge([ours, alive[1]]);                     // 任務ごとの勝ち負け（mission/missions.js）
       if (r) { B.state = r.state; B.reason = r.reason || ''; }
     } else if (B.mode === 'team') {
-      if (!alive[1]) B.state = 'win'; else if (!alive[0]) B.state = 'lose';
-      else if (B.lead && B.lead.dead) { B.state = 'lose'; B.reason = 'lead'; }      // キャンペーン: 隊長車がやられたら撤退
+      if (!alive[1]) B.state = 'win'; else if (!ours) B.state = 'lose';
+      else if (B.lives == null && B.lead && B.lead.dead) { B.state = 'lose'; B.reason = 'lead'; }      // キャンペーン: 隊長車がやられたら撤退
     } else {
-      if (B.player && B.player.dead) B.state = 'lose';
+      if (B.lives == null && B.player && B.player.dead) B.state = 'lose';
       else if (!alive[1]) {
         if (B.wave >= B.waves) B.state = 'win';
         else if (!nextWaveAt) { nextWaveAt = B.time + 3.5; emit('cleared', B.wave); }
@@ -808,7 +833,7 @@ TK.combat = (function () {
           nextWaveAt = 0;
           const p = B.player;
           if (p) p.hp = Math.min(p.spec.hp, p.hp + Math.round(p.spec.hp * 0.45));
-          for (let i = B.tanks.length - 1; i >= 0; i--) if (B.tanks[i].dead && B.tanks.length > 7) { emit('remove', B.tanks[i]); B.tanks.splice(i, 1); }
+          for (let i = B.tanks.length - 1; i >= 0; i--) if (B.tanks[i].dead && !(B.tanks[i].down > 0) && B.tanks.length > 7) { emit('remove', B.tanks[i]); B.tanks.splice(i, 1); }
           wave();
         }
       }
@@ -821,6 +846,7 @@ TK.combat = (function () {
   function step(dt) {
     if (B.state === 'idle') return;
     if (B.state === 'fight') B.time += dt;
+    if (B.state === 'fight') for (const t of B.tanks) if (t.down > 0 && (t.down -= dt) <= 0) revive(t);
     TK.foes.trainUpdate(B, dt, orient, emit);
     for (const t of B.tanks) {
       if (t.dead) continue;
@@ -848,6 +874,6 @@ TK.combat = (function () {
     judge();
   }
 
-  Object.assign(B, { modSpec, arty: [], start, update, fire, muzzlePoint, hitTank, canSee, expect, makeTank, makeOld, drive, move, layGun });
+  Object.assign(B, { heroes, downed, modSpec, arty: [], start, update, fire, muzzlePoint, hitTank, canSee, expect, makeTank, makeOld, drive, move, layGun });
   return B;
 })();

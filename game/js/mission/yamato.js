@@ -216,10 +216,11 @@ TK.landship = (function () {
     if (D.dead) return;
     const crew = live();
     if (!crew.length) return;
-    if (D.crewN == null) D.crewN = crew.length;
-    else if (crew.length < D.crewN) {                                     // 仲間がやられた: 残りの割合のまま、最大耐久を下げる
-      D.crewN = crew.length;
-      const max = Math.min(D.max, HP_BY[crew.length] || HP);
+    const n = crew.length + B.downed();                                   // 復活を待つ戦車は、やられたことにしない
+    if (D.crewN == null) D.crewN = n;
+    else if (n < D.crewN) {                                     // 仲間がやられた: 残りの割合のまま、最大耐久を下げる
+      D.crewN = n;
+      const max = Math.min(D.max, HP_BY[n] || HP);
       D.hp = D.hp / D.max * max; D.max = max;
     }
     const lead = B.lead.dead ? crew[0] : B.lead;
@@ -507,7 +508,7 @@ TK.landship = (function () {
 
   function judge() {
     const lead = B.lead;
-    if (lead && lead.dead) return { state: 'lose', reason: 'lead' };
+    if (B.lives == null && lead && lead.dead) return { state: 'lose', reason: 'lead' };
     if (D.dead) return D.fought || D.guards.some(g => byPlayer(g.lastHitBy)) ? { state: 'win' } : { state: 'lose', reason: 'idle' };
     return M.t > M.limit ? { state: 'lose', reason: 'late' } : null;
   }

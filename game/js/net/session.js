@@ -7,7 +7,7 @@ TK.net = TK.net || {};
 TK.net.session = (function () {
   const L = TK.net.link, C = TK.net.codec, V3 = THREE.Vector3;
   const SNAP_SEC = 0.05, INPUT_SEC = 1 / 30, LOST_SEC = 3, HOST_LOST_SEC = 6, MAX_PLAYERS = 8;
-  const RELAY = ['spawn', 'remove', 'fire', 'impact', 'hit', 'kill', 'wave', 'cleared', 'objective', 'artyFire', 'artyBoom', 'atgm', 'burst', 'subFire', 'blast', 'ram', 'shipHit', 'shipMg', 'sunk'];
+  const RELAY = ['spawn', 'remove', 'fire', 'impact', 'hit', 'kill', 'wave', 'cleared', 'objective', 'artyFire', 'artyBoom', 'atgm', 'burst', 'subFire', 'blast', 'ram', 'shipHit', 'shipMg', 'sunk', 'revive'];
   const S = { role: null, room: '', link: null, me: '', host: '', players: [], setup: null, inGame: false, opt: null, on: {} };
   const tell = (name, a) => { if (S.on[name]) S.on[name](a); };
   let helloTimer = 0;
@@ -65,7 +65,8 @@ TK.net.session = (function () {
     else if (m.type === 'hello' && (S.inGame || S.preparing)) S.link.send({ type: 'busy' }, m.from);
     else if (m.type === 'pick' && p) { if (TK.byId[m.tank]) p.tank = m.tank; if (m.team === 0 || m.team === 1) p.team = m.team; lobby(); }
     else if (m.type === 'bye' && p) { S.players.splice(S.players.indexOf(p), 1); if (S.inGame) lost(m.from); else lobby(); }
-    else if (m.type === 'in' && S.inGame) { const r = remote[m.from]; if (r && !(m.q <= r.q)) { r.f = m.f; r.q = m.q; r.at = clock; if (m.f[5]) r.fire = true; } }
+    // 'in' は今の戦いのものだけ受ける: 前の戦いの入力は番号が大きく、残すと新しい入力が全部古い扱いになる
+    else if (m.type === 'in' && S.inGame && m.n === round) { const r = remote[m.from]; if (r && !(m.q <= r.q)) { r.f = m.f; r.q = m.q; r.at = clock; if (m.f[5]) r.fire = true; } }
   }
   function guestMsg(m) {
     if (m.type === 'lobby') {
@@ -94,6 +95,7 @@ TK.net.session = (function () {
   }
   function deliver(opt) {
     if (S.preparing) return '前の出撃の準備中です';
+    opt.round = Math.floor(Math.random() * 1e9) + 1;      // どの戦いの入力かを見分ける番号
     const send = () => { S.link.send({ type: 'start', opt }); tell('start', opt); };
     // 読めない車両の置き換えは、配る前にホストで済ませる（ゲストと顔ぶれをそろえる）
     //  読む間は新しい参加を受けない。部屋を出て作り直したら、古い設定は配らない
@@ -105,9 +107,9 @@ TK.net.session = (function () {
   }
 
   // ------------------------------------------------ 戦いの始まりと終わり（game.js が B.start の直後に呼ぶ）
-  let B = null, clock = 0, sendT = 0, snapN = 0, events = [], wrapped = null, obs0 = [], remote = {}, inbox = [], lastSnapAt = 0, byNid = new Map(), shells = new Map(), arty = new Map(), salvos = new Map(), broke = new Set(), myReal = 0;
+  let B = null, round = 0, clock = 0, sendT = 0, snapN = 0, events = [], wrapped = null, obs0 = [], remote = {}, inbox = [], lastSnapAt = 0, byNid = new Map(), shells = new Map(), arty = new Map(), salvos = new Map(), broke = new Set(), myReal = 0;
   function began(opt) {
-    B = TK.combat; S.inGame = true; seq = 0; sent = new Map(); hist = []; pred = null; clock = 0; sendT = 0; events = []; inbox = []; lastSnapAt = 0; remote = {};
+    B = TK.combat; S.inGame = true; round = opt.round; seq = 0; sent = new Map(); hist = []; pred = null; clock = 0; sendT = 0; events = []; inbox = []; lastSnapAt = 0; remote = {};
     obs0 = TK.world.obstacles.slice(); broke = new Set(); shells = new Map(); arty = new Map(); salvos = new Map();
     if (opt.coop) TK.modes.coop.after(B, opt);
     byNid = new Map(B.tanks.map(t => [t.nid, t]));
@@ -139,6 +141,7 @@ TK.net.session = (function () {
       if (!t.human) continue;
       if (r.f) { C.writeInput(t.input, r.f); r.f = null; r.k = r.q; r.n = 0; }       // どの入力を何コマ使ったか（ゲストの先読みの答え合わせ用）
       // 装填中に届いた「撃つ」は捨てる: ゲストが自分の発射をまだ知らない間（通信の遅れ）の押下なので、残すと装填後に勝手に撃つ
+      if (t.dead) r.fire = false;
       if (r.fire && t.reload <= 0) { t.input.fire = true; r.fire = false; } else if (t.reload > 0.2) r.fire = false;
       if (B.state === 'fight' && (r.at ? clock - r.at > LOST_SEC : clock > 15)) lost(peer);      // 始めは読み込みを待つ
     }
@@ -148,7 +151,7 @@ TK.net.session = (function () {
     if (sendT >= SNAP_SEC || B.state !== 'fight') {
       sendT = 0;
       // 1秒ごとに全戦車の顔ぶれも付ける（途中から写しを受け取ったゲストが、知らない戦車を作れるように）
-      const all = ++snapN % 20 === 1 ? { sp: B.tanks.map(C.spawnRow) } : {};
+      const all = ++snapN % 20 === 1 ? { sp: B.tanks.filter(t => !t.gone).map(C.spawnRow) } : {};
       all.ack = {}; for (const peer in remote) if (remote[peer].k) all.ack[peer] = [remote[peer].k, remote[peer].n];
       if (B.ambush) all.am = B.ambush.fields.map(f => f.known ? 1 : 0);          // 踏んで分かった地雷原
       const M = B.mission && TK.missions.current;
@@ -162,6 +165,7 @@ TK.net.session = (function () {
   // 通信が切れたゲストの戦車は AI が引き継ぐ
   function lost(peer) {
     const r = remote[peer]; if (!r || !r.t.human) return;
+    r.t.down = 0;                                             // 復活待ちのまま切れたら、復活させない
     TK.modes.botify(r.t);
     if (B.on.objective) B.on.objective((r.t.vsName || 'ゲスト') + ' の通信が切れた。AI が操作します');
   }
@@ -182,7 +186,7 @@ TK.net.session = (function () {
       sendT = 0; seq++;
       const f = C.readInput(p.input);
       sent.set(seq, f); if (sent.size > 400) sent.delete(seq - 400);
-      S.link.send({ type: 'in', f, q: seq }, S.host);
+      S.link.send({ type: 'in', f, q: seq, n: round }, S.host);
       p.input.fire = false;
     }
     serverMine = null;
@@ -246,7 +250,11 @@ TK.net.session = (function () {
       m.sp.forEach(add);
     }
     for (const [name, a, b, c] of m.ev) {
-      if (name === 'spawn') add(a);
+      if (name === 'revive') {                                 // 復活: 古い位置からなめらかに動かさず、そこへ置き直す
+        const t = tankOf(a && a.$t); if (!t) continue;
+        t.dead = false; t.turretOff = false; t.hist = []; t.seen = 0; if (t === B.player) pred = null;
+        if (B.on.revive) B.on.revive(t);
+      } else if (name === 'spawn') add(a);
       else if (name === 'remove') drop(tankOf(a && a.$t));
       else if (name === 'blast') { TK.hmap.demolish(); if (B.on.blast) B.on.blast(C.dec(a, tankOf)); }      // 落ちた橋は当たり判定も同じに
       else if (B.on[name]) B.on[name](C.dec(a, tankOf), C.dec(b, tankOf), C.dec(c, tankOf));
@@ -284,6 +292,7 @@ TK.net.session = (function () {
     B.arty = Array.from(arty.values());
     for (const i of m.br) if (!broke.has(i) && obs0[i]) { broke.add(i); const o = obs0[i]; if (o.kind === 'cover') TK.world.removeCover(o); else TK.world.breakIt(o); }
     const st = m.st;
+    if (st.lv != null) { B.lives = Number(st.lv) || 0; const dn = new Map(st.dn); for (const t of B.tanks) t.down = Number(dn.get(t.nid)) || 0; }
     B.time = st.time; B.wave = st.wave; B.waves = st.waves; B.netStatus = st.ms || null;
     if (st.alive) B.alive = st.alive.map(Number);      // 画面にそのまま出すので、数だけにする
     if (B.player) B.kills = B.player.kills || 0;

@@ -222,7 +222,7 @@ TK.dora = (function () {
 
   function judge() {
     const lead = B.lead;
-    if (lead && lead.dead) return { state: 'lose', reason: 'lead' };
+    if (B.lives == null && lead && lead.dead) return { state: 'lose', reason: 'lead' };
     if (D.body.dead) return D.fought || [D.body].concat(D.guards).some(t => byPlayer(t.lastHitBy)) ? { state: 'win' } : { state: 'lose', reason: 'idle' };
     return M.t > M.limit ? { state: 'lose', reason: 'late' } : null;
   }

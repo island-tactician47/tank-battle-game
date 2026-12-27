@@ -74,7 +74,7 @@ TK.ambush = (function () {
     // 地雷
     for (const f of A.fields) for (const m of f.mines) {
       if (!m.live) continue;
-      const t = mine.find(o => Math.hypot(o.pos.x - m.x, o.pos.z - m.z) < MINE_R + o.radius * 0.5);
+      const t = mine.find(o => !o.dead && Math.hypot(o.pos.x - m.x, o.pos.z - m.z) < MINE_R + o.radius * 0.5);
       if (!t) continue;
       m.live = false; f.known = true; t.v = 0;
       const at = new THREE.Vector3(m.x, TK.world.height(m.x, m.z), m.z);

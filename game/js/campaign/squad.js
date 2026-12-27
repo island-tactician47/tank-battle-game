@@ -45,7 +45,7 @@ TK.squad = (function () {
 
   function think(t) {
     const ai = t.ai, lead = B.lead, rand = api.rand;
-    if (!lead || lead.dead) return;
+    if (!lead || lead.dead && !(lead.down > 0)) return;
     const wise = rand() < smart(t), lv = t.level || 1, S = TK.smartAI, has = k => t.smart && S.has(t, k);
     const hpRate = t.hp / t.spec.hp, weak = hpRate < 0.25 + Math.min(lv, 10) * 0.02;        // 弱ったら下がる（Lv が高いほど早めに。Lv10 で打ち止め）
     // 敵と向き合っているか: 隊のだれかが 220m 以内の敵を見ている、または隊長が最近撃たれた

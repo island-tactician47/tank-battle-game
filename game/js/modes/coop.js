@@ -5,6 +5,7 @@ window.TK = window.TK || {};
 TK.modes = TK.modes || {};
 
 TK.modes.coop = (function () {
+  const LIVES = 2;                     // 残機（全員で共有）。2回までは復活し、3回目で失敗
   const TITLES = { campaign: '協力 キャンペーン', siege: '協力 迎撃戦', history: '協力 史実モード', sandbox: '協力 サンドボックス' };
   // いつもの出撃の設定に、人の座る席を足して、全員に配る設定にする。遊べないときは理由（文字列）
   function wrap(base, players, fill) {
@@ -31,10 +32,12 @@ TK.modes.coop = (function () {
   // B.start の直後に全員の端末で呼ぶ: 人の座る戦車を決め、ゲストの端末では自分の戦車を「自分」にする
   function after(B, opt) {
     const me = opt.net.me, host = opt.net.role === 'host';
+    B.lives = LIVES;
     for (const h of opt.coop.humans) {
       const t = h.seat != null ? B.tanks.filter(o => o.team === 0)[h.seat] : B.tanks.find(o => o.team === 0 && o.crew === h.crew);
       if (!t) continue;
       t.human = true; t.owner = h.peer; t.vsName = h.name;
+      t.home0 = { x: t.pos.x, z: t.pos.z, h: t.heading };      // 復活する場所
       t.skill = null; t.smart = false; t.reloadMax = t.spec.reload; t.reload = 1;      // 人の操作する戦車に AI の練度はかけない（全員同じ条件）
       if (h.peer === me) {
         if (!t.isPlayer) {                                      // ゲスト: 自分の戦車として描き直す
