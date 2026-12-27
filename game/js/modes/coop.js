@@ -6,14 +6,8 @@ TK.modes = TK.modes || {};
 
 TK.modes.coop = (function () {
   const TITLES = { campaign: '協力 キャンペーン', siege: '協力 迎撃戦', history: '協力 史実モード', sandbox: '協力 サンドボックス' };
-  // まだ写しで送れない仕掛け（ドーラ・陸上大和）がある面は遊べない
-  function unsupported(base) {
-    return base.mission === 'dora' || base.mission === 'yamato' ? 'この面はまだ通信プレイに対応していません（巨大な敵の動きを送れないため）' : null;
-  }
   // いつもの出撃の設定に、人の座る席を足して、全員に配る設定にする。遊べないときは理由（文字列）
   function wrap(base, players, fill) {
-    const why = unsupported(base);
-    if (why) return why;
     const from = base.campaign ? 'campaign' : base.siege ? 'siege' : base.history ? 'history' : 'sandbox';
     const opt = Object.assign({}, base), humans = [{ peer: players[0].peer, name: players[0].name, crew: 'player', seat: from === 'sandbox' ? 0 : null }];
     const guests = players.slice(1);
@@ -52,5 +46,5 @@ TK.modes.coop = (function () {
       } else if (host) { t.ai = null; t.squad = false; }        // ホスト: ゲストの戦車は届いた入力で動く
     }
   }
-  return { TITLES, wrap, after, unsupported };
+  return { TITLES, wrap, after };
 })();

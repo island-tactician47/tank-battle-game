@@ -59,6 +59,13 @@ TK.dora = (function () {
     return new V3(b.pos.x + Math.sin(h) * c, b.pos.y + p.deck + p.gunY + Math.sin(b.pitch) * p.muzzle, b.pos.z + Math.cos(h) * c);
   }
   const front = () => D.body.pos.z - HULL;
+  // 通信プレイ: ゲストは任務を計算しないので、ホストから飛んでいる弾を受け取る（本体・壁はほかの写しで届く）
+  const xyz = v => [v.x, v.y, v.z].map(n => Math.round(n * 100) / 100);
+  const snap = () => D.shot ? [...xyz(D.shot.vis), ...xyz(D.shot.to), D.shot.t, D.shot.dur] : 0;
+  function sync(a) { D.shot = a ? { vis: new V3(a[0], a[1], a[2]), to: new V3(a[3], a[4], a[5]), t: a[6], dur: a[7] } : null; }
+  function tween(dt) { if (D.shot) D.shot.t += dt; }
+  // 当てた人: 隊長か、通信プレイの味方の人（missions.js と同じ）
+  const byPlayer = h => !!h && (h === B.lead || h.human && h.team === 0);
   // 撃った車両が本体の前端から遠すぎるか
   const far = (from, t) => Math.hypot(from.pos.x - t.pos.x, from.pos.z - (t.pos.z - HULL)) > RANGE;
   function base() {
@@ -109,7 +116,7 @@ TK.dora = (function () {
     const body = D.body;
     for (const g of D.guards) if (g.dorm && !g.dead && (g.lastHitBy || B.tanks.some(c => c.team === 0 && !c.dead && c.pos.distanceTo(g.pos) < WAKE))) g.dorm = false;
     if (B.state !== 'fight') { D.shot = null; return; }
-    if ([D.body].concat(D.guards).some(t => t.lastHitBy === B.lead)) D.fought = true;      // とどめを仲間が刺しても勝ちになる
+    if ([D.body].concat(D.guards).some(t => byPlayer(t.lastHitBy))) D.fought = true;      // とどめを仲間が刺しても勝ちになる
     D.since += dt;
     if (D.shot) { D.shot.t += dt; if (D.shot.t >= D.shot.dur) boom(); }
     const before = D.wait;
@@ -216,7 +223,7 @@ TK.dora = (function () {
   function judge() {
     const lead = B.lead;
     if (lead && lead.dead) return { state: 'lose', reason: 'lead' };
-    if (D.body.dead) return D.fought || [D.body].concat(D.guards).some(t => t.lastHitBy === lead) ? { state: 'win' } : { state: 'lose', reason: 'idle' };
+    if (D.body.dead) return D.fought || [D.body].concat(D.guards).some(t => byPlayer(t.lastHitBy)) ? { state: 'win' } : { state: 'lose', reason: 'idle' };
     return M.t > M.limit ? { state: 'lose', reason: 'late' } : null;
   }
   const clock = s => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
@@ -288,5 +295,5 @@ TK.dora = (function () {
     return g;
   }
 
-  return { RANGE, BASE, far, walls: wallViews, start, update, ai, judge, status, view, get current() { return D; } };
+  return { RANGE, BASE, far, snap, sync, tween, walls: wallViews, start, update, ai, judge, status, view, get current() { return D; } };
 })();

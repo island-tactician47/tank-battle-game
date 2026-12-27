@@ -122,7 +122,7 @@ TK.game = (function () {
       if (from.isPlayer && t.team !== from.team) { t.shotAt = B.time; say(word + ' ' + face + ' −' + r.dmg, r.kind); }
       else if (from.isPlayer && t !== from) say('味方を爆風に巻き込んだ −' + r.dmg, 'bounce');
       if (t.isPlayer && !r.ram) {
-        const same = salvoHit.from === from && B.time - salvoHit.at < 2;               // 斉射の連続した被弾は合計で出す
+        const f0 = salvoHit.from, same = !!f0 && (f0 === from || !f0.nid && !from.nid && f0.spec.name === from.spec.name) && B.time - salvoHit.at < 2;               // 斉射の連続した被弾は合計で出す
         salvoHit = { from, at: B.time, dmg: (same ? salvoHit.dmg : 0) + r.dmg };
         say((t === from ? '自分の爆風に巻き込まれた −' : from.spec.name + (from.spec.blast || r.own ? 'に巻き込まれた −' : (r.arty ? ' の砲撃' : ' の弾') + 'を受けた −')) + salvoHit.dmg, 'pen');   // 何にやられたかを必ず出す
         hurtTimer = 1.2;

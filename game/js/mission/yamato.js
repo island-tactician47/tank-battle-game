@@ -200,7 +200,7 @@ TK.landship = (function () {
         if (gap(_c.set(x, 0, z)) > 30 && Math.abs(x - lead.pos.x) + Math.abs(z - lead.pos.z) > 50 && !D.covers.some(c => !c.broken && Math.abs(c.x - x) < c.hx + 6 && Math.abs(c.z - z) < c.hz + 6)) break;
       }
       const t = api.spawnAt(BOSS.id, 1, x, z, Math.atan2(lead.pos.x - x, lead.pos.z - z));
-      t.flag = true; t.home = null; t.spec = Object.assign({}, t.spec, { hp: BOSS.hp }); t.hp = BOSS.hp; t.goalPoint = lead.pos; D.guards.push(t);
+      t.flag = true; t.escortBoss = true; t.home = null; t.spec = Object.assign({}, t.spec, { hp: BOSS.hp }); t.hp = BOSS.hp; t.goalPoint = lead.pos; D.guards.push(t);
       api.emit('objective', '敵の部隊長（' + t.spec.name + '）が来た');
     }
     for (const g of D.guards) if (g.dead && !g.dropped) { g.dropped = true; M.items.push({ x: g.pos.x, z: g.pos.z }); api.emit('objective', '部隊長を撃破　回復アイテムが落ちた'); }
@@ -354,10 +354,33 @@ TK.landship = (function () {
   function damageShip(from, dmg, q, kind, broke, far) {
     if (from) from.dealt = (from.dealt || 0) + Math.min(dmg, D.hp) / D.max;   // 大和は丸ごとで敵1両分
     D.hp = Math.max(0, D.hp - dmg);
-    if (dmg) D.fought = D.fought || from === B.lead;
+    if (dmg) D.fought = D.fought || byPlayer(from);
     api.emit('shipHit', from, { part: q, kind, dmg, broke, far });
     if (D.hp === 0) { D.dead = true; D.shots.length = 0; api.emit('sunk', { spec: D.actor.spec, land: true }); }
   }
+
+  // ---- 通信プレイ: ゲストは任務を計算しないので、艦の位置・耐久・壊れた部位・飛んでいる弾をホストから受け取る
+  const n2 = n => Math.round(n * 100) / 100, xyz = v => [n2(v.x), n2(v.y), n2(v.z)];
+  function snap() {
+    return { p: xyz(D.pos), h: Math.round(D.heading * 1e4) / 1e4, hp: D.hp, max: D.max, dead: D.dead, yaw: D.yaw,
+      off: D.parts.map((q, i) => q.dead ? i : -1).filter(i => i >= 0), sh: D.shots.map(s => [...xyz(s.from), ...xyz(s.to), s.kind, n2(s.t), n2(s.dur)]) };
+  }
+  function sync(a) {
+    D.goalPos = new V3(a.p[0], a.p[1], a.p[2]); D.goalHeading = a.h;
+    D.hp = a.hp; D.max = a.max; D.dead = a.dead; D.yaw = a.yaw;
+    D.parts.forEach((q, i) => { q.dead = a.off.includes(i); });
+    D.shots = a.sh.map(s => ({ from: new V3(s[0], s[1], s[2]), to: new V3(s[3], s[4], s[5]), kind: s[6], t: s[7], dur: s[8] }));
+  }
+  function tween(dt) {                        // 写しの間をなめらかに寄せる
+    if (D.goalPos) {
+      const f = 1 - Math.exp(-dt * 15);
+      D.pos.lerp(D.goalPos, f); D.heading = wrap(D.heading + wrap(D.goalHeading - D.heading) * f);
+      D.actor.pos.set(D.pos.x, D.pos.y + 8, D.pos.z);
+    }
+    for (const s of D.shots) s.t += dt;
+  }
+  // 当てた人: 隊長か、通信プレイの味方の人（missions.js と同じ）
+  const byPlayer = h => !!h && (h === B.lead || h.human && h.team === 0);
 
   // ---- 仲間（と確認スクリプトの自分）: 壁を伝って内側へ入り、砲 → 履帯 → 船体の順に撃つ
   function pickPart(t) {
@@ -485,7 +508,7 @@ TK.landship = (function () {
   function judge() {
     const lead = B.lead;
     if (lead && lead.dead) return { state: 'lose', reason: 'lead' };
-    if (D.dead) return D.fought || D.guards.some(g => g.lastHitBy === lead) ? { state: 'win' } : { state: 'lose', reason: 'idle' };
+    if (D.dead) return D.fought || D.guards.some(g => byPlayer(g.lastHitBy)) ? { state: 'win' } : { state: 'lose', reason: 'idle' };
     return M.t > M.limit ? { state: 'lose', reason: 'late' } : null;
   }
   const clock = s => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
@@ -536,5 +559,5 @@ TK.landship = (function () {
     ctx.restore();
   }
 
-  return { S, TH, HP, REACH, start, update, hit, ray, splash, applyHit, ai, aiFire, aimAt, judge, status, view, mini, toWorld, toLocal, blind, center, get current() { return D; } };
+  return { S, TH, HP, REACH, snap, sync, tween, start, update, hit, ray, splash, applyHit, ai, aiFire, aimAt, judge, status, view, mini, toWorld, toLocal, blind, center, get current() { return D; } };
 })();

@@ -7,7 +7,7 @@ TK.net = TK.net || {};
 TK.net.session = (function () {
   const L = TK.net.link, C = TK.net.codec, V3 = THREE.Vector3;
   const SNAP_SEC = 0.05, INPUT_SEC = 1 / 30, LOST_SEC = 3, HOST_LOST_SEC = 6, MAX_PLAYERS = 8;
-  const RELAY = ['spawn', 'remove', 'fire', 'impact', 'hit', 'kill', 'wave', 'cleared', 'objective', 'artyFire', 'artyBoom', 'atgm', 'burst', 'subFire', 'blast', 'ram'];
+  const RELAY = ['spawn', 'remove', 'fire', 'impact', 'hit', 'kill', 'wave', 'cleared', 'objective', 'artyFire', 'artyBoom', 'atgm', 'burst', 'subFire', 'blast', 'ram', 'shipHit', 'shipMg', 'sunk'];
   const S = { role: null, room: '', link: null, me: '', host: '', players: [], setup: null, inGame: false, opt: null, on: {} };
   const tell = (name, a) => { if (S.on[name]) S.on[name](a); };
   let helloTimer = 0;
@@ -153,10 +153,12 @@ TK.net.session = (function () {
       if (B.ambush) all.am = B.ambush.fields.map(f => f.known ? 1 : 0);          // 踏んで分かった地雷原
       const M = B.mission && TK.missions.current;
       if (M && (M.points || M.items || M.phase != null)) all.mi = { ph: M.phase, ro: M.ringOn, ni: M.night, pd: M.points ? M.points.map(p => p.done ? 1 : 0) : null, it: M.items ? M.items.map(it => [Math.round(it.x * 10) / 10, Math.round(it.z * 10) / 10]) : null };
+      const big = bossOf(); if (big) all.bs = big.snap();                        // ドーラ・陸上大和
       S.link.send(Object.assign({ type: 'snap' }, C.take(B, obs0, Object.assign({ ev: events }, all))));
       events = [];
     }
   }
+  const bossOf = () => B.dora ? TK.dora : B.yamato ? TK.landship : null;
   // 通信が切れたゲストの戦車は AI が引き継ぐ
   function lost(peer) {
     const r = remote[peer]; if (!r || !r.t.human) return;
@@ -224,7 +226,7 @@ TK.net.session = (function () {
   function add(a) {
     const had = byNid.get(a.nid);
     const full = t => { if (a.mx && t.spec.hp !== a.mx) t.spec = Object.assign({}, t.spec, { hp: a.mx, baseHp: a.mx }); };   // 輸送部隊のトラックの耐久（ゲージの表示用）
-    if (had) full(had);
+    if (had) { full(had); if (a.flag) had.flag = a.flag; }
     if (had) { if (a.old && !had.old) B.makeOld(had); return; }          // 旧式の大群の印は、後の顔ぶれで届くことがある
     const t = B.makeTank(a.id, perm(a.team), a.x, a.z, a.h, false);
     Object.assign(t, { nid: a.nid, crew: a.crew, flag: a.flag, leader: a.leader, convoy: a.convoy, ai: null });
@@ -261,6 +263,7 @@ TK.net.session = (function () {
       if (!t.seen) { t.seen = 1; place(t, r); }
     }
     if (m.mi) mission(m.mi);
+    if (m.bs !== undefined && bossOf()) bossOf().sync(m.bs);
     if (m.am && B.ambush) m.am.forEach((k, i) => { if (B.ambush.fields[i]) B.ambush.fields[i].known = !!k; });
     // 砲弾と自走砲の弾は、番号で同じものを使い続ける（描画側が1発ずつ覚えているため）
     const live = new Set();
@@ -326,6 +329,7 @@ TK.net.session = (function () {
     for (const s of B.shells) { if (!s.guide) s.vel.y -= 9.8 * dt;     // 誘導中のミサイルは落ちない
       s.pos.addScaledVector(s.vel, dt); }
     for (const a of B.arty) a.t += dt;
+    if (bossOf()) bossOf().tween(dt);
   }
 
   addEventListener('pagehide', () => { if (S.link) S.link.send({ type: 'bye' }); });   // 閉じたり読み込み直したりしたら、部屋の名簿から抜ける
