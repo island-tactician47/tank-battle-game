@@ -224,3 +224,8 @@ body.playing #menuSound{display:none}
 
 /* 編成の画面の塗装の欄 */
 .paintBox{max-width:460px}.paintBox img.camoPic{display:block;width:100%;max-width:360px;border-radius:5px}
+/* 戦歴 */
+#profBox{z-index:30}
+#profBtn{position:absolute;right:calc(14px + env(safe-area-inset-right));top:calc(56px + env(safe-area-inset-top));pointer-events:auto}
+#profBox .pfSum{display:flex;flex-wrap:wrap;gap:6px}#profBox .pfSum div{background:rgba(255,255,255,.07);border-radius:8px;padding:4px 10px}#profBox .pfSum small{display:block;font-size:11px;opacity:.75}
+#profBox h4{margin:12px 0 4px}#profBox table{width:100%;border-collapse:collapse;font-size:12px}#profBox th,#profBox td{text-align:left;padding:2px 6px;border-bottom:1px solid rgba(255,255,255,.12)}#profBox .pfNote{font-size:11px;opacity:.7;margin-top:8px}

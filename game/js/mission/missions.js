@@ -45,7 +45,7 @@ TK.missions = (function () {
   // 敵の出る場所: 自分を中心に7列に広げ、奥へ重ねる。端に寄せられて目の前に出る向きは、回して選び直す
   function siegeSpot(id, i, base) {
     const lead = B.lead, H = TK.world.HALF - 20, clampH = v => Math.max(-H, Math.min(H, v)), spec = TK.byId[id];
-    const a = base + (i % 7 - 3) * 0.32, d = SIEGE.spawn + (spec.arty || spec.fixed ? 20 : 0) + Math.floor(i / 7) * 14;
+    const a = base + (i % 7 - 3) * 0.32, d = spec.barrage ? 115 : SIEGE.spawn + (spec.arty || spec.fixed ? 20 : 0) + Math.floor(i / 7) * 14;
     let x, z, best = -1;
     for (let k = 0; k < 8 && best < SIEGE.near; k++) {
       const q = a + k * Math.PI / 4, px = clampH(lead.pos.x + Math.sin(q) * d), pz = clampH(lead.pos.z + Math.cos(q) * d), far = Math.hypot(px - lead.pos.x, pz - lead.pos.z);
@@ -145,7 +145,7 @@ TK.missions = (function () {
   function convoyFled() {
     const w = M.waves[M.wave];
     if (!w) return;
-    const list = w.ids.filter(id => { const s = TK.byId[id]; return !s.arty && !s.fixed && !s.rail && s.foe !== 'boss'; });
+    const list = w.ids.filter(id => { const s = TK.byId[id]; return !s.arty && !s.fixed && !s.rail && !s.fly && s.foe !== 'boss'; });
     const more = list.length ? Array.from({ length: Math.ceil(w.ids.length * CONVOY.more) }, () => list[Math.floor(api.rand() * list.length)]) : [];
     M.waves[M.wave] = Object.assign({}, w, { ids: w.ids.concat(more), name: w.name + '（敵が2割増し）' });
     api.emit('objective', '輸送部隊に逃げ切られた　次の波の敵が2割増える');

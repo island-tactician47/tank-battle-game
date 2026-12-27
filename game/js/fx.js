@@ -139,6 +139,7 @@ TK.fx = (function () {
       }
       if (!m) { m = new THREE.Mesh(tracerGeo, emg ? emgMat : tracerMat); if (emg) m.scale.set(2.5, 2.5, 5); tracers.set(s, m); scene.add(m); }
       m.position.copy(s.pos); m.lookAt(s.pos.clone().add(s.vel));
+      if (s.rocket) { m.scale.set(2, 2, 0.7); puff(s.pos.clone(), 0xffb060, 0.7, 0.1, null, { add: true }); puff(s.pos.clone(), 0xd8d4cc, 0.8, 0.9, null, { opacity: 0.55 }); }
       if (emg) puff(s.pos.clone(), 0x66ccff, 1.3, 0.35, null, { add: true, opacity: 0.8 });   // 青白い尾
       // 大口径の榴弾は口径に合わせて太く見せる（380mm は煙の尾も引く）
       if (s.from && TK.HE.table[s.from.id]) {
@@ -164,8 +165,8 @@ TK.fx = (function () {
 TK.audio = (function () {
   let ctx = null, master = null, noise = null, engine = null, muted = false, music = null, mood = 'menu', seOut = null, bgmOut = null;
   // 音量（0〜100）。端末に覚えておく
-  const vol = { bgm: 100, se: 100 };
-  try { const s = JSON.parse(localStorage.getItem('tk-vol')) || {}; for (const k in vol) if (s[k] >= 0 && s[k] <= 100) vol[k] = +s[k]; } catch (e) {}
+  const vol = { bgm: 50, se: 50 };
+  try { const s = JSON.parse(localStorage.getItem('tk-vol')) || {}; for (const k in vol) if (s[k] >= 0 && s[k] <= 100 && (s.v || +s[k] !== 100)) vol[k] = +s[k]; } catch (e) {}   // 版の印が無い保存の 100 は、初期値のまま残った分
   const amp = k => (vol[k] / 100) ** 2;                      // 耳の感じ方に合わせて二乗
   function unlock() {
     if (ctx) { if (ctx.state !== 'running') ctx.resume(); return; }
@@ -203,8 +204,10 @@ TK.audio = (function () {
     g.gain.setValueAtTime(Math.min(1, vol), t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     s.connect(f); f.connect(g); g.connect(master); s.start(t, Math.random()); s.stop(t + dur);
   }
+  let rotorAt = 0;
+  function rotor(vol) { if (!ctx || ctx.currentTime - rotorAt < 0.09) return; rotorAt = ctx.currentTime; burst(0.55 * vol, 190, 0.075); }
   return {
-    unlock, mg,
+    unlock, mg, rotor,
     cannon: v => { burst(v * 0.9, 700, 0.55); burst(v * 0.6, 160, 1.3); },
     boom: v => { burst(v, 420, 1.6); burst(v * 0.7, 90, 2.0); },
     // 敵の大きな砲の腹に響く発射音
@@ -249,7 +252,7 @@ TK.audio = (function () {
       vol[k] = Math.max(0, Math.min(100, +v || 0));
       const out = k === 'bgm' ? bgmOut : seOut;
       if (out) out.gain.setTargetAtTime(amp(k), ctx.currentTime, 0.03);
-      try { localStorage.setItem('tk-vol', JSON.stringify(vol)); } catch (e) {}
+      try { localStorage.setItem('tk-vol', JSON.stringify(Object.assign({ v: 2 }, vol))); } catch (e) {}
     },
     toggle() { muted = !muted; if (music) music.mute(muted); return !muted; }
   };

@@ -17,7 +17,7 @@ TK.transfer = (function () {
       md: c.medals, cm: c.camos || [], gc: c.garage.map((g, i) => g.camo ? [i, g.camo] : null).filter(Boolean), ga: c.gauge, sw: c.siegeWon, n42: 1, mo: c.garage.map((g, i) => [i].concat(Object.keys(TK.siege.UPGRADES).map(k => (g.mod && g.mod[k]) || 0))).filter(x => x.slice(1).some(v => v)),
       h: TK.HISTORY.filter(b => rec[b.id]).map(b => [b.id, rec[b.id].tries, rec[b.id].wins, rec[b.id].best]),
       // 史実モード: 選んだ自分の戦車（車庫の何番目か。無ければ -1）、勲章を受け取った面、全面クリアの車両を受け取ったか
-      ht: at(TK.history.state().tank), hp: TK.HISTORY.filter(b => TK.history.state().paid[b.id]).map(b => b.id), hg: TK.history.state().gift ? 1 : 0, zk: TK.zukan.dump()
+      ht: at(TK.history.state().tank), hp: TK.HISTORY.filter(b => TK.history.state().paid[b.id]).map(b => b.id), hg: TK.history.state().gift ? 1 : 0, zk: TK.zukan.dump(), pf: TK.profile.dump()
     };
     const body = btoa(JSON.stringify(d)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     return HEAD + '.' + body + '.' + sum(body);
@@ -62,7 +62,7 @@ TK.transfer = (function () {
       if (ht >= 0) history.tank = garage[ht].uid;
       // 今の版の図鑑に無い車両の行だけ読み飛ばす（コード全体は弾かない）
       const zukan = list(d.zk || [], 999).filter(x => Object.prototype.hasOwnProperty.call(TK.byId, x[0]) && TK.zukan.listed(x[0])).map(x => [x[0], int(x[1], 1), int(x[2])]);
-      return { campaign, history, zukan };
+      return { campaign, history, zukan, profile: d.pf || null };
     } catch (e) { return { error: 'コードの中身が正しくありません' }; }
   }
 
@@ -70,6 +70,7 @@ TK.transfer = (function () {
   function apply(data) {
     TK.zukan.sync(); TK.zukan.merge(data.zukan || []);     // 図鑑は消さずに足し合わせる
     const a = TK.campaign.replace(data.campaign), b = TK.history.replace(data.history);
+    TK.profile.restore(data.profile);           // 古いコードに戦歴が無ければ、この端末の戦歴を残す
     return a && b;
   }
   return { encode, decode, apply };

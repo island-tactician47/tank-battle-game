@@ -78,6 +78,7 @@ TK.squad = (function () {
       // 一撃で倒せる敵は逃さない。危ない敵（こちらを抜ける敵・こちらを狙っている敵・自走砲）を先に
       if (vis && has('finish') && o.hp <= api.expect(t.spec, o.spec, 'hull', S.faceTo(o, t)).dmg) sc *= 0.45;
       if (has('threat') && (o.spec.arty || (o.ai && (o.ai.target === t || o.ai.target === lead) && (S.canPen(o, t, 'front') || S.canPen(o, lead, 'front'))))) sc *= 0.7;
+      if (o.spec.fly && !t.spec.rapid) sc *= 2.2;                  // 戦車は地上の敵を先に狙う
       sc *= 0.9 + rand() * 0.2;
       if (sc < score) { score = sc; best = o; }
     }

@@ -96,11 +96,12 @@ TK.campaign = (function () {
 
   // ---- 出撃: 戦闘の設定を作る。乗る車両のない仲間は留守番
   function team() { return state().crew.filter(c => c.tank && tankOf(c.tank)); }
+  const HELIS = ['mi24', 'ah1', 'ah64', 'ka52'];
   function battleOpt(i) {
     const st = state(), stg = D.STAGES[i];
     return {
       mode: 'team', stage: stg.stage, difficulty: 'easy', tank: tankOf(st.player).id, size: 1 + team().length,
-      roster: { playerMod: tankOf(st.player).mod, playerCamo: tankOf(st.player).camo, allies: team().map(c => ({ id: tankOf(c.tank).id, mod: tankOf(c.tank).mod, camo: tankOf(c.tank).camo, crew: c.uid, level: level(c), skill: D.skill(level(c)) })), foes: stg.foes.slice() },
+      roster: { playerMod: tankOf(st.player).mod, playerCamo: tankOf(st.player).camo, allies: team().map(c => ({ id: tankOf(c.tank).id, mod: tankOf(c.tank).mod, camo: tankOf(c.tank).camo, crew: c.uid, level: level(c), skill: D.skill(level(c)) })), foes: stg.foes.map(id => TK.byId[id].fly ? HELIS[Math.floor(Math.random() * HELIS.length)] : id) },
       mission: stg.mission, campaign: { stage: i }, seed: Math.floor(Math.random() * 1e9) + 1
     };
   }

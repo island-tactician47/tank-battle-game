@@ -315,7 +315,7 @@ TK.landship = (function () {
   const reachOk = from => gap(from.pos) <= REACH;
 
   function applyHit(shell, h, point) {
-    const from = shell.from, s = from.spec, q = h.part;
+    const from = shell.from, s = shell.sec || from.spec, q = h.part;
     if (from.team !== 0 || D.dead) { api.emit('impact', point, 'armor'); return; }
     if (q.kind === 'track' && q.dead) { api.emit('impact', point, 'bounce'); api.emit('shipHit', from, { part: q, kind: 'bounce', dmg: 0, broke: false, gone: true }); return; }
     const ratio = s.pen * (0.85 + api.rand() * 0.3) / q.armor;

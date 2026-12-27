@@ -4,7 +4,7 @@ window.TK = window.TK || {};
 
 TK.stock = (function () {
   const D = TK.STOCK_DATA;
-  const LATE = ['ajax', 'warrior', 'm728'];      // 後から足した車両。勲章の段分けの計算に混ぜない（前からある車両の値段を動かさない）
+  const LATE = ['ajax', 'warrior', 'm728', 'gepard', 'type87aa', 'm163', 'm60a2', 's2b1', 's2a3'];      // 後から足した車両。勲章の段分けの計算に混ぜない（前からある車両の値段を動かさない）
 
   // ------------------------------------------------ 読み込み
   // 出撃の設定に出てくる車両
@@ -12,6 +12,7 @@ TK.stock = (function () {
     const R = o.roster || {}, list = [o.tank];
     for (const a of R.allies || []) list.push(a.id);
     list.push(...(R.foes || []));
+    list.push(...(o.foes || []), ...(o.allies || []));              // サンドボックス
     for (const w of o.waves || []) list.push(...w.ids);
     for (const s of o.vs && o.vs.slots || []) list.push(s.tank);      // 通信の対戦: 参加者の車両
     return Array.from(new Set(list.filter(id => TK.byId[id])));

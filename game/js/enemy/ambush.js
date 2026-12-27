@@ -37,7 +37,7 @@ TK.ambush = (function () {
     const W = TK.world, rand = api.rand, era = TK.byId[opt.tank].era;
     A = B.ambush = { units: [], fields: [], quietAt: 0, out: false };
     // 待ち伏せに回す敵: 普通の戦車から3割（1〜4両）
-    const foes = B.tanks.filter(t => t.team === 1 && !t.dead && !t.spec.fixed && !t.spec.rail && !t.spec.arty && t.spec.foe !== 'wheeled');
+    const foes = B.tanks.filter(t => t.team === 1 && !t.dead && !t.spec.fixed && !t.spec.rail && !t.spec.arty && !t.spec.fly && t.spec.foe !== 'wheeled');
     const n = Math.max(1, Math.min(4, Math.round(foes.length * 0.3)));
     for (let i = 0; i < n && i < foes.length; i++) hide(foes[foes.length - 1 - i], spot(rand, W, -30, 110));
     // 対戦車砲（軽い要塞砲を小さな砲座として使う）: 11面から1門、26面から2門
@@ -51,7 +51,7 @@ TK.ambush = (function () {
     // 地雷原: 道の上に1〜2か所（車列護衛はトラックが通るので置かない）
     if ((opt.mission || 'destroy') === 'destroy') for (let i = 0; i < (opt.campaign.stage >= 25 ? 2 : 1); i++) {
       const z = -40 + rand() * 90, x = W.pathX(z), mines = [];
-      for (let k = 0; k < 4; k++) mines.push({ x: x + (rand() - 0.5) * 18, z: z + (rand() - 0.5) * 18, live: true });
+      for (let k = 0; k < 8; k++) mines.push({ x: x + (rand() - 0.5) * 18, z: z + (rand() - 0.5) * 18, live: true });
       A.fields.push({ x, z, r: 14, mines, known: false });
     }
   }
@@ -70,7 +70,7 @@ TK.ambush = (function () {
   function update(dt) {
     if (!B || !A || B.ambush !== A || B.state !== 'fight') return;
     const mine = B.tanks.filter(t => t.team === 0 && !t.dead);
-    if (B.shells.length || B.arty.length) A.quietAt = B.time;
+    if (B.shells.some(s => !(s.from && s.from.spec.fly)) || B.arty.length) A.quietAt = B.time;
     // 地雷
     for (const f of A.fields) for (const m of f.mines) {
       if (!m.live) continue;
@@ -84,7 +84,7 @@ TK.ambush = (function () {
     }
     // 待ち伏せの敵
     let left = 0;
-    for (const t of B.tanks) if (t.team === 1 && !t.dead && !t.spec.rail) left++;
+    for (const t of B.tanks) if (t.team === 1 && !t.dead && !t.spec.rail && !t.spec.fly) left++;
     if (!A.out && left <= OUT_AT) {                                          // ② 残りわずか
       A.out = true;
       let any = false;
@@ -108,8 +108,17 @@ TK.ambush = (function () {
       t.hidden = B.time > t.amb.showUntil && !mine.some(o => o.pos.distanceTo(t.pos) < SEE && api.canSee(o, t));
     }
   }
+  // 砲弾が落ちた所の地雷を吹き飛ばす。r は弾や爆風の届く半径
+  function clear(x, z, r) {
+    if (!B || !A || B.ambush !== A) return;
+    for (const f of A.fields) for (const m of f.mines) {
+      if (!m.live || Math.hypot(m.x - x, m.z - z) > r) continue;
+      m.live = false;
+      api.emit('burst', null, new THREE.Vector3(m.x, TK.world.height(m.x, m.z), m.z), 2.5);
+    }
+  }
   // 隠れている間は、その場で撃つ（行き先を待ち伏せの場所に固定する）
   function goal(t) { if (t.amb && !t.amb.free) { t.ai.goal.set(t.amb.spot.x, 0, t.amb.spot.z); t.ai.near = 4; } }
 
-  return { start, update, goal, wanted, START };
+  return { start, update, goal, wanted, clear, START };
 })();

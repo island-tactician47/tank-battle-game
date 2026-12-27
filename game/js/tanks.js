@@ -166,7 +166,7 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
   Object.assign(list[list.length - 1], { hist: true, noBlow: true, fixHp: 130, fixDmg: 14, fixReload: 1.1 });
   T('zsu234', 'su', 'modern', 1965, 'ZSU-23-4 シルカ', 6.54, 3.13, 2.6, 50, 1.9, 40,
     { n: 6, wr: 0.33, rr: 0, tt: 'box', ts: [2.8, 2.6, 0.9], tz: 0, color: 0xb39a68 });
-  Object.assign(list[list.length - 1], { hist: true, noBlow: true, fixHp: 90, fixDmg: 6, fixReload: 0.8 });
+  Object.assign(list[list.length - 1], { hist: true, noBlow: true, fixHp: 90, fixDmg: 6, fixReload: 0.8, rapid: { reload: 0.1, dmg: 3 } });      // rapid: 人が撃つときは機関砲の連射（combat.js の fire）
   T('mgtruck', 'su', 'modern', 1964, '機関銃を積んだトラック', 5.805, 2.322, 2.52, 90, 1.45, 40,
     { n: 2, wr: 0.55, rr: 0, tt: 'square', ts: [0.5, 0.5, 0.4], tz: -0.55, color: 0x9a8660 });
   Object.assign(list[list.length - 1], { hist: true, noBlow: true, fixHp: 35, fixDmg: 5, fixReload: 1.2, ends: [2.9, 2.4] });   // ends: 車体の当たり判定の半分の長さと高さ（運転台まで）
@@ -387,6 +387,8 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
     } else if (t.foe === 'fort' || t.foe === 'aa' || t.foe === 'dora') {
       Object.assign(t, t.fix);
       t.fixed = true; t.speed = t.speedRoad = t.accel = t.turn = 0; t.range = 300;
+    } else if (t.foe === 'heli') {
+      Object.assign(t, t.fix); t.range = 160;
     } else if (t.foe === 'train') {
       Object.assign(t, t.fix);
       t.rail = true; t.accel = t.turn = 0; t.range = 300; t.rail_speed = t.kmh / 3.6;

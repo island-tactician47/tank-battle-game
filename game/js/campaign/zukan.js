@@ -4,7 +4,7 @@ window.TK = window.TK || {};
 
 TK.zukan = (function () {
   const KEY = 'tankZukan';
-  const SPECIAL = ['fort', 'train', 'dora', 'aa', 'boss'];          // 要塞砲・列車などは車両ではないので載せない
+  const SPECIAL = ['fort', 'train', 'dora', 'aa', 'boss', 'heli'];          // 要塞砲・列車などは車両ではないので載せない
   const NEVER = ['truck', 'm3half'];                              // 任務のトラックと、どの戦いにも出ない車両
   const ALIAS = { musashi_e: 'musashi' };                           // 敵の超重戦車を倒しても、同じ車両として数える
   const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);

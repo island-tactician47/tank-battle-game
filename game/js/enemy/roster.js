@@ -134,5 +134,19 @@ TK.FOE_ROSTER = (function () {
       spec: { ton: 100, gun: { name: cal + 'mm 砲', cal, pen, v0: 700, rof: 30 }, move: { off: 1, hp: 1, trav: 360 / trav }, armor: { hull: armor(), turret: armor() }, est: [] },
       fix: Object.assign({ hp, dmg, reload, trav }, more) });
   }
+  // 敵のヘリ（空を飛ぶ。動きと撃ち方は enemy/heli.js）と、対空砲 ZU-23-2（機関砲の弾幕）。形は models/far・near の1両ずつのファイル（stock: true で出撃前に読む）
+  const thinSkin = mm => { const f = () => ({ front: [mm, 0], side: [mm, 0], rear: [mm, 0], top: [mm, 90] }); return { hull: f(), turret: f() }; };
+  for (const [id, name, L, nation, era, year, color] of [
+    ['mi24', 'Mi-24 ハインド', 17.5, 'su', 'cold', 1972, 0x6a6a45], ['ah1', 'AH-1 コブラ', 13.6, 'us', 'cold', 1967, 0x4b5238],
+    ['ah64', 'AH-64 アパッチ', 15, 'us', 'modern', 1986, 0x454a35], ['ka52', 'Ka-52 アリガートル', 14.2, 'su', 'modern', 2011, 0x4a5248]]) {
+    list.push({ id, foe: 'heli', fly: true, stock: true, noBlow: true, nation, era, year, name, L, W: 3, H: 4, kmh: 250, gunL: 1, trav: 90,
+      m: { n: 4, wr: 0.3, rr: 0, tt: 'square', ts: [4, 2, 1], tz: 0, color },
+      spec: { ton: 9, gun: { name: '機関銃とロケット弾', cal: 12, pen: 20, v0: 800, rof: 600 }, move: { off: 200, hp: 2000, trav: 4 }, armor: thinSkin(10), est: [] },
+      fix: { hp: 40, dmg: 1, reload: 9 } });
+  }
+  list.push({ id: 'zu23', foe: 'aa', stock: true, barrage: true, noBlow: true, nation: 'su', era: 'cold', year: 1960, name: 'ZU-23-2 対空機関砲', L: 3.0, W: 2.4, H: 1.9, kmh: 1, gunL: 2.0, trav: 60,
+    m: { n: 4, wr: 0.3, rr: 0, tt: 'square', ts: [1.4, 1.6, 0.8], tz: 0, color: 0x5d6340 },
+    spec: { ton: 1, gun: { name: '23mm 2連装機関砲', cal: 23, pen: 25, v0: 970, rof: 800 }, move: { off: 1, hp: 1, trav: 6 }, armor: thinSkin(8), est: [] },
+    fix: { hp: 40, dmg: 1, reload: 2.8, trav: 60, maxElev: 60 } });
   return list;
 })();

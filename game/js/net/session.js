@@ -163,7 +163,7 @@ TK.net.session = (function () {
       // 1秒ごとに全戦車の顔ぶれも付ける（途中から写しを受け取ったゲストが、知らない戦車を作れるように）
       const all = ++snapN % 20 === 1 ? { sp: B.tanks.filter(t => !t.gone).map(C.spawnRow) } : {};
       all.ack = {}; for (const peer in remote) if (remote[peer].k) all.ack[peer] = [remote[peer].k, remote[peer].n];
-      if (B.ambush) all.am = B.ambush.fields.map(f => f.known ? 1 : 0);          // 踏んで分かった地雷原
+      if (B.ambush) all.am = B.ambush.fields.map(f => [f.known ? 1 : 0, f.mines.map(m => m.live ? 1 : 0).join('')]);          // 踏んで分かった地雷原
       const M = B.mission && TK.missions.current;
       if (M && (M.points || M.items || M.phase != null)) all.mi = { ph: M.phase, ro: M.ringOn, ni: M.night, pd: M.points ? M.points.map(p => p.done ? 1 : 0) : null, it: M.items ? M.items.map(it => [Math.round(it.x * 10) / 10, Math.round(it.z * 10) / 10]) : null };
       const big = bossOf(); if (big) all.bs = big.snap();                        // ドーラ・陸上大和
@@ -282,13 +282,13 @@ TK.net.session = (function () {
     }
     if (m.mi) mission(m.mi);
     if (m.bs !== undefined && bossOf()) bossOf().sync(m.bs);
-    if (m.am && B.ambush) m.am.forEach((k, i) => { if (B.ambush.fields[i]) B.ambush.fields[i].known = !!k; });
+    if (m.am && B.ambush) m.am.forEach(([k, live], i) => { const f = B.ambush.fields[i]; if (f) { f.known = !!k; f.mines.forEach((n, j) => { n.live = live[j] === '1'; }); } });
     // 砲弾と自走砲の弾は、番号で同じものを使い続ける（描画側が1発ずつ覚えているため）
     const live = new Set();
     for (const s of m.sh) {
       let o = shells.get(s[0]);
       if (!o) { o = { pos: new V3(), vel: new V3(), from: tankOf(s[7]) || null }; shells.set(s[0], o); }
-      o.pos.set(s[1], s[2], s[3]); o.vel.set(s[4], s[5], s[6]); o.guide = !!s[8]; live.add(s[0]);
+      o.pos.set(s[1], s[2], s[3]); o.vel.set(s[4], s[5], s[6]); o.guide = s[8] === 1; o.rocket = s[8] === 2; live.add(s[0]);
     }
     for (const k of shells.keys()) if (!live.has(k)) shells.delete(k);
     B.shells = Array.from(shells.values());
@@ -343,9 +343,9 @@ TK.net.session = (function () {
       const a = h[i - 1], b = h[i];
       if (a && b.at > a.at && at >= a.at) place(t, a.r, b.r, Math.min(1, (at - a.at) / (b.at - a.at)));
       else place(t, b.r);
-      if (!t.dead && Math.abs(t.v) > 1) TK.world.crush(t.pos.x, t.pos.z, t.radius, t.heading);   // 木や塀を倒すのもホストと同じに
+      if (!t.dead && !t.spec.fly && Math.abs(t.v) > 1) TK.world.crush(t.pos.x, t.pos.z, t.radius, t.heading);   // 木や塀を倒すのもホストと同じに
     }
-    for (const s of B.shells) { if (!s.guide) s.vel.y -= 9.8 * dt;     // 誘導中のミサイルは落ちない
+    for (const s of B.shells) { if (!s.guide && !s.rocket) s.vel.y -= 9.8 * dt;     // 誘導中のミサイルは落ちない
       s.pos.addScaledVector(s.vel, dt); }
     for (const a of B.arty) a.t += dt;
     if (bossOf()) bossOf().tween(dt);

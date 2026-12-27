@@ -13,7 +13,7 @@ TK.foes = (function () {
     if (ai.think <= 0 || (ai.target && ai.target.dead)) {
       ai.think = 0.8;
       let best = null, bd = 1e9;
-      for (const o of B.tanks) { if (o.dead || o.team === t.team) continue; const d = t.pos.distanceTo(o.pos); if (d < bd) { bd = d; best = o; } }
+      for (const o of B.tanks) { if (o.dead || o.team === t.team || o.spec.fly) continue; const d = t.pos.distanceTo(o.pos); if (d < bd) { bd = d; best = o; } }
       ai.target = best;
       const busy = a.salvo && t.reload > t.reloadMax * 0.4;          // ロケット砲車は撃った後しばらく動けない（叩く隙）
       if (best && bd < 75 && !busy) {
@@ -80,9 +80,11 @@ TK.foes = (function () {
       if (waiting && s.t >= 0) emit('artyFire', s);
       if (s.t < s.dur) continue;
       B.arty.splice(i, 1);
+      if (B.ambush) TK.ambush.clear(s.x, s.z, s.r);                 // 地雷も吹き飛ぶ
       for (const t of B.tanks) {
         if (t.dead || t.team === s.from.team) continue;
         const d = Math.hypot(t.pos.x - s.x, t.pos.z - s.z);
+        if (t.spec.fly) { if (s.hist && d <= s.r) B.shootDown(t, s.from); continue; }      // 人の撃った曲射は、真上の空中で炸裂してヘリを落とす
         if (d <= s.r) damage(t, s.from, s.hist ? TK.ARTY_HIST.at(s.dmg, d, s.r, t.spec.ton) : s.dmg * (1 - 0.4 * d / s.r));
       }
       if (B.yamato && s.from.team === 0) TK.landship.splash(s.hist ? Object.assign({}, s, s.hist) : s);      // 40面: 自走砲は大和の部位も削る

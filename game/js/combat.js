@@ -50,6 +50,7 @@ TK.combat = (function () {
 
   const _n = new V3(), _up = new V3(0, 1, 0), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion();
   function orient(t) {
+    if (t.spec.fly) return t.dead ? undefined : TK.heli.orient(t);
     const fx = Math.sin(t.heading), fz = Math.cos(t.heading), l = t.spec.L * 0.42, w = t.spec.W * 0.45;
     const x = t.pos.x, z = t.pos.z;
     const hf = W.height(x + fx * l, z + fz * l), hb = W.height(x - fx * l, z - fz * l);
@@ -102,8 +103,10 @@ TK.combat = (function () {
     const T = B.train;
     if (T && t.spec.role === 'gun' && !T.loco.dead && T.guns.every(g => g.dead)) killed(T.loco, from, false);
   }
+  const shootDown = (t, from) => { if (!t.dead) killed(t, from, false); };
   // 自走砲と大口径榴弾の爆風で受けるダメージ
   function damage(t, from, dmg) {
+    if (t.spec.fly) return;                             // 空のヘリに爆風は届かない
     if (t.spec.weak) return;                            // ドーラは曲射の爆風では壊れない（遠くからの曲射で勝てないように）
     if (aiK(from)) dmg *= diff.dmg;
     dmg = Math.max(2, Math.round(dmg));
@@ -137,6 +140,7 @@ TK.combat = (function () {
     const from = sh.from, he = heOf(from);
     if (!he || sh.sec) return;                          // 副砲の弾は炸裂しない
     emit('burst', from, point.clone(), he.r);
+    if (B.ambush) TK.ambush.clear(point.x, point.z, he.r);
     if (B.state !== 'fight') return;
     const origin = point.clone().addScaledVector(sh.vel.clone().normalize(), -0.5);
     origin.y += 0.6;
@@ -311,10 +315,14 @@ TK.combat = (function () {
     const sp = t.isPlayer || t.human ? 0.0015 : 0.004;
     m.dir.x += (rand() - 0.5) * sp; m.dir.y += (rand() - 0.5) * sp; m.dir.z += (rand() - 0.5) * sp;
     B.shells.push({ pos: m.pos.clone(), vel: m.dir.normalize().multiplyScalar(t.spec.shell), from: t, life: B.yamato ? 7 : 4 });   // 大和の戦いは遠くまで届くように
+    // 対空機関砲を人が撃つとき: 押している間、小さい弾を続けて撃つ（改造の威力と装填は同じ割合で掛かる）
+    const rapid = (t.isPlayer || t.human) && t.spec.rapid, base0 = rapid && TK.byId[t.id];
+    if (rapid) B.shells[B.shells.length - 1].sec = Object.assign({}, t.spec, { dmg: rapid.dmg * t.spec.dmg / base0.dmg });
     if (g) Object.assign(B.shells[B.shells.length - 1], { atgm: g, guide: true, life: Math.min(g.max / g.speed, 10), start: m.pos.clone(), o: new V3(t.pos.x, m.pos.y, t.pos.z),
       mark: t.ai && t.ai.target || null, part: t.ai && !t.ai.target && t.ai.part || null, err: t.ai ? t.ai.err.clone() : null, last: t.input.aim.clone() });     // 10秒は「ゲームの値」（戦場より長く飛ばさない）
     t.reload = t.reloadMax = t.spec.reload * (aiK(t) ? diff.reload : 1) * (t.skill ? t.skill.reload : 1);
-    t.recoil = g ? 0 : 1;
+    if (rapid) t.reload = t.reloadMax = rapid.reload * t.spec.reload / base0.reload;
+    t.recoil = g ? 0 : rapid ? 0.3 : 1;
     // 砲身が建物や地面に食い込んでいるときは、そこで炸裂する
     const base = new V3(0, t.p.deck + t.p.gunY, t.p.tz).applyQuaternion(t.quat).add(t.pos);
     let best = W.rayShell(base, m.pos), tank = null, hit = null;
@@ -448,7 +456,7 @@ TK.combat = (function () {
   const TRACK_HP = 0.3;                                     // 切れるまでにためる威力（耐久に対する割合）
   function hitTrack(t, s, hit, point) {
     const p = t.spec;
-    if (t.cut || cfg.vs || t.crossing || t.team === 0 || t.human || p.wheels || p.fixed || p.rail || p.weak || hit.part !== 'hull' || hit.face === 'top') return false;
+    if (p.fly || t.cut || cfg.vs || t.crossing || t.team === 0 || t.human || p.wheels || p.fixed || p.rail || p.weak || hit.part !== 'hull' || hit.face === 'top') return false;
     const lp = point.clone().sub(t.pos).applyQuaternion(t.quat.clone().invert());
     if (lp.y > t.p.deck * 0.7 || Math.abs(lp.x) < p.W / 2 - Math.min(0.66, p.W * 0.17) * 1.5) return false;
     t.trackDmg = (t.trackDmg || 0) + s.dmg;
@@ -459,6 +467,15 @@ TK.combat = (function () {
   function applyHit(shell, t, hit, point) {
     const from = shell.from, s = shell.sec || from.spec;      // 副砲の弾は副砲の威力と貫徹
     if (t.team === from.team) { emit('impact', point, 'armor'); return; }   // 味方撃ちは無効（榴弾は爆風だけ受ける: burst）
+    if (s.flat) {                                             // ヘリと対空砲の弾幕: 装甲に関係なく少しだけ削る
+      const d = Math.max(1, Math.round(s.flat * (aiK(from) ? diff.dmg : 1)));
+      credit(t, from, d); t.hp -= d; t.lastHitBy = from; t.lastHitAt = B.time;
+      if (t.ai) { t.ai.hitBy = from; }
+      emit('impact', point, 'armor');
+      emit('hit', t, from, { kind: 'pen', dmg: d, face: hit.face, part: hit.part, armor: 0, deg: 0, point: point.clone(), way: shell.vel.clone().normalize(), cal: s.cal });
+      if (t.hp <= 0) killed(t, from, false);
+      return;
+    }
     const pl = t.spec.plates[hit.part][hit.face];
     const cos = Math.abs(hit.dir.dot(plateNormal(hit.face, hit.sign, pl.slope)));
     const he = !t.spec.weak && !shell.sec && heOf(from);      // ドーラは元の規則のまま（跳ねる・下限なし）
@@ -476,7 +493,8 @@ TK.combat = (function () {
     }
     const weak = from.old && kind === 'bounce';         // 旧式の大群が撃って弾かれた弾は、いつもの弾かれの2割（下限は1）
     if (weak) dmg *= OLD.bounce;
-    dmg = B.strict && kind === 'bounce' ? 1 : Math.max(weak ? 1 : 2, Math.round(dmg));     // 下限は2（史実モードの弾かれた弾は1）
+    dmg = (B.strict || shell.sec && s.rapid) && kind === 'bounce' ? 1 : Math.max(weak ? 1 : 2, Math.round(dmg));      // 下限は2（史実モードと、人の連射の弾かれた弾は1）
+    if (t.spec.fly && !shell.sec && s.cal >= 57) { kind = 'pen'; dmg = t.hp; }      // ヘリは戦車砲が当たれば一撃
     credit(t, from, dmg);
     t.hp -= dmg;
     const cut = t.hp > 0 && hitTrack(t, s, hit, point);
@@ -487,13 +505,26 @@ TK.combat = (function () {
     if (t.hp <= 0) killed(t, from, kind === 'pen' && blowsOff(t, point));
   }
 
+  // ロケット弾: 当たった所で炸裂して、まわりの相手側を削る
+  function rocketBurst(sh, point) {
+    const b = sh.sec.blast, from = sh.from;
+    emit('burst', from, point.clone(), b.r);
+    if (B.ambush) TK.ambush.clear(point.x, point.z, b.r);
+    if (B.state !== 'fight') return;
+    const origin = point.clone().setY(point.y + 0.6);
+    for (const t of B.tanks.slice()) {
+      if (t.dead || t.gone || t.team === from.team) continue;
+      const d = boxDist(t, point);
+      if (d <= b.r && reaches(origin, t)) damage(t, from, b.dmg * (1 - 0.4 * d / b.r));
+    }
+  }
   function updateShells(dt) {
     for (let i = B.shells.length - 1; i >= 0; i--) {
       const sh = B.shells[i];
       const a = sh.pos.clone();
       let grazed = false;
       if (sh.guide && (sh.from.dead || Math.abs(sh.from.v) > LOSE)) sh.guide = false;
-      if (sh.guide) guide(sh, dt); else sh.vel.y -= G * dt;
+      if (sh.guide) guide(sh, dt); else if (!sh.rocket) sh.vel.y -= G * dt;
       sh.pos.addScaledVector(sh.vel, dt);
       sh.life -= dt;
       const trace = sweep(sh.from, a, sh.pos, sh.sec), { tank, hit, ship, onShip } = trace;
@@ -502,13 +533,15 @@ TK.combat = (function () {
       for (const w of W.pierce(a, sh.pos, best)) { emit('impact', a.clone().lerp(sh.pos, w.t), 'ground'); if (!w.hurt) emit('wreck', w.o); }
       if (best <= 1) {
         const point = a.lerp(sh.pos, best);
-        if (tooNear(sh, point)) dud(sh, point);
+        if (sh.rocket) rocketBurst(sh, point);
+        else if (tooNear(sh, point)) dud(sh, point);
         else if (grazed) { emit('impact', point, 'armor'); burst(sh, point, null); }
         else {
-          if (onShip) { if (sh.sec) emit('impact', point, 'armor'); else TK.landship.applyHit(sh, ship, point); }
+          if (onShip) { if (sh.sec && !sh.sec.rapid) emit('impact', point, 'armor'); else TK.landship.applyHit(sh, ship, point); }
           else if (tank && !tank.dead) applyHit(sh, tank, hit, point);
           else emit('impact', point, tank ? 'armor' : 'ground');
           burst(sh, point, !onShip && tank && tank.team !== sh.from.team ? tank : null);   // 大和の部位には爆風を入れない
+          if (B.ambush && !tank && !onShip) TK.ambush.clear(point.x, point.z, (sh.sec || sh.from.spec).cal >= 57 ? 3.5 : 1.5);
         }
         B.shells.splice(i, 1);
       } else if (sh.life <= 0) B.shells.splice(i, 1);
@@ -535,7 +568,7 @@ TK.combat = (function () {
     if (s.crusher) W.crush(t.pos.x, t.pos.z, t.radius, t.heading, true);      // 押し返される前に潰す
     if (W.pushOut(t.pos, t.radius)) t.v *= 0.9;
     for (const o of B.tanks) {
-      if (o === t || o.gone) continue;
+      if (o === t || o.gone || o.spec.fly) continue;
       const dx = t.pos.x - o.pos.x, dz = t.pos.z - o.pos.z, d = Math.hypot(dx, dz), min = (t.radius + o.radius) * 0.92;
       if (d < min && d > 1e-4) {
         if (s.crusher && o.dead && !(o.down > 0)) { if (!(B.net && B.net.guest)) { o.gone = true; emit('remove', o); } continue; }      // 通信のゲストはホストの知らせで消す      // 残骸は轢き潰す
@@ -560,8 +593,9 @@ TK.combat = (function () {
     let best = null, score = 1e9;
     for (const o of B.tanks) {
       if (o.dead || o.team === t.team || o.hidden) continue;                // 隠れている待ち伏せの敵は狙えない
+      const air = o.spec.fly && !t.spec.rapid && !t.spec.fly ? 1.8 : 1;       // 戦車は地上の敵を先に狙う
       const d = t.pos.distanceTo(o.pos), vis = d < 260 && canSee(t, o);
-      const sc = d * (vis ? 1 : 2.6) * (t.spec.atgm && d < t.spec.atgm.min + 12 ? 3 : 1) * (o === ai.target ? 0.75 : 1) * (o === ai.hitBy ? 0.6 : 1) * (0.85 + rand() * 0.3) * (t.smart ? TK.smartAI.pref(t, o, B) : 1);
+      const sc = d * (vis ? 1 : 2.6) * (t.spec.atgm && d < t.spec.atgm.min + 12 ? 3 : 1) * (o === ai.target ? 0.75 : 1) * (o === ai.hitBy ? 0.6 : 1) * (0.85 + rand() * 0.3) * (t.smart ? TK.smartAI.pref(t, o, B) : 1) * air;
       if (sc < score) { score = sc; best = o; }
     }
     const same = best === ai.target;
@@ -666,7 +700,7 @@ TK.combat = (function () {
     if (thr && !(via && via.direct)) {
       if (ai.detour > 0) { ai.detour -= dt; want += ai.detourDir * 1.3; }
       // 行き先そのものが残骸に重なるときは、近くではそれを避けない（周りを回り続けないように）
-      const wrecks = B.tanks.filter(o => o.dead && !o.gone && o !== t && !t.spec.crusher && t.pos.distanceTo(o.pos) < 26 && !(gd < 16 && Math.hypot(ai.goal.x - o.pos.x, ai.goal.z - o.pos.z) < (t.radius + o.radius) * 0.92 + 0.6));
+      const wrecks = B.tanks.filter(o => o.dead && !o.gone && !o.spec.fly && o !== t && !t.spec.crusher && t.pos.distanceTo(o.pos) < 26 && !(gd < 16 && Math.hypot(ai.goal.x - o.pos.x, ai.goal.z - o.pos.z) < (t.radius + o.radius) * 0.92 + 0.6));
       if (!clearAhead(t, want, Math.min(16, gd), wrecks)) {
         for (const off of [0.5, -0.5, 1.0, -1.0, 1.6, -1.6, 2.3, -2.3]) {
           const h = want + off * ai.side;
@@ -691,7 +725,21 @@ TK.combat = (function () {
     if (ai.tooClose !== undefined && B.time - ai.tooClose < 1.5 && !(B.order === 'hold' && t.hold) && !t.stay) { inp.throttle = -1; inp.steer = 0; }
     TK.foes.dodge(t, B);                                   // 砲弾が降る円の中にいたら外へ出る
   }
+  // 対空砲の弾幕: 12発まとめて撃って、少し休む。ばらつきが大きく、1発は小さい
+  const FLAK = { cal: 23, pen: 25, flat: 3 };
+  function barrageFire(t, off) {
+    const o = t.ai.target;
+    if (!o || !t.ai.ready || t.reload > 0 || off > 0.08 || t.pos.distanceTo(o.pos) > 180 || W.rayWorld(eye(t), eye(o)) < 0.96) return;
+    const n = B.shells.length;
+    if (!fire(t)) return;
+    const sh = B.shells[n];
+    if (sh) { sh.sec = FLAK; sh.vel.x += (rand() - 0.5) * 9; sh.vel.y += (rand() - 0.5) * 5; sh.vel.z += (rand() - 0.5) * 9; }
+    t.flak = (t.flak || 0) + 1;
+    t.reload = t.reloadMax = t.flak % 12 ? 0.12 : t.spec.reload;
+    t.recoil = 0.3;
+  }
   function aiFire(t, off) {
+    if (t.spec.barrage) return barrageFire(t, off);
     const ai = t.ai, o = ai.target;
     if (!o || !ai.ready || t.reload > 0 || off > 0.05) return;
     if (t.spec.foe === 'wheeled' && !t.spec.runGun && Math.abs(t.v) > 3) return;   // 止まって撃つ装輪車は、ほぼ止まるまで撃たない
@@ -863,6 +911,11 @@ TK.combat = (function () {
     if (B.state === 'fight') for (const t of B.tanks) if (t.down > 0 && (t.down -= dt) <= 0) revive(t);
     TK.foes.trainUpdate(B, dt, orient, emit);
     for (const t of B.tanks) {
+      if (t.spec.fly) {                                       // ヘリは飛ぶ動きと撃ち方が別（enemy/heli.js）
+        if (t.dead) TK.heli.fall(t, dt);
+        else if (!t.dorm) TK.heli.ai(t, dt, B, rand, emit);
+        continue;
+      }
       if (t.dead) continue;
       t.reload = Math.max(0, t.reload - dt);
       t.recoil = Math.max(0, t.recoil - dt * 3);
@@ -888,6 +941,6 @@ TK.combat = (function () {
     judge();
   }
 
-  Object.assign(B, { heroes, downed, modSpec, arty: [], start, update, fire, muzzlePoint, hitTank, canSee, expect, makeTank, makeOld, drive, move, layGun });
+  Object.assign(B, { shootDown, heroes, downed, modSpec, arty: [], start, update, fire, muzzlePoint, hitTank, canSee, expect, makeTank, makeOld, drive, move, layGun });
   return B;
 })();

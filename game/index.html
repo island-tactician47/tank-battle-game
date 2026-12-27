@@ -50,6 +50,7 @@
     <div class="row" id="rowMode"><label>モード</label><div id="mMode"></div></div>
     <p class="how">左下のスティックで移動、画面をなぞって照準、右下の発射ボタンか画面の2回たたきで発射。照準の印は、狙いが定まって装填が済むと緑になる。PCは WASDで移動、マウスを動かして照準、左クリックかスペースで発射、Shiftかマウスホイールで照準鏡、Escでカーソルを戻して一時停止。</p>
   </div>
+  <button id="profBtn" onclick="TK.game.profile(true)">戦歴</button>
   <button id="go" onclick="TK.game.go()">キャンペーンへ</button>
 </div>
 
@@ -102,6 +103,13 @@
     <label>効果音 <input type="range" min="0" max="100" step="5" data-vol="se"><output></output></label>
     <button class="soundBtn" onclick="TK.game.sound()">音 ON</button>
     <button onclick="TK.game.volume(false)">閉じる</button>
+  </div>
+</div>
+<div id="profBox" class="dialog" hidden>
+  <div class="xbox">
+    <h2>戦歴</h2>
+    <div id="profBody"></div>
+    <button onclick="TK.game.profile(false)">閉じる</button>
   </div>
 </div>
 <div id="result" class="dialog" hidden>
@@ -272,6 +280,7 @@
 <script src="lib/GLTFLoader.js"></script>
 <script src="lib/meshopt_decoder.js"></script>
 <script src="js/enemy/foes.js"></script>
+<script src="js/enemy/heli.js"></script>
 <script src="js/enemy/ambush.js"></script>
 <script src="js/enemy/smart.js"></script>
 <script src="js/he.js"></script>
@@ -280,6 +289,7 @@
 <script src="js/campaign/shop.js"></script>
 <script src="js/campaign/shop_img.js"></script>
 <script src="js/campaign/campaign.js"></script>
+<script src="js/campaign/profile.js"></script>
 <script src="js/campaign/camo.js"></script>
 <script src="js/campaign/squad.js"></script>
 <script src="js/music_songs.js"></script>

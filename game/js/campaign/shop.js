@@ -70,10 +70,10 @@ TK.SHOP = (function () {
   const OF_KIND = {
     td: 'honi1 honi3 marder2 su122 semo75 semo90 semo105 zrinyi achilles archer asu57 asu85 m56 ontos type60 kanonenjpz ikv91 sprut',
     spg: 'horo m7 isu152 hummel sexton gpf194 t75 m109 s2s3 m109g abbot f3 t99 m109a6 s2s19 pzh2000 as90 auf1 m8hmc m40 s2s7 type19 s2s4 s2s5 m107 type83 dana ' +
-      'plz07 koalitsiya archer_se karl bishop nona m44 m52 m55 m108 type74sph bkan palmaria wespe grille caesar k9 s2s1 m12 m110 plz05 krab',
+      'plz07 koalitsiya archer_se karl s2b1 s2a3 bishop nona m44 m52 m55 m108 type74sph bkan palmaria wespe grille caesar k9 s2s1 m12 m110 plz05 krab',
     rocket: 'bm31 k239 type75mlrs phl81 astros tornado_g phl03 bm8_24 bm14 bm24 lars rm70 phl16 himars tos1a smerch calliope uragan tornado panzerwerfer',
     wheel: 'sdkfz2344 amx10rc type16 m8 aec ba10 saladin v150 mgs centauro',
-    etc: 'zsu234 m3a2 bmp1 m901 brdm_at'
+    etc: 'zsu234 gepard type87aa m163 m3a2 bmp1 m901 brdm_at'
   };
   const byKind = {};
   for (const [k, list] of Object.entries(OF_KIND)) for (const id of list.split(' ')) byKind[id] = k;

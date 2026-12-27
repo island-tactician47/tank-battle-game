@@ -534,6 +534,8 @@ TK.models = (function () {
     let barrel = gm;                                     // 発砲で下がる部分
     if (p.far) { barrel = new THREE.Mesh(src.barrel, p.mat); meshes.push(barrel); g.add(barrel); }
     g.add(gm); tur.add(tm, g); root.add(h, tur);
+    // ヘリ: turret の節がメインローター、gun の節がテールローター（メインローターと一緒には回さない）
+    if (TK.byId[id].fly) { root.add(g); g.position.set(0, p.deck + p.gunY, p.tz + p.gunZ); }
     const subs = addSubs(id, root, meshes);
     for (const m of meshes) { m.castShadow = true; m.receiveShadow = true; }
     return { id, root, turret: tur, gun: g, barrel, meshes, subs, p, detailed: false, tread: tr, hullMat: tr ? hm : null };
