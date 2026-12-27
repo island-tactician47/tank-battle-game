@@ -271,7 +271,7 @@ TK.net.session = (function () {
     }
     for (const r of m.tk) {
       const t = tankOf(r[0]); if (!t) continue;
-      t.hp = r[12]; t.dead = !!(r[13] & 1); t.turretOff = !!(r[13] & 2); t.gone = !!(r[13] & 4); t.hidden = !!(r[13] & 8);
+      t.hp = r[12]; t.dead = !!(r[13] & 1); t.turretOff = !!(r[13] & 2); t.gone = !!(r[13] & 4); t.hidden = !!(r[13] & 8); t.cut = r[13] & 16 ? 'L' : r[13] & 32 ? 'R' : null;
       t.reload = r[14]; t.recoil = r[15]; t.kills = r[18];
       if (t.subs && r[21]) t.subs.forEach((m, i) => { m.ty = r[21][i * 2]; m.pitch = r[21][i * 2 + 1]; });      // 副砲の向き
       if (t === B.player && !t.dead && m.ack && m.ack[S.me]) { serverMine = { r, ack: m.ack[S.me] }; continue; }

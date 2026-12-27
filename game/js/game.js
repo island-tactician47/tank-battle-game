@@ -127,7 +127,7 @@ TK.game = (function () {
       const hv = views.get(t); if (hv) TK.hitfx.mark(hv, t, r);
       const face = { front: '正面', side: '側面', rear: '背面', top: '上面' }[r.face];
       const word = { pen: '貫通！', partial: '浅い', bounce: '跳弾' }[r.kind];
-      if (from.isPlayer && t.team !== from.team) { t.shotAt = B.time; say(word + ' ' + face + ' −' + r.dmg, r.kind); }
+      if (from.isPlayer && t.team !== from.team) { t.shotAt = B.time; say(word + ' ' + face + ' −' + r.dmg, r.kind); if (r.cut) feed('★ ' + t.spec.name + ' の履帯を切った', 'good'); }
       else if (from.isPlayer && t !== from) say('味方を爆風に巻き込んだ −' + r.dmg, 'bounce');
       if (t.isPlayer && !r.ram) {
         const f0 = salvoHit.from, same = !!f0 && (f0 === from || !f0.nid && !from.nid && f0.spec.name === from.spec.name) && B.time - salvoHit.at < 2;               // 斉射の連続した被弾は合計で出す
@@ -499,6 +499,18 @@ TK.game = (function () {
     was.L = L; was.R = R;
     v.tread.on.value = v.detailed ? 1 : 0;
   }
+  // 切れた履帯: 切れた側の前から、板の帯が地面に垂れて伸びる
+  const linkGeo = new THREE.BoxGeometry(1, 0.07, 0.2), linkMat = new THREE.MeshLambertMaterial({ color: 0x141311 });
+  function brokenTrack(v, t) {
+    const s = t.spec, w = Math.min(0.66, s.W * 0.17), x = (t.cut === 'L' ? 1 : -1) * (s.W / 2 - w / 2 + 0.12), g = new THREE.Group();
+    for (let i = 0; i < 10; i++) {
+      const m = new THREE.Mesh(linkGeo, linkMat);
+      m.scale.x = w; m.position.set(x + Math.sin(i * 2.1) * 0.05, i < 3 ? [0.55, 0.3, 0.12][i] : 0.05, s.L / 2 - 0.35 + i * 0.23);
+      m.rotation.set(i < 3 ? [0.9, 0.7, 0.35][i] : 0, Math.sin(i * 1.3) * 0.08 * Math.min(1, i / 3), 0);
+      g.add(m);
+    }
+    v.root.add(g); v.broke = g;
+  }
   function syncViews(dt) {
     dustT -= dt;
     const emitDust = dustT <= 0; if (emitDust) dustT = 0.09;
@@ -507,6 +519,7 @@ TK.game = (function () {
     for (const [t, v] of views) {
       v.root.visible = !t.hidden;                     // 隠れている待ち伏せの敵（enemy/ambush.js）
       v.root.position.copy(t.pos); v.root.quaternion.copy(t.quat);
+      if (t.cut && !v.broke) brokenTrack(v, t);
       // 照準鏡で拡大しているときは遠くも細かく
       // 境目で行き来しないように、戻る距離を少し遠くする
       TK.models.detail(v, camera.position.distanceTo(t.pos) < Math.min(t === aimed ? Infinity : nearLimit, (camera.fov < 40 ? 160 : 55) + (v.detailed ? 10 : 0)));   // 照準先は上限の外

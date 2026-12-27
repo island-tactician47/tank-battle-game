@@ -32,7 +32,7 @@ TK.foes = (function () {
     const M = B.mission;
     if (M && M.shellCap && t.team !== 0) { if (new Set(B.arty.filter(q => q.from.team !== 0).map(q => q.from)).size >= M.shellCap || B.time < M.nextShot) return; M.nextShot = B.time + 1.2; }
     // 少し先を狙う（まっすぐ走り続けると当たりやすく、向きを変えれば外れる）
-    const lead = o.v * a.dur * 0.5, err = rand() * diff.err * 2.5, ang = rand() * Math.PI * 2;
+    const lead = o.v * flight(t, o.pos.x, o.pos.z) * 0.5, err = rand() * diff.err * 2.5, ang = rand() * Math.PI * 2;
     const x = o.pos.x + Math.sin(o.heading) * lead + Math.sin(ang) * err, z = o.pos.z + Math.cos(o.heading) * lead + Math.cos(ang) * err;
     shoot(t, x, z, B, rand, emit, t.spec.reload * diff.reload);
   }
@@ -47,11 +47,13 @@ TK.foes = (function () {
     shoot(t, p.x, p.z, B, rand, emit, t.spec.reload * (t.skill ? t.skill.reload : 1));
     return true;
   }
+  // 着弾までの秒数: 戦車の弾と同じ縮め方の弾速（t.spec.shell = 120 + 初速の15%）を、38度で撃ち上げたときの水平の速さにする
+  const flight = (t, x, z) => Math.max(0.3, Math.hypot(x - t.pos.x, z - t.pos.z) / (t.spec.shell * 0.788));
   function shoot(t, x, z, B, rand, emit, reload) {
     const a = t.spec.arty, m = B.muzzlePoint(t).pos;
     t.reload = t.reloadMax = reload;
     t.recoil = 1;
-    const base = { r: a.r, dmg: a.dmg, dur: a.dur, from: t, sx: m.x, sy: m.y, sz: m.z };
+    const base = { r: a.r, dmg: a.dmg, dur: flight(t, x, z), from: t, sx: m.x, sy: m.y, sz: m.z };
     if (t.human || t.isPlayer) Object.assign(base, { r: a.hr, dmg: TK.ARTY_HIST.dmg(a), hist: { r: a.r, dmg: a.dmg } });   // 人の砲は史実の法則の威力。hist: 元の値
     if (!a.n) {
       const shot = Object.assign({ x, z, t: 0 }, base);
@@ -64,7 +66,8 @@ TK.foes = (function () {
     const salvo = { x, z, r: a.spread + base.r };
     for (let i = 0; i < a.n; i++) {
       const d = Math.sqrt(rand()) * a.spread, q = rand() * Math.PI * 2;
-      B.arty.push(Object.assign({ x: x + Math.sin(q) * d, z: z + Math.cos(q) * d, t: -0.01 - i * a.gap, salvo }, base));
+      const px = x + Math.sin(q) * d, pz = z + Math.cos(q) * d;
+      B.arty.push(Object.assign({ x: px, z: pz, t: -0.01 - i * a.gap, salvo }, base, { dur: flight(t, px, pz) }));
     }
   }
   function update(dt, B, damage, emit) {

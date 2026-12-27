@@ -364,23 +364,23 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
     if (s.game) { t.dmg = s.game.dmg; t.reload = s.game.reload; t.emg = true; t.rico = 85; }   // 電磁砲
     t.wheels = t.foe === 'wheeled' || (t.foe === 'rocket' && t.id !== 'm270') || !!t.onWheels;   // 装輪車（M270 は履帯）
     if (t.foe === 'spg' || t.artyKind === 'spg') {
-      // 曲射: r=爆風の半径、dur=着弾まで（秒）、min・max=撃てる距離（店の自走砲も限定車両と同じ数）
+      // 曲射: r=爆風の半径、着弾までの秒数は撃つ距離と弾速から（enemy/foes.js）、min・max=撃てる距離（店の自走砲も限定車両と同じ数）
       if (t.artyKind) t.elev = 38;
       t.hp = Math.round(80 + t.ton * 1.5);
       // 威力は口径に比例、爆風は口径の平方根（155mm が時代ごとの値）。装填は持続射撃の速さから（上限なし）
       const A = TK.ARTY_DATA, k = t.cal / 155, ex = A.except[t.id] || {};
       t.reload = ex.reload || Math.round(Math.max(6, 1.2 + 60 / (A.rof[t.id] || s.gun.rof) * 0.45) * 10) / 10;
       t.dmg = ex.dmg || Math.round((t.era === 'ww2' ? 45 : t.era === 'cold' ? 55 : 65) * k);
-      t.arty = { r: ex.r || Math.round((t.era === 'modern' ? 8 : 7) * Math.sqrt(k) * 10) / 10, dur: 3.5, dmg: t.dmg, min: 60, max: 320 };
+      t.arty = { r: ex.r || Math.round((t.era === 'modern' ? 8 : 7) * Math.sqrt(k) * 10) / 10, dmg: t.dmg, min: 60, max: 320 };
     } else if (t.foe === 'rocket') {
       // 斉射: n 発を gap 秒おきに撃ち、狙った点のまわり spread の中にばらまく
       t.hp = 20;
-      t.arty = { r: 6, spread: 13, n: t.salvo, gap: t.gap, dur: 3.5, dmg: rocket(t), min: 60, max: 320 };
+      t.arty = { r: 6, spread: 13, n: t.salvo, gap: t.gap, dmg: rocket(t), min: 60, max: 320 };
     } else if (t.artyKind === 'rocket') {
       // 店のロケット砲。耐久は自走砲と同じ式
       t.hp = Math.round(80 + t.ton * 1.5); t.elev = 45;
       const [min, max] = t.reach || [60, 320];
-      t.arty = { r: 6, spread: 13, n: t.salvo, gap: t.gap, dur: 3.5, dmg: rocket(t), min, max };
+      t.arty = { r: 6, spread: 13, n: t.salvo, gap: t.gap, dmg: rocket(t), min, max };
     } else if (t.foe === 'wheeled') {
       t.hp = t.fixHp; t.accel = 4; t.brake = 6; t.turn = 1.1; t.turnAcc = 4; t.range = 230;
       if (t.runGun) t.trav = 70;                                                  // 走りながら撃つ車両は砲塔が速く追う

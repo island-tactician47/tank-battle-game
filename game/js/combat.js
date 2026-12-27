@@ -443,6 +443,19 @@ TK.combat = (function () {
   }
   // 撃破のとき砲塔が吹き飛ぶか（約3回に1回）。見た目用なので乱数は使わない（使うと以後の展開が変わる）
   const blowsOff = (t, at) => t.id !== 'truck' && !t.spec.noBlow && !t.spec.rail && !t.spec.weak && Math.abs(Math.round(at.x * 97 + at.z * 53 + B.time * 31)) % 3 === 0;
+  // 敵の履帯: 足回り（車体の下の方の、左右の端）に当てた弾の威力がたまると切れて、その場から動けなくなる（砲は撃てる）
+  //  装甲で弾かれた弾も数える。味方と人の操作する戦車、装輪車・要塞砲・列車は切れない。切れた直後の1回だけ true
+  const TRACK_HP = 0.3;                                     // 切れるまでにためる威力（耐久に対する割合）
+  function hitTrack(t, s, hit, point) {
+    const p = t.spec;
+    if (t.cut || cfg.vs || t.crossing || t.team === 0 || t.human || p.wheels || p.fixed || p.rail || p.weak || hit.part !== 'hull' || hit.face === 'top') return false;
+    const lp = point.clone().sub(t.pos).applyQuaternion(t.quat.clone().invert());
+    if (lp.y > t.p.deck * 0.7 || Math.abs(lp.x) < p.W / 2 - Math.min(0.66, p.W * 0.17) * 1.5) return false;
+    t.trackDmg = (t.trackDmg || 0) + s.dmg;
+    if (t.trackDmg < p.hp * TRACK_HP) return false;
+    t.cut = lp.x > 0 ? 'L' : 'R';                           // +x が左
+    return true;
+  }
   function applyHit(shell, t, hit, point) {
     const from = shell.from, s = shell.sec || from.spec;      // 副砲の弾は副砲の威力と貫徹
     if (t.team === from.team) { emit('impact', point, 'armor'); return; }   // 味方撃ちは無効（榴弾は爆風だけ受ける: burst）
@@ -466,10 +479,11 @@ TK.combat = (function () {
     dmg = B.strict && kind === 'bounce' ? 1 : Math.max(weak ? 1 : 2, Math.round(dmg));     // 下限は2（史実モードの弾かれた弾は1）
     credit(t, from, dmg);
     t.hp -= dmg;
+    const cut = t.hp > 0 && hitTrack(t, s, hit, point);
     if (t.ai && !t.dead) { t.ai.hitBy = from; t.ai.think = Math.min(t.ai.think, 0.3); }
     t.lastHitBy = from; t.lastHitAt = B.time;                             // 仲間が隊長を守るのに使う
     emit('impact', point, kind);
-    emit('hit', t, from, { kind, dmg, face: hit.face, part: hit.part, rico: r.rico, armor: Math.round(r.armor), deg: Math.round(r.deg), point: point.clone(), way: shell.vel.clone().normalize(), cal: s.cal });
+    emit('hit', t, from, { cut, kind, dmg, face: hit.face, part: hit.part, rico: r.rico, armor: Math.round(r.armor), deg: Math.round(r.deg), point: point.clone(), way: shell.vel.clone().normalize(), cal: s.cal });
     if (t.hp <= 0) killed(t, from, kind === 'pen' && blowsOff(t, point));
   }
 
@@ -504,7 +518,7 @@ TK.combat = (function () {
   // ------------------------------------------------ 移動
   function drive(t, dt) {
     const s = t.spec, inp = t.input;
-    const thr = clamp(inp.throttle, -1, 1), str = clamp(inp.steer, -1, 1);
+    const thr = t.cut ? 0 : clamp(inp.throttle, -1, 1), str = t.cut ? 0 : clamp(inp.steer, -1, 1);      // 履帯が切れたら走れも回れもしない
     const slope = (W.height(t.pos.x + Math.sin(t.heading) * 3, t.pos.z + Math.cos(t.heading) * 3) - W.height(t.pos.x - Math.sin(t.heading) * 3, t.pos.z - Math.cos(t.heading) * 3)) / 6;
     const top = W.onRoad(t.pos.x, t.pos.z) ? s.speedRoad : s.speed;
     const want = thr * top * W.slow(t.pos.x, t.pos.z, s.wheels) * (thr < 0 ? 0.55 : 1) * clamp(1 - slope * Math.sign(thr) * 1.3, 0.45, 1.2) * (1 - Math.abs(str) * 0.25);
@@ -525,10 +539,10 @@ TK.combat = (function () {
       const dx = t.pos.x - o.pos.x, dz = t.pos.z - o.pos.z, d = Math.hypot(dx, dz), min = (t.radius + o.radius) * 0.92;
       if (d < min && d > 1e-4) {
         if (s.crusher && o.dead && !(o.down > 0)) { if (!(B.net && B.net.guest)) { o.gone = true; emit('remove', o); } continue; }      // 通信のゲストはホストの知らせで消す      // 残骸は轢き潰す
-        let k = (min - d) / d * (o.dead || o.spec.fixed || o.spec.rail ? 1 : 0.5);   // 要塞砲と列車は押しても動かない
+        let k = (min - d) / d * (o.dead || o.cut || o.spec.fixed || o.spec.rail ? 1 : 0.5);   // 要塞砲と列車は押しても動かない
         // 固定地図: 工兵のトラックは味方に道を譲らせる
         if (B.map && o.team === t.team) { if (o.unit && o.unit.role === 'truck' && !o.dead && t.id !== 'truck') k = (min - d) / d; else if (t.unit && t.unit.role === 'truck' && !o.dead && o.id !== 'truck' && !o.spec.fixed) continue; }
-        t.pos.x += dx * k; t.pos.z += dz * k; t.v *= 0.92;
+        if (!t.cut) { t.pos.x += dx * k; t.pos.z += dz * k; } t.v *= 0.92;
       }
     }
     W.pushOut(t.pos, t.radius);
