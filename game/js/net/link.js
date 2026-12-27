@@ -29,10 +29,10 @@ TK.net.link = (function () {
   const newId = () => Math.random().toString(36).slice(2, 8);
   const hubs = {};                              // 'local' の部屋ごとの参加者
 
-  function open(kind, room, id) {
+  function open(kind, room, id, host) {
     const me = { id: id || newId(), on: null, kind, room };
     const accept = m => { if (m && m.from !== me.id && (!m.to || m.to === me.id) && me.on) me.on(m); };
-    if (kind === 'peer') openPeer(me, room, accept);
+    if (kind === 'peer') openPeer(me, room, accept, !!host);
     else if (kind === 'local') {
       const hub = hubs[room] || (hubs[room] = new Set());
       hub.add(accept);
@@ -54,8 +54,7 @@ TK.net.link = (function () {
   //  ICE と仲介サーバーの設定は外に出してある: TK.net.ICE に TURN を足す、TK.net.SIGNAL に自前の PeerServer を書く
   const PREFIX = 'tk-sensha-';
   const CONNECT_SEC = 15;
-  function openPeer(me, room, accept) {
-    const host = !me.id;                                       // id を渡さないのはホスト（部屋番号から番号を作る）
+  function openPeer(me, room, accept, host) {
     const status = (state, text) => { if (me.onstatus) me.onstatus(state, text); };
     if (typeof Peer === 'undefined') { me.send = () => {}; me.close = () => {}; setTimeout(() => status('error', '通信の部品（lib/peerjs.min.js）を読み込めませんでした'), 0); return me; }
     const opts = Object.assign({ debug: 1, config: { iceServers: TK.net.ICE, iceTransportPolicy: TK.net.relayOnly ? 'relay' : 'all' } }, TK.net.SIGNAL || {});
@@ -65,7 +64,7 @@ TK.net.link = (function () {
     me.id = host ? PREFIX + room : 'g' + newId();              // 本当の番号はつながってから決まる。それまでの仮の番号
     const hook = c => {
       c.on('open', () => { clearTimeout(timer); conns.set(c.peer, c); status('open', host ? 'ゲストがつながりました' : 'ホストにつながりました'); });
-      c.on('data', m => { if (m && typeof m === 'object') accept(Object.assign({}, m, { from: c.peer })); });
+      c.on('data', d => { let m = null; try { m = JSON.parse(d); } catch (e) {} if (m && typeof m === 'object') accept(Object.assign({}, m, { from: c.peer })); });
       c.on('close', () => { if (conns.get(c.peer) === c) conns.delete(c.peer); if (!closed) accept({ type: 'bye', from: c.peer }); });
       c.on('error', () => {});
     };
@@ -73,7 +72,7 @@ TK.net.link = (function () {
       me.id = id;
       if (host) { status('wait', '部屋を作りました。ゲストを待っています'); return; }
       status('wait', 'ホストを探しています…');
-      hook(peer.connect(PREFIX + room, { reliable: true, serialization: 'json' }));
+      hook(peer.connect(PREFIX + room, { reliable: true, serialization: 'binary' }));
       timer = setTimeout(() => { if (!conns.size) status('error', 'ホストにつながりませんでした。部屋番号を確かめてください。それでもだめなときは、回線（会社や学校のネットワーク、一部のモバイル回線）が直結を通していないかもしれません'); }, CONNECT_SEC * 1000);
     });
     if (host) peer.on('connection', hook);
@@ -84,7 +83,8 @@ TK.net.link = (function () {
       status('error', msg || ('通信のエラー: ' + e.type));
     });
     me.send = (msg, to) => {
-      const m = Object.assign({}, msg, { to });
+      // 'json' の送り方は約16KBを超えると捨てられる（大きい戦いの写しは超えるおそれがある）。文字にして、分割して送る 'binary' に載せる
+      const m = JSON.stringify(Object.assign({}, msg, { to }));
       for (const [id, c] of conns) if (c.open && (!to || to === id)) c.send(m);
     };
     me.close = () => { closed = true; clearTimeout(timer); setTimeout(() => peer.destroy(), 300); };   // 別れの知らせを送り切ってから閉じる

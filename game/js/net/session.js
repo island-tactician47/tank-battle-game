@@ -15,7 +15,7 @@ TK.net.session = (function () {
   // ------------------------------------------------ 部屋
   function host(room, me, kind) {
     leave();
-    Object.assign(S, { role: 'host', room, link: L.open(kind || 'tabs', room), players: [], inGame: false });
+    Object.assign(S, { role: 'host', room, link: L.open(kind || 'tabs', room, null, true), players: [], inGame: false });
     S.me = S.host = S.link.id;
     S.players = [{ peer: S.me, name: me.name, tank: me.tank, team: 0 }];
     watch();
