@@ -126,15 +126,15 @@ TK.siegeUI = (function () {
       const lv = S.level(g, key), max = S.maxOf(key, g);
       // 10段ずつのときは、勲章が足りる段数だけ上がる。1段も足りないときは、10段ぶんの見込みを出す
       let n = 0, left = S.medals();
-      while (n < step && lv + n < max && left >= S.costOf(lv + n)) { left -= S.costOf(lv + n); n++; }
+      while (n < step && lv + n < max && left >= S.costOf(lv + n, g)) { left -= S.costOf(lv + n, g); n++; }
       if (!n) n = Math.min(step, max - lv);
       next[key] = { lv, n, spec: n ? TK.combat.modSpec(t, Object.assign({}, mod, { [key]: lv + n })) : now };
     }
     const button = key => {
       const x = next[key], name = S.UPGRADES[key].name;
       if (!x.n) return '<span class="uMax">' + name + ' ' + x.lv + '段<br>上限</span>';
-      return '<button class="uUp' + (armed === key ? ' armed' : '') + (S.medals() < S.costOf(x.lv) ? ' poor' : '') + '" data-act="mod" data-k="' + key + '" data-v="' + g.uid + ':' + key + ':' + step + '">' +
-        '<b>' + name + ' ' + x.lv + '段</b><span class="idle">+' + x.n + '段　勲章' + S.priceOf(x.lv, x.n) + '</span><span class="go">強化　勲章' + S.priceOf(x.lv, x.n) + '</span></button>';
+      return '<button class="uUp' + (armed === key ? ' armed' : '') + (S.medals() < S.costOf(x.lv, g) ? ' poor' : '') + '" data-act="mod" data-k="' + key + '" data-v="' + g.uid + ':' + key + ':' + step + '">' +
+        '<b>' + name + ' ' + x.lv + '段</b><span class="idle">+' + x.n + '段　勲章' + S.priceOf(x.lv, x.n, g) + '</span><span class="go">強化　勲章' + S.priceOf(x.lv, x.n, g) + '</span></button>';
     };
     let list = '';
     rows.forEach(([name, val, text, size, scale, key], i) => {

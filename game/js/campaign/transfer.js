@@ -1,5 +1,6 @@
 // 戦車戦 - 引き継ぎコード: キャンペーンと史実モードの進み具合を文字にして、別の端末へ写す（画面には触らない）
-//  形: TK1.<進み具合を短くした JSON の base64url>.<チェックサム>。仲間の名前は入れず c1〜c3 の番号で持つ
+//  形: TK3.<進み具合を短くした JSON を圧縮した base64url>.<チェックサム>。仲間の名前は入れず c1〜c3 の番号で持つ
+//  TK1・TK2 は圧縮していない古い形（読み込める）。圧縮できないブラウザは TK2 で書き出す
 window.TK = window.TK || {};
 
 TK.transfer = (function () {
@@ -66,6 +67,40 @@ TK.transfer = (function () {
     } catch (e) { return { error: 'コードの中身が正しくありません' }; }
   }
 
+  // ---- 画面で使う短い形（TK3）。中身は TK2 の JSON と同じで、deflate で圧縮しただけ。ブラウザの圧縮は非同期なので pack・unpack は Promise
+  const PACKED = 'TK3', MAX_JSON = 1e6;
+  const b64 = s => btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const unb64 = s => atob(s.replace(/-/g, '+').replace(/_/g, '/'));
+  async function through(text, stream) {      // text は1文字が1バイト
+    const reader = new Blob([Uint8Array.from(text, c => c.charCodeAt(0))]).stream().pipeThrough(stream).getReader();
+    let out = '';
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return out;
+      for (const byte of value) out += String.fromCharCode(byte);
+      if (out.length > MAX_JSON) { reader.cancel(); throw new Error('big'); }      // 作り物の小さなコードが巨大に膨らむのを止める
+    }
+  }
+  async function pack() {
+    const plain = encode();
+    if (typeof CompressionStream !== 'function') return plain;
+    try {
+      const body = b64(await through(unb64(plain.split('.')[1]), new CompressionStream('deflate-raw')));
+      return PACKED + '.' + body + '.' + sum(body);
+    } catch (e) { return plain; }
+  }
+  async function unpack(code) {
+    const parts = String(code).replace(/\s+/g, '').split('.');
+    if (parts[0] !== PACKED) return decode(code);
+    const broken = { error: 'コードが途中で切れているか、違っています。全部を写したか確かめてください' };
+    if (parts.length !== 3 || sum(parts[1]) !== parts[2]) return broken;
+    if (typeof DecompressionStream !== 'function') return { error: 'このブラウザは古くてコードを開けません。ブラウザを更新してください' };
+    try {
+      const body = b64(await through(unb64(parts[1]), new DecompressionStream('deflate-raw')));
+      return decode(HEAD + '.' + body + '.' + sum(body));
+    } catch (e) { return broken; }
+  }
+
   // 読み込んだ進み具合で置き換える。保存できたら true
   function apply(data) {
     TK.zukan.sync(); TK.zukan.merge(data.zukan || []);     // 図鑑は消さずに足し合わせる
@@ -73,5 +108,5 @@ TK.transfer = (function () {
     TK.profile.restore(data.profile);           // 古いコードに戦歴が無ければ、この端末の戦歴を残す
     return a && b;
   }
-  return { encode, decode, apply };
+  return { encode, decode, pack, unpack, apply };
 })();

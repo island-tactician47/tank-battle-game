@@ -53,7 +53,9 @@ TK.siege = (function () {
     return Math.min(LEVEL_LIMIT, Math.ceil(want <= BREAK_AT ? want : BREAK_AT + (want - BREAK_AT) * 2));
   }
   // lv 段（0から）の次の1段の値段: 10段ごとに倍、31〜50段は16。51段目からは32（上がり幅が半分なので実質4倍）、101段目からは64
-  const costOf = lv => lv < 10 ? 2 : lv < 20 ? 4 : lv < 30 ? 8 : lv < BREAK_AT ? 16 : lv < 100 ? 32 : 64;
+  //  自走砲とロケット砲は本体が安いぶん、改造は 1.5倍。g は車庫の車両
+  const ARTY_UP = 1.5;
+  const costOf = (lv, g) => (lv < 10 ? 2 : lv < 20 ? 4 : lv < 30 ? 8 : lv < BREAK_AT ? 16 : lv < 100 ? 32 : 64) * (g && TK.byId[g.id].arty ? ARTY_UP : 1);
   const MEDAL_RATE = 1.2;
   const WAVE_SEC = 75;
   const TUNE = { batch: 3, every: 18, lo: 0.05, pow: 1.7, heal: 0.5 };
@@ -104,12 +106,12 @@ TK.siege = (function () {
     const st = K.state(), g = K.tankOf(uid);
     if (!g || !UPGRADES[key]) return '車両がありません';
     let lv = level(g, key), done = 0;
-    while (done < (count || 1) && lv < maxOf(key, g) && st.medals >= costOf(lv)) { st.medals -= costOf(lv); lv++; done++; }
+    while (done < (count || 1) && lv < maxOf(key, g) && st.medals >= costOf(lv, g)) { st.medals -= costOf(lv, g); lv++; done++; }
     if (!done) return lv >= maxOf(key, g) ? 'これ以上は改造できません' : '勲章が足りません';
     g.mod = Object.assign({}, g.mod, { [key]: lv }); K.save(); return true;
   }
   // count 段ぶんの値段
-  const priceOf = (lv, count) => { let n = 0; for (let i = 0; i < count; i++) n += costOf(lv + i); return n; };
+  const priceOf = (lv, count, g) => { let n = 0; for (let i = 0; i < count; i++) n += costOf(lv + i, g); return n; };
 
   // ---- 敵の編成。地形を先に決め、その地形に出せる組み合わせだけを引く（装輪戦車は市街と草原、列車は草原と砂漠）
   const STAGES = ['plain', 'town', 'desert', 'snow', 'forest'];
@@ -338,7 +340,7 @@ TK.siege = (function () {
   }
 
   // 改造に使った勲章の合計と、売ったときに戻る数（半分・端数は切り捨て）
-  const spent = g => Object.keys(UPGRADES).reduce((n, k) => n + priceOf(0, level(g, k)), 0);
+  const spent = g => Object.keys(UPGRADES).reduce((n, k) => n + priceOf(0, level(g, k), g), 0);
   const refund = g => Math.floor(spent(g) / 2);
   return { PLACES, place, RATE, exchange, exchangeOpen, BOSS, bossStats, claim, catchBase, LEVELS, won, spent, refund, needs, released, GAUGE, UPGRADES, BREAK_AT, pct, LEVEL_LIMIT, maxOf, move, costOf, priceOf, STAGES, COMPS, TIER_NAME, limited, medalShop, price, gauge, medals, tier, tierCap, trade, level, upgrade, makeWaves, mixAt, settle, battleOpt, begin, finish };
 })();

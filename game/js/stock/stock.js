@@ -94,7 +94,7 @@ TK.stock = (function () {
   // ------------------------------------------------ 勲章ショップ（資金では買えない・売れない。値段は時代と強さで3段）
   const COST = { ww2: [20, 30, 45], cold: [35, 50, 70], modern: [50, 70, 90] };
   //  自走砲とロケット砲は、人が撃つと史実の威力になるぶん高くする。強さは史実の威力で数え、自走砲とロケット砲を別々に3段に分ける
-  const ARTY_COST = { ww2: [80, 120, 180], cold: [150, 250, 400], modern: [250, 400, 600] };
+  const ARTY_COST = { ww2: [40, 60, 90], cold: [75, 125, 200], modern: [125, 200, 300] };      // 本体は半額にして、改造を割り増しにする（siege.js の ARTY_UP）
   const artyPower = t => { const a = t.arty, d = TK.ARTY_HIST.dmg(a), n = a.n ? a.n * Math.min(1, Math.pow(a.hr / a.spread, 2)) : 1; return d * n * (a.hr / 7) * (1 + 60 / t.reload); };
   let prices = null;
   function table() {

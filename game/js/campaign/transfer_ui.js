@@ -14,22 +14,28 @@ TK.transferUI = (function () {
   let done = null;
   const say = text => { $('xMsg').textContent = text; if (text) $('xMsg').scrollIntoView({ block: 'nearest' }); };   // 低い画面でも見えるように
   // onLoad: 読み込んだあとに呼ぶ（元の画面の描き直し）
+  // 圧縮が終わるまではコピーできないようにする（空のままコピーして、元の端末を消してしまわないように）
+  async function write() {
+    $('xOut').value = ''; $('xCopy').disabled = true;
+    $('xOut').value = await TK.transfer.pack(); $('xCopy').disabled = false;
+  }
   function open(onLoad) {
     done = onLoad;
-    $('xOut').value = TK.transfer.encode(); $('xIn').value = ''; say(''); $('xfer').hidden = false;
+    write(); $('xIn').value = ''; say(''); $('xfer').hidden = false;
   }
   function copy() {
+    if (!$('xOut').value) return;
     const fail = () => { $('xOut').focus(); $('xOut').select(); say('自動でコピーできませんでした。選ばれた文字を長押し（PCは Ctrl+C）でコピーしてください'); };
     try { navigator.clipboard.writeText($('xOut').value).then(() => say('コピーしました'), fail); } catch (e) { fail(); }
   }
   const brief = c => 'クリア ' + c.cleared + '面・戦功 ' + c.merit + '・資金 ' + c.money + '円・戦車 ' + c.garage.length + '両';
-  function load() {
-    const r = TK.transfer.decode($('xIn').value);
+  async function load() {
+    const r = await TK.transfer.unpack($('xIn').value);
     if (r.error) return say(r.error);
     say('');
     TK.ask('今の進み: ' + brief(TK.campaign.state()) + '\n読み込む進み: ' + brief(r.campaign) + '\n今の進みは消えて、読み込む進みになります。', '上書きする', () => {
       const saved = TK.transfer.apply(r);
-      $('xOut').value = TK.transfer.encode(); $('xIn').value = '';
+      write(); $('xIn').value = '';
       say(saved ? '読み込みました' : '読み込みましたが、この端末には保存できませんでした。閉じると消えます');
       if (done) done();
     });
