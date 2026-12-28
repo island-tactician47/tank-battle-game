@@ -466,7 +466,7 @@ TK.game = (function () {
     } else {
       if (v) for (const m of v.meshes) m.visible = true;
       const pivot = new V3(t.pos.x, t.pos.y + t.spec.H + 1.3, t.pos.z);
-      const want = pivot.clone().addScaledVector(look, t.spec.crusher ? -20 : -13);   // 大きい車体は少し引く
+      const want = pivot.clone().addScaledVector(look, t.spec.crusher ? -Math.max(20, t.spec.L * 1.2) : -13);   // 大きい車体は少し引く
       want.y += 1.2;
       const low = new V3(t.pos.x, t.pos.y + t.spec.H * 0.8, t.pos.z);
       const k = Math.min(W.rayObstacles(pivot, want), B.yamato ? TK.landship.ray(pivot, want) : 2);      // 大和の中にも入らない

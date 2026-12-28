@@ -47,11 +47,12 @@ TK.campaign = (function () {
   }
   function reset() {
     if (s && TK.zukan) TK.zukan.sync();
-    const had = !!s && s.garage.some(g => g.id === REWARD);
+    const had = !!s && s.garage.some(g => g.id === REWARD), ratte = !!s && s.garage.some(g => g.id === 'ratte_p');
     s = fresh();
     if (had) s.garage.push({ uid: 'g' + s.next++, id: REWARD });      // クリア報酬は、やり直しても残す
     // 史実モード全クリアの限定車両は、キャンペーンをやり直しても車庫に残す（二度は配らないので、消すと取り戻せない）
     if (TK.history && TK.history.state().gift) s.garage.push({ uid: 'g' + s.next++, id: TK.history.GIFT });
+    if (ratte) s.garage.push({ uid: 'g' + s.next++, id: 'ratte_p' });      // 続編クリアの報酬も残す
     save(); return s;
   }
   const state = () => s || load();
@@ -70,7 +71,7 @@ TK.campaign = (function () {
   }
   function buy(id) {
     const st = state(), p = D.PRICE[id];
-    if ((TK.byId[id] || {}).proto) return id === REWARD ? 'キャンペーンの全クリア報酬で、買えません' : '史実モードの全クリア報酬で、買えません';
+    if ((TK.byId[id] || {}).proto) return id === 'ratte_p' ? '史実モードの続編の全クリア報酬で、買えません' : id === REWARD ? 'キャンペーンの全クリア報酬で、買えません' : '史実モードの全クリア報酬で、買えません';
     if (!TK.SHOP.card(id)) return '店にない車両です';
     // tier は飛ばせない: 買えるのは、持っている車両の最高 tier の1つ上まで
     const tier = TK.SHOP.tierOf(id);

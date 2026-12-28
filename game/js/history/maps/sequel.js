@@ -13,7 +13,7 @@
   const hold = (id, x, z, h, unit) => u(id, x, z, h, id === 'pak40' || id === 'm42at' || id === 'm57' ? 'gun' : 'hold', { unit });
 
   // ---------------------------------------------------------------- 1940年6月 フランス（ウェイガン線の村の全周防御）
-  const fr = ['pz3', 'pz3', 'sdkfz251', 'pz3', 'pz4h'];
+  const fr = ['pz3n', 'lt38', 'sdkfz251', 'pz3n', 'pz4d'];
   TK.HMAPS.seq_france = {
     id: 'seq_france', half: 220, stage: 'seq_france', tidy: true,
     kindName: '全周防御', banner: '村の陣地を守り抜け',
@@ -43,7 +43,7 @@
   // ---------------------------------------------------------------- 1944年6月 バグラチオン（ベレジナ川へ向けた包囲突破）
   const barrier = (line, z, ids) => ids.map((id, i) => u(id, (i - (ids.length - 1) / 2) * 40, z + (i % 2 ? 9 : -6), S, 'hold', { unit: '第' + line + 'の封鎖線', line, wave: line }))
     .concat([-130, 130].map(x => u('m42at', x, z - 4, S, 'gun', { unit: '第' + line + 'の封鎖線', wave: line })));
-  const T = 't34', Z = 'su100', I = 'is2';
+  const T = 't34', Z = 'su85', I = 'is2';
   TK.HMAPS.seq_bagration = {
     id: 'seq_bagration', half: 220, stage: 'seq_bagration',
     kindName: '包囲突破', banner: '3本の封鎖線を破り、西の友軍へ抜けろ',
@@ -185,6 +185,42 @@
       { label: '③ まだ来る', text: 'まだ来るぞ！', wave: 3, hold: [0, -56], time: 90, clear: 3, heal: 0.25 },
       { label: '④ 後続の大部隊', text: '後続の大部隊だ！', wave: 4, hold: [0, -56], time: 100, clear: 8, heal: 0.25 },
       { label: '⑤ 南へ下がれ', text: '支えきれない。黄色の円まで下がれ！', goto: { x: 0, z: -196, r: 28, left: 999 }, heal: 0.25 }
+    ]
+  };
+
+  // ---------------------------------------------------------------- 1945年5月4日 沖縄の総反撃（失敗した反撃を成功させる）
+  const okLine = (line, z, ids, guns) => ids.map((id, i) => u(id, (i - (ids.length - 1) / 2) * 34, z + (i % 2 ? 10 : -6), S, 'hold', { unit: '第' + line + 'の線', line, wave: line }))
+    .concat(guns.map(x => u('m57', x, z - 8, S, 'gun', { unit: '第' + line + 'の線', wave: line })));
+  const attack = (id, x, z, unit) => u(id, x, z, N, 'advance', { unit, hunt: true, path: [[x, z + 70], [x * 0.6, 0]] });
+  const us = ['m4', 'm4', 'm4', 'm4', 'crocodile'];
+  TK.HMAPS.seq_okinawa = {
+    id: 'seq_okinawa', half: 220, stage: 'seq_okinawa', tidy: true,
+    kindName: '総反撃', banner: '夜明けの総反撃。丘を取り返せ',
+    goal: '米軍の3本の線を破って丘を取り、反撃の波を残り3両以下まで減らして丘の上（黄色の円）にいる（12分以内）',
+    limit: 720, rim: 6, stop: 120,
+    terrain(x, z) {
+      return 3 + waves(x, z, 0.9) + bump(x, z, 0, 118, 85, 50, 9) + bump(x, z, -140, 30, 55, 45, 7) + bump(x, z, 140, 50, 55, 45, 7) + ridge(z, -124, 10, 4.5) * (1 - smooth(110, 160, Math.abs(x)));
+    },
+    roadColor: 0x8a7458,
+    roads: [{ w: 7, pts: [[6, -216], [-8, -80], [8, 20], [0, 118], [0, 216]] }],
+    buildings: [[-72, -76, 4, 4, 3, 'block'], [78, -66, 5, 4, 3, 'block'], [-46, 58, 4, 4, 3, 'block'], [56, 70, 4, 4, 3, 'block']],
+    walls: [[-30, -22, 12, 0.5], [34, -18, 12, 0.5], [-24, 66, 10, 0.5], [28, 66, 10, 0.5]],
+    tint: [[0, 0, 440, 440, 0x5c5a32, 0.22]],
+    crew: crewAt('chiha_kai', 0, -160, N),
+    friends: [attack('chiha_kai', -40, -156, '戦車第27連隊'), attack('chiha_kai', 40, -156, '戦車第27連隊'), attack('chiha_kai', -76, -164, '戦車第27連隊'), attack('chiha_kai', 76, -164, '戦車第27連隊'), attack('chiha_kai', -112, -172, '戦車第27連隊'), attack('chiha_kai', 112, -172, '戦車第27連隊'),
+      attack('hago', -58, -190, '軽戦車中隊'), attack('hago', 58, -190, '軽戦車中隊'), attack('hago', -96, -196, '軽戦車中隊'), attack('hago', 96, -196, '軽戦車中隊')],
+    foes: [].concat(
+      okLine(1, -40, ['m4', 'm4', 'm4', 'm4', 'm4', 'm4'], [-126, 126]),
+      okLine(2, 40, ['m4', 'm4', 'crocodile', 'm4', 'crocodile', 'm4', 'm4', 'm4'], [-150, 150]),
+      okLine(3, 118, ['m4', 'm4', 'm4', 'crocodile', 'm4', 'crocodile', 'm4', 'm4'], [-70, 70]),
+      fromNorth(4, 18, us, 110, 300), fromNorth(5, 20, us, 110, 320)
+    ),
+    phases: [
+      { label: '① 夜の道を進め', night: true, line: 1, clear: 1, barrage: { team: 0, every: 9, after: 6, dmg: 14, n: 4, spread: 30, from: [0, 260], name: '米軍の砲撃' } },
+      { label: '② 第2の線を破れ', text: '前哨を突破！　夜が明ける', wave: 2, line: 2, clear: 2, heal: 0.35, barrage: { team: 0, every: 12, dmg: 14, n: 4, spread: 30, from: [0, 260], name: '米軍の砲撃' } },
+      { label: '③ 丘の陣地を破れ', text: '丘の陣地には火炎放射戦車がいる！', wave: 3, line: 3, clear: 2, heal: 0.35 },
+      { label: '④ 反撃を止めろ', text: '丘を取った！　米軍が押し返してくる', wave: 4, hold: [0, 105], clear: 3, heal: 0.4 },
+      { label: '⑤ 丘を守り切れ', text: '最後の反撃だ！', wave: 5, goto: { x: 0, z: 112, r: 34, left: 3 }, heal: 0.4 }
     ]
   };
 })();

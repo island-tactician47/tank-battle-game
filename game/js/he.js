@@ -19,7 +19,7 @@ TK.HE = {
 //  史実で片方しか撃てない車両には出さない: heOnly と上の表の車両は榴弾だけ、apOnly と機関砲は徹甲弾だけ
 //  現代の戦車の実際の弾は多目的の対戦車榴弾だが、ゲームでは同じ「榴弾」として扱う
 TK.HE.apOnly = { matilda2: 1, valentine: 1, railgun: 1 };        // 2ポンド砲（榴弾がほぼ配られなかった）と、架空の電磁砲
-TK.HE.heOnly = { b1bis: 1, tsar: 1, ratte: 1 };
+TK.HE.heOnly = { b1bis: 1, tsar: 1, ratte: 1, ratte_p: 1 };
 // 切り替えの片方の呼び名: 主な弾が対戦車榴弾や成形炸薬弾の車両は「対戦車弾」
 TK.HE.mainName = t => { const g = TK.SPECS && TK.SPECS[t.id] && TK.SPECS[t.id].gun, r = g && g.round || ''; return !/徹甲/.test(r) && /榴弾|成形炸薬/.test(r) ? '対戦車弾' : '徹甲弾'; };
 TK.HE.canSwitch = t => {

@@ -15,6 +15,7 @@ TK.history = (function () {
   };
   // combat.js の腕前の形にする（aim と react は「普通」の値 err=1.25・react=0.9 に掛ける倍率）
   const skillOf = g => { const k = GRADES[g] || GRADES.regular; return { aim: k.aim / 1.25, reload: k.reload, react: k.react / 0.9, smart: !!k.smart }; };
+  const GIFT2 = 'ratte_p';                     // 続編（負けた側の立場）を全部クリアすると車庫にもらえる車両（売れないので、車庫にあるかで見分ける）
   const GIFT = 'railgun';                       // 全部の面をクリアすると車庫にもらえる車両
   const medalsFor = i => 15 + 4 * i;            // 初めてクリアした面の勲章（迎撃戦と同じ勲章）。後ろの面ほど多い
   const againFor = i => Math.floor(medalsFor(i) / 2);   // 2回目からのクリアは、毎回この半分
@@ -65,19 +66,20 @@ TK.history = (function () {
     const sec = Math.round(B.time), first = win && !r.wins;
     const next = TK.HISTORY[i + 1], opened = first && !!next && !won(next.id);
     if (win) { r.wins++; if (!r.best || sec < r.best) r.best = sec; }
-    let medals = 0, again = false, gift = false;
+    let medals = 0, again = false, gift = false, ratte = false;
     if (win) {
       const c = TK.campaign.state();
       again = !!s.paid[h.id]; medals = again ? againFor(i) : medalsFor(i); c.medals += medals; s.paid[h.id] = 1;
       if (!s.gift && main().every(x => s.paid[x.id])) { c.garage.push({ uid: 'g' + c.next++, id: GIFT }); s.gift = 1; gift = true; }
-      if (medals || gift) TK.campaign.save();
+      if (!c.garage.some(g => g.id === GIFT2) && TK.HISTORY.filter(x => x.sequel).every(x => s.paid[x.id])) { c.garage.push({ uid: 'g' + c.next++, id: GIFT2 }); ratte = true; }
+      if (medals || gift || ratte) TK.campaign.save();
     }
     save();
     const mine = B.tanks.filter(t => t.team === 0 && t.crew);
-    return { win, first, opened: opened ? i + 2 : 0, medals, again, gift, sec, best: r.best, kills: B.tanks.filter(t => t.team === 1 && t.dead).length + (B.cleared || 0), foes: h.foes.length,
+    return { win, first, opened: opened ? i + 2 : 0, medals, again, gift, ratte, sec, best: r.best, kills: B.tanks.filter(t => t.team === 1 && t.dead).length + (B.cleared || 0), foes: h.foes.length,
       myKills: (mine.find(t => t.isPlayer) || {}).kills || 0, lost: mine.filter(t => t.dead).length, all: !h.sequel && main().every(x => won(x.id)) };
   }
   // 記録を消しても、選んだ戦車と受け取った報酬は残す
   function reset() { const s = state(); st = { rec: {}, tank: s.tank, paid: s.paid, gift: s.gift }; save(); }
-  return { KEY, GRADES, GIFT, main, skillOf, medalsFor, againFor, load, save, replace, state, won, unlocked, nextStage, battleOpt, finish, reset };
+  return { KEY, GRADES, GIFT, GIFT2, main, skillOf, medalsFor, againFor, load, save, replace, state, won, unlocked, nextStage, battleOpt, finish, reset };
 })();

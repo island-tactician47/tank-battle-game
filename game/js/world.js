@@ -162,10 +162,10 @@ TK.world = (function () {
   function removeCover(o) { const i = obstacles.indexOf(o); if (i >= 0) obstacles.splice(i, 1); o.broken = true; }
 
   // 円が建物・岩にめり込んでいたら押し出す。押したら true
-  function pushOut(p, r) {
+  function pushOut(p, r, giant) {
     let hit = false;
     for (const o of obstacles) {
-      if (o.low || o.ghost) continue;                              // 塀は踏み倒す（crush）。欄干は hmap.push が見る
+      if (o.low || o.ghost || giant && GIANT[o.kind]) continue;    // 塀は踏み倒す（crush）。欄干は hmap.push が見る
       const k = o.kind === 'rock' || o.kind === 'rubble' ? 0.8 : 1;
       const cx = Math.max(o.x - o.hx * k, Math.min(p.x, o.x + o.hx * k)), cz = Math.max(o.z - o.hz * k, Math.min(p.z, o.z + o.hz * k));
       let dx = p.x - cx, dz = p.z - cz, d = Math.hypot(dx, dz);
@@ -406,6 +406,8 @@ TK.world = (function () {
   // 戦車が当たった木は倒れ、塀は崩れる
   //  heavy（超重戦車）: 建物・生け垣・石垣のほかの、岩・瓦礫・木の小屋・塀も潰す（見た目を消せるものだけ）
   const HEAVY = { rock: 1, rubble: 1, shack: 1, wall: 1 };
+  // 自分で乗るラーテが乗り越える物（史実の固定地図の家・生け垣・塀・残骸・壕。弾と視線はそのまま止める）
+  const GIANT = { house: 1, hedge: 1, stonewall: 1, wreck: 1, ditch: 1 };
   function crush(x, z, r, dir, heavy) {
     for (let i = 0; i < trees.length; i++) {
       const t = trees[i];

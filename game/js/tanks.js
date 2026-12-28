@@ -41,6 +41,13 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
     { n: 4, wr: 0.45, rr: 2, tt: 'wedge', ts: [6, 4.9, 2.1], tz: 0.5, color: 0x4a505a });
   Object.assign(list[list.length - 1], { proto: true, crusher: true, down: [6, 3, 1.5], baseHp: 500, fixDmg: 260, fixReload: 30,
     subs: Object.assign({ dmg: 45, pen: 260, cal: 155, reload: 4, rico: 80 }, SUBS) });
+  // 自分で乗るラーテ: 史実モードの続編を全部クリアした報酬だけ（proto）。形と諸元は敵のラーテ（31面）と同じで、耐久などは報酬用の値
+  if (TK.SPECS) TK.SPECS.ratte_p = TK.SPECS.ratte;
+  T('ratte_p', 'de', 'modern', 1942, 'P.1000 ラーテ', 35, 14, 11, 16, 7, 8,
+    { n: 4, wr: 0.9, rr: 2, tt: 'wedge', ts: [12.5, 9.2, 3.0], tz: 5.5, color: 0xb49a62 });
+  Object.assign(list[list.length - 1], { proto: true, model: 'ratte', crusher: true, down: [4, 3, 1], baseHp: 500, noBlow: true,
+    fixHp: 2000, fixDmg: 200, fixReload: 22, fixRange: 340, fixTrav: 14,
+    subs: { model: 'musashi_sec', mounts: [[0, 4.9, 16.5, 0, 60], [5.2, 8.1, -14.6, 1], [-5.2, 8.1, -14.6, -1]], range: 170, shell: 260, gun: 0, muzzle: 3.0, hidden: true, dmg: 30, pen: 200, cal: 128, reload: 8, rico: 80 } });
 
   // 多砲塔重戦車。T-35 は店で売る車両（敵の顔ぶれと抽選には入れない）。subs.manual: 撃つたびに装填の済んだ砲から1門ずつ撃つ
   //  mounts は [x, y, z, 射界の中心(度), 左右の振れ幅(度), 形]。右が -x。前右と後左が45mm砲、前左と後右は機銃塔（飾り）
@@ -547,7 +554,7 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
     if (t.foe === 'boss') t.hp = t.fixHp;
     if (t.fixRange) t.range = t.fixRange;
     if (t.fixTrav) t.trav = t.fixTrav;
-    if (t.fixHp && t.hist) t.hp = t.fixHp;                          // 史実モードだけの軽い車両と砲
+    if (t.fixHp && (t.hist || t.proto)) t.hp = t.fixHp;             // 史実モードだけの軽い車両と砲・報酬の車両
     if (t.fixDmg) t.dmg = t.fixDmg;
     if (t.fixReload) t.reload = t.fixReload;
     if (t.fixed && t.hist) { t.speed = t.speedRoad = t.accel = t.turn = 0; t.range = 300; }

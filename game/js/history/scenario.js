@@ -158,7 +158,7 @@ TK.scenario = (function () {
     B = b; api = a; M = m; SK = opt && opt.history && opt.history.skill || null;
     const D = TK.hmap.data;
     B.sight = D.sight || null;
-    Object.assign(M, { chasers: 0, next: 0, phase: 1, phaseT: 0, plant: 0, fuse: 0, after: 0, held: 0, shell: 6, night: false, limit: D.limit || LIMIT, trucks: [] });
+    Object.assign(M, { chasers: 0, next: 0, phase: 1, phaseT: 0, plant: 0, fuse: 0, after: 0, held: 0, shell: 6, night: !!(D.phases && D.phases[0].night), limit: D.limit || LIMIT, trucks: [] });
     if (D.phases) Object.assign(M, { name: D.kindName, goal: D.goal, shell: (D.phases[0].barrage || {}).after || 8, ringAt: D.survive || (D.phases.find(p => p.goto) || {}).goto || null, ringOn: false });
     const crew = [B.lead].concat(B.tanks.filter(t => t.team === 0 && t.slot));
     const last = D.crew[D.crew.length - 1];
@@ -240,7 +240,7 @@ TK.scenario = (function () {
   }
 
   // ------------------------------------------------ 進み方
-  function next(phase, text) { M.phase = phase; M.phaseT = 0; api.emit('objective', text); }
+  function next(phase, text) { M.phase = phase; M.phaseT = 0; if (TK.hmap.data.phases) M.night = !!TK.hmap.data.phases[phase - 1].night; api.emit('objective', text); }
   // 米軍の野砲（第118野砲大隊）: 橋の南にいる敵へ時々撃ち込む
   const BLASTER = { team: 0, dead: false, kills: 0, spec: { name: '橋の爆破', blast: true } };
   const GUNNERS = { team: 0, dead: false, kills: 0, offMap: true, spec: { name: '米軍の野砲（第118野砲大隊）', arty: {} } };

@@ -753,19 +753,21 @@ TK.combat = (function () {
     const before = t.pos.clone();
     t.pos.x += Math.sin(t.heading) * t.v * dt; t.pos.z += Math.cos(t.heading) * t.v * dt;
     if (s.crusher) W.crush(t.pos.x, t.pos.z, t.radius, t.heading, true);      // 押し返される前に潰す
-    if (W.pushOut(t.pos, t.radius)) t.v *= 0.9;
+    const giant = t.id === 'ratte_p';
+    if (W.pushOut(t.pos, t.radius, giant)) t.v *= 0.9;
     for (const o of B.tanks) {
       if (o === t || o.gone || o.spec.fly) continue;
       const dx = t.pos.x - o.pos.x, dz = t.pos.z - o.pos.z, d = Math.hypot(dx, dz), min = (t.radius + o.radius) * 0.92;
       if (d < min && d > 1e-4) {
         if (s.crusher && o.dead && !(o.down > 0)) { if (!(B.net && B.net.guest)) { o.gone = true; emit('remove', o); } continue; }      // 通信のゲストはホストの知らせで消す      // 残骸は轢き潰す
+        if (t.id === 'ratte_p' && o.id !== 'ratte_p' && !o.dead && !o.spec.fixed && !o.spec.rail) continue;      // 自分で乗るラーテは押し返されない（相手のほうが避ける）
         let k = (min - d) / d * (o.dead || o.cut || o.spec.fixed || o.spec.rail ? 1 : 0.5);   // 要塞砲と列車は押しても動かない
         // 固定地図: 工兵のトラックは味方に道を譲らせる
         if (B.map && o.team === t.team) { if (o.unit && o.unit.role === 'truck' && !o.dead && t.id !== 'truck') k = (min - d) / d; else if (t.unit && t.unit.role === 'truck' && !o.dead && o.id !== 'truck' && !o.spec.fixed) continue; }
         if (!t.cut) { t.pos.x += dx * k; t.pos.z += dz * k; } t.v *= 0.92;
       }
     }
-    W.pushOut(t.pos, t.radius);
+    W.pushOut(t.pos, t.radius, giant);
     t.moved = Math.hypot(t.pos.x - before.x, t.pos.z - before.z);
     if (Math.abs(t.v) > 1) W.crush(t.pos.x, t.pos.z, t.radius, t.heading);
     orient(t);
