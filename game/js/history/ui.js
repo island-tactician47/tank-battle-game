@@ -47,7 +47,7 @@ TK.historyUI = (function () {
       '<p>戦車兵の練度: 味方 ' + grade(0) + '　敵 ' + grade(1) + '</p>' +
       '<p>' + (s.paid[b.id] ? 'もう一度クリアすると 勲章 ' + H.againFor(pick) + '個' : '初めてのクリアで 勲章 ' + H.medalsFor(pick) + '個') + '</p>' +
       '<h4>出撃する隊（4両）</h4>' + TK.teamUI.summary(pick) +
-      '<p class="dim">史実ではこの4両: ' + group([b.player].concat(b.allies)) + '</p>' +
+      '<p class="dim">' + (b.fiction ? 'この隊は架空の追加。車両がない枠は: ' : '史実ではこの4両: ') + group([b.player].concat(b.allies)) + '</p>' +
       '<button class="cGo" data-act="go"' + (lock ? ' disabled' : '') + '>出撃</button>' +
       (lock ? '<p class="dim">' + pick + '面に勝つと出撃できます</p>' : '') +
       '<h4>自分の側: ' + b.side + '（' + n.ally + '両）</h4>' +

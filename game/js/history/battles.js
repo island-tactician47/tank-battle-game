@@ -161,5 +161,53 @@ TK.HISTORY = [
     skillNote: '包囲された第6軍の装甲部隊は、東部戦線の経験を積んでいた（段階は推定）。ソ連軍の練度の段階は資料によるものではなく、強化した戦車で遊ぶ前提のゲームの難しさの調整。',
     note: '脱出は計画だけで、実際には行われなかった。IV号H型の量産は1943年春からで、当時の長砲身型（G型など）の代わりに使う。封鎖線の位置、敵の両数（封鎖線18両と対戦車砲6門、追手は最大72両）、地形はゲーム用の値で、史実の布陣ではない。軽戦車は史実のT-70の代わりに、同じ45mm砲のT-26を使う。方角は、史実の南西を画面の北にしてある。'
   }
+  , {
+    id: 'seq_france', name: 'フランス1940 ウェイガン線の村', when: '1940年6月', place: 'ソンム川の南の村（フランス）',
+    side: 'フランス軍の戦車の生き残り', army: 'フランス軍', crewSkill: ['veteran', 'elite'], era: 'sequel', sequel: true, stage: 'seq_france', mission: 'field', map: 'seq_france',
+    player: 's35', allies: ['s35', 's35', 's35'], foes: foeIds('seq_france'),
+    story: '北の防衛線は崩れ、村ごとに全周を固めて戦うしかない。四方は開けた麦畑。ドイツの戦車の波を受け止めろ。弾かれた弾でも少しずつ削られる。',
+    skillNote: '練度の段階は資料によるものではなく、強化した戦車で遊ぶ前提のゲームの難しさの調整。',
+    note: '地形、布陣、両数はゲーム用の値で、史実の図ではない。ドイツの戦車はIII号L型とIV号H型（当時の型はまだ収録していないので代わりで、史実より強い）。フランスの対戦車砲の代わりに45mm対戦車砲を使う。'
+  }
+  , {
+    id: 'seq_bagration', name: 'バグラチオン作戦 東からの脱出', when: '1944年6月', place: 'ベレジナ川の東（ベラルーシ）',
+    side: 'ドイツ軍 中央軍集団の装甲部隊', army: 'ドイツ軍', crewSkill: ['veteran', 'regular'], era: 'sequel', sequel: true, stage: 'seq_bagration', mission: 'field', map: 'seq_bagration',
+    player: 'tiger', allies: ['tiger', 'tiger', 'tiger'], foes: foeIds('seq_bagration').concat(Array.from({ length: TK.HMAPS.seq_bagration.pursue.total }, (_, i) => TK.HMAPS.seq_bagration.pursue.ids[i % 3])),
+    story: 'ソ連の大攻勢で中央軍集団は崩れ、部隊は包囲された。西の友軍へ向けて、3本の封鎖線を破れ。追手は止まらない。',
+    skillNote: '練度の段階は資料によるものではなく、強化した戦車で遊ぶ前提のゲームの難しさの調整。',
+    note: '地形、布陣、両数はゲーム用の値で、史実の図ではない。追手は最大72両。SU-85の代わりにSU-100を使う。方角は史実の西を画面の北にしてある。'
+  }
+  , {
+    id: 'seq_seelow', name: 'ゼーロウ高地', when: '1945年4月16日', place: 'オーデル川の西の高地（ドイツ）',
+    side: 'ドイツ軍 第9軍の防衛線', army: 'ドイツ軍', crewSkill: ['veteran', 'regular'], era: 'sequel', sequel: true, stage: 'seq_seelow', mission: 'field', map: 'seq_seelow',
+    player: 'tiger2', allies: ['tiger2', 'tiger2', 'tiger2'], foes: foeIds('seq_seelow'),
+    story: 'ベルリンへの道を守る最後の高地。水浸しの低地から、ソ連軍の戦車が数えきれないほど登ってくる。できるだけ食い止めてから下がれ。',
+    skillNote: '練度の段階は資料によるものではなく、強化した戦車で遊ぶ前提のゲームの難しさの調整。',
+    note: '地形、布陣、両数はゲーム用の値で、史実の図ではない。実際のソ連軍は約100万人で戦車は数千両。敵は68両にしてある。'
+  }
+  , {
+    id: 'seq_berlin', name: 'ベルリン市街戦', when: '1945年4月末', place: 'ベルリンの中心部（ドイツ）',
+    side: 'ドイツ軍の最後の戦車隊', army: 'ドイツ軍', crewSkill: ['veteran', 'regular'], era: 'sequel', sequel: true, stage: 'seq_berlin', mission: 'field', map: 'seq_berlin',
+    player: 'tiger2', allies: ['tiger2', 'tiger2', 'tiger2'], foes: foeIds('seq_berlin'),
+    story: '街は包囲され、増援は来ない。四方の大通りからソ連の戦車が押し寄せる。中央の広場で持ちこたえろ。',
+    skillNote: '練度の段階は資料によるものではなく、強化した戦車で遊ぶ前提のゲームの難しさの調整。',
+    note: '地形、布陣、両数はゲーム用の値で、史実の図ではない。街並みは実際のベルリンではない。ISU-152の代わりにSU-152を使う。'
+  }
+  , {
+    id: 'seq_manchuria', name: '満州1945 牡丹江の手前', when: '1945年8月', place: '牡丹江の東（満州）',
+    side: '日本軍（戦車隊は架空の配置）と速射砲', fiction: true, army: '日本軍', crewSkill: ['veteran', 'elite'], era: 'sequel', sequel: true, stage: 'seq_manchuria', mission: 'field', map: 'seq_manchuria',
+    player: 'chiha', allies: ['chiha', 'chiha', 'chiha'], foes: foeIds('seq_manchuria'),
+    story: 'ソ連軍が国境を越えて攻め込んできた。戦車の力の差は大きい。丘の間の道で、後ろの町へ向かう敵を通すな。',
+    skillNote: '練度の段階は資料によるものではなく、強化した戦車で遊ぶ前提のゲームの難しさの調整。',
+    note: '地形、布陣、両数はゲーム用の値で、史実の図ではない。この戦場の日本側は実際には対戦車砲と肉薄攻撃が中心で、チハとハ号の隊はゲームの架空の配置。速射砲の代わりに45mm対戦車砲を使う。'
+  }
+  , {
+    id: 'seq_korea', name: '朝鮮戦争 烏山の北', when: '1950年7月5日', place: '烏山の北の丘（韓国）',
+    side: '米軍 スミス支隊', fiction: true, army: '米軍', crewSkill: ['veteran', 'elite'], era: 'sequel', sequel: true, stage: 'seq_korea', mission: 'field', map: 'seq_korea',
+    player: 'm24', allies: ['m24', 'm24', 'm24'], foes: foeIds('seq_korea'),
+    story: '戦車を持たない米軍の先遣隊へ、北朝鮮のT-34-85の列が迫る。丘の間の道で足止めして、最後は下がれ。',
+    skillNote: '練度の段階は資料によるものではなく、強化した戦車で遊ぶ前提のゲームの難しさの調整。',
+    note: '地形、布陣、両数はゲーム用の値で、史実の図ではない。スミス支隊に戦車は無く、自分の4両は架空の追加。最初の3つの波の33両は記録の両数で、4つ目の後続30両はゲーム用。対戦車砲と半装軌車はゲーム用で、実際の支隊は105mm榴弾砲と無反動砲などで戦った。'
+  }
 ];
 })();

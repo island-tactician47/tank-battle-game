@@ -64,10 +64,10 @@ TK.scenario = (function () {
       if (R && t.team === 1 && !t.dead && !t.spec.fixed && (t.pos[R.axis || 'z'] - R.at) * R.dir > 0) t.broke = true;
     }
     const P = D.pursue;
-    if (P) {
+    if (P || D.tidy) {
       // 百両を超えるので、撃破した敵の残骸は少したつと片付ける（B.tanks には残るので、撃破数は変わらない）
       for (const t of B.tanks.slice()) if (t.dead && !t.gone && t.team === 1 && (t.goneT = (t.goneT || 0) + dt) > 12) { t.gone = true; api.emit('remove', t); }
-      if (M.t > P.after && (M.next -= dt) <= 0) { M.next = P.every; pursuers(P); }
+      if (P && M.t > P.after && (M.next -= dt) <= 0) { M.next = P.every; pursuers(P); }
     }
     if (p.barrage) { M.shell -= dt; if (M.shell <= 0) { M.shell = p.barrage.every; shellFire(p.barrage); } }
     if (M.phase < D.phases.length) {
