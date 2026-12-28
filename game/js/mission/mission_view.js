@@ -120,6 +120,10 @@ TK.missionView = (function () {
     if (M.walls) walls(M.walls);
     marks = M.kind === 'zone' ? M.points.map(p => { const r = ring(p.x, p.z, p.r, 0xdddddd); return [r, group.children[group.children.length - 1], flag(p.x, p.z, 0xdddddd).userData.cloth]; }) : [];
     mark = null; domes = [];
+    if (TK.front.duel(M.kind)) for (const i of [0, 1]) {                 // 本拠地の境目（敵は入れない）
+      const H = TK.world.HALF, z = (i ? 1 : -1) * H * TK.front.BASE, mat = new THREE.MeshBasicMaterial({ color: lin(i ? 0xff5540 : 0x49b6ff), transparent: true, opacity: 0.3, depthWrite: false });
+      for (let x = -H + 5; x < H; x += 10) { const d = new THREE.Mesh(new THREE.BoxGeometry(9, 1.2, 0.3), mat); d.position.set(x, TK.world.height(x, z) + 0.6, z); group.add(d); }
+    }
     if (M.kind === 'core') domes = M.core.map((c, i) => {
       const p = c.unit.pos, d = new THREE.Mesh(new THREE.SphereGeometry(14, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: lin(i ? 0xff5540 : 0x49b6ff), transparent: true, opacity: 0.25, depthWrite: false, side: THREE.DoubleSide }));
       d.position.set(p.x, TK.world.height(p.x, p.z), p.z); group.add(d); flag(p.x + 16, p.z, i ? 0xff5540 : 0x49b6ff);

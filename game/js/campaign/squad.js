@@ -69,7 +69,7 @@ TK.squad = (function () {
     const from = ord === 'hold' || ord === 'auto' ? t.pos : lead.pos;
     let best = null, score = 1e9;
     for (const o of B.tanks) {
-      if (o.dead || o.team === 0 || o.hidden) continue;
+      if (o.dead || o.team === 0 || o.hidden || o.safeUntil > B.time) continue;
       const d = t.pos.distanceTo(o.pos);
       if (o.pos.distanceTo(from) > reach) continue;
       const vis = d < 260 && api.canSee(t, o);
@@ -169,7 +169,7 @@ TK.squad = (function () {
       let best = null, top = 0, threat = null, td = 1e9;
       const max = t.id === 's2b1' && A.max === 450 ? 320 : A.max;      // オカは AI では320まで（enemy/foes.js）
       for (const o of B.tanks) {
-        if (o.dead || o.gone || o.team === 0 || o.hidden || o.dorm && !o.hq || o.spec.fly || o.spec.weak) continue;      // 眠っている敵は起こさない
+        if (o.dead || o.gone || o.team === 0 || o.hidden || o.safeUntil > B.time || o.dorm && !o.hq || o.spec.fly || o.spec.weak) continue;      // 眠っている敵は起こさない
         const d = t.pos.distanceTo(o.pos);
         if (d < td) { td = d; threat = o; }
         if (d < A.min || d > max) continue;

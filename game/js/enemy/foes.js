@@ -13,7 +13,7 @@ TK.foes = (function () {
     if (ai.think <= 0 || (ai.target && ai.target.dead)) {
       ai.think = 0.8;
       let best = null, bd = 1e9;
-      for (const o of B.tanks) { if (o.dead || o.team === t.team || o.spec.fly) continue; const d = t.pos.distanceTo(o.pos) * (o === t.focus ? 0.3 : 1); if (d < bd) { bd = d; best = o; } }
+      for (const o of B.tanks) { if (o.dead || o.team === t.team || o.spec.fly || o.safeUntil > B.time) continue; const d = t.pos.distanceTo(o.pos) * (o === t.focus ? 0.3 : 1); if (d < bd) { bd = d; best = o; } }
       ai.target = best; if (best) bd = t.pos.distanceTo(best.pos);
       const busy = a.salvo && t.reload > t.reloadMax * 0.4;          // ロケット砲車は撃った後しばらく動けない（叩く隙）
       if (best && bd < 75 && !busy) {
@@ -58,6 +58,7 @@ TK.foes = (function () {
     const a = t.spec.arty, m = B.muzzlePoint(t).pos;
     t.reload = t.reloadMax = reload;
     t.recoil = 1;
+    t.safeUntil = t.fresh = 0;                    // 撃ったら復活直後の保護は切れる
     const base = { r: a.r, dmg: a.dmg * (t.squad && a.n ? 1.5 : 1), dur: flight(t, x, z), from: t, sx: m.x, sy: m.y, sz: m.z };
     if (t.human || t.isPlayer) Object.assign(base, { r: a.hr, dmg: TK.ARTY_HIST.dmg(a), hist: { r: a.r, dmg: a.dmg } });   // 人の砲は史実の法則の威力。hist: 元の値
     if (!a.n) {

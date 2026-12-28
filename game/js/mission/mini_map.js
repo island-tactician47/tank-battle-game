@@ -40,6 +40,10 @@ TK.missionMini = (function () {
       const p = c.unit.pos, col = c.open > 0 ? YELLOW : i ? '#ff5540' : BLUE;
       ring(g, X, Y, s, p.x, p.z, 14, col, true); label(g, X, Y, p.x, p.z, (i ? '敵' : '味方') + '司令部', col, yaw, 14 * s < 14 ? 14 * s + 8 : 0);
     });
+    if (TK.front.duel(M.kind)) for (const i of [0, 1]) {
+      const z = (i ? 1 : -1) * TK.world.HALF * TK.front.BASE, x = TK.world.HALF;
+      g.strokeStyle = i ? '#ff5540' : BLUE; g.lineWidth = 1.5; g.beginPath(); g.moveTo(X(-x), Y(z)); g.lineTo(X(x), Y(z)); g.stroke();
+    }
     if (M.kind === 'zone') M.points.forEach((p, i) => {
       const c = p.owner === 0 ? BLUE : p.owner === 1 ? '#ff5540' : YELLOW;
       ring(g, X, Y, s, p.x, p.z, p.r, c, p.owner < 0);

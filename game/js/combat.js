@@ -17,6 +17,7 @@ TK.combat = (function () {
   };
   let rand = Math.random, diff = DIFF.normal, cfg = null, nextWaveAt = 0;
   const emit = (name, a, b, c) => { if (B.on[name]) B.on[name](a, b, c); };
+  const unsafe = t => { t.safeUntil = t.fresh = 0; };        // 撃ったら復活直後の保護は切れる（どの武器でも）
   // 難しさの倍率をかける AI か（人の操作する戦車にはかけない。対戦モードでは味方の AI にもかける）
   const aiK = t => !t.isPlayer && !t.human && (t.team !== 0 || B.fairAI);
 
@@ -83,11 +84,14 @@ TK.combat = (function () {
   function revive(t) {
     const r = Math.max(4, t.radius), free = (x, z) => !B.tanks.some(o => o !== t && Math.hypot(o.pos.x - x, o.pos.z - z) < (o.team !== t.team && !o.dead ? 45 : t.radius + o.radius));
     let x = t.home0.x, z = t.home0.z;
-    if (W.blocked(x, z, r) || !free(x, z)) {
+    const front = B.mission && TK.front.KINDS[B.mission.kind], spot = front && B.versus && TK.front.respawn(t);
+    if (spot) [x, z] = spot;                                   // 8対8: 復活はいつも自分の本拠地の中
+    else if (W.blocked(x, z, r) || !free(x, z)) {
       const f = t.team === 0 && heroes()[0] || B.tanks.find(o => o !== t && !o.dead && o.team === t.team);
       [x, z] = W.freeSpot(f ? f.pos.x : x, f ? f.pos.z - 12 : z, r, free);
     }
-    Object.assign(t, { down: 0, dead: false, hp: t.spec.hp, turretOff: false, gone: false, v: 0, knock: null, wreckT: 0, reload: 1, lastHitBy: null, ownBlast: null, burn: null, burning: false, clip: t.spec.clip && t.spec.clip.n });
+    Object.assign(t, { down: 0, dead: false, hp: t.spec.hp, turretOff: false, gone: false, v: 0, knock: null, wreckT: 0, reload: 1, lastHitBy: null, ownBlast: null, burn: null, burning: false, clip: t.spec.clip && t.spec.clip.n, cut: null, trackDmg: 0 });
+    if (front) { t.safeUntil = B.time + TK.front.SAFE; t.fresh = B.versus; }           // 8人戦: 復活直後は少しの間ダメージを受けない（撃つと切れる）
     t.input.throttle = t.input.steer = 0; t.input.fire = false;
     t.pos.set(x, W.height(x, z), z); t.heading = t.home0.h; orient(t);
     emit('revive', t);
@@ -114,6 +118,7 @@ TK.combat = (function () {
   }
   // 司令部戦の司令部: 耐久は減らさず、任務の側でシールドと与えたダメージを数える
   function coreHit(t, from, dmg, info) {
+    if (t.safeUntil > B.time) return true;                  // 復活直後の保護
     if (t.core === undefined) return false;
     const r = TK.front.coreHit(t, from, dmg);
     if (r) emit('hit', t, from, Object.assign({ face: 'top', part: 'hull' }, info, { kind: 'pen', dmg: r.dmg, core: r.shield ? 'shield' : 'hq' }));
@@ -172,6 +177,7 @@ TK.combat = (function () {
       .some(([x, y, z]) => !(W.rayWorld(origin, new V3(o.pos.x + x, o.pos.y + y, o.pos.z + z)) < 1));
   }
   function spray(t) {
+    unsafe(t);
     const jet = t.spec.jet, w = jet || t.spec.flame, lim = (jet ? t.spec.arc[0] : w.arc) * DEG;
     const rel = t.input.aim ? wrap(Math.atan2(t.input.aim.x - t.pos.x, t.input.aim.z - t.pos.z) - t.heading) : 0;
     const dir = t.heading + clamp(rel, -lim, lim), half = w.angle * DEG, from = spout(t);
@@ -448,6 +454,7 @@ TK.combat = (function () {
       return false;
     }
     const m = muzzlePoint(t);
+    unsafe(t);
     const sp = t.isPlayer || t.human ? 0.0015 : 0.004;
     m.dir.x += (rand() - 0.5) * sp; m.dir.y += (rand() - 0.5) * sp; m.dir.z += (rand() - 0.5) * sp;
     B.shells.push({ pos: m.pos.clone(), vel: m.dir.normalize().multiplyScalar(t.spec.shell), from: t, life: B.yamato || t.spec.fixShell ? 7 : 4 });   // 大和の戦いは遠くまで届くように
@@ -516,6 +523,7 @@ TK.combat = (function () {
       const dir = goal.sub(pivot).normalize(), pos = pivot.clone().addScaledVector(dir, sp.muzzle);
       if (B.tanks.some(o => o !== t && o.team === t.team && !o.gone && hitTank(o, pos, best.pos.clone().setY(best.pos.y + best.p.deck)))) continue;   // 味方が間にいる
       dir.x += (rand() - 0.5) * 0.008; dir.y += (rand() - 0.5) * 0.008; dir.z += (rand() - 0.5) * 0.008;
+      unsafe(t);
       B.shells.push({ pos: pos.clone(), vel: dir.clone().normalize().multiplyScalar(sp.shell), from: t, sec: sp, life: 2 });
       m.reload = sp.reload * (aiK(t) ? diff.reload : 1);
       emit('subFire', t, pos, dir);
@@ -552,6 +560,7 @@ TK.combat = (function () {
     return gun === undefined && t.mainReload <= 0 ? null : gun;
   }
   function fireSub(t, m) {
+    unsafe(t);
     const sp = t.spec.subs, base = TK.byId[t.id];          // 改造と乗員の分は、主砲と同じ割合で掛ける
     m.reload = m.max = sp.reload * (aiK(t) ? diff.reload : 1) * (t.skill ? t.skill.reload : 1) * t.spec.reload / base.reload;
     t.gap = t.reload = t.reloadMax = SUB_GAP;
@@ -795,7 +804,7 @@ TK.combat = (function () {
     const ai = t.ai;
     let best = null, score = 1e9;
     for (const o of B.tanks) {
-      if (o.dead || o.team === t.team || o.hidden) continue;                // 隠れている待ち伏せの敵は狙えない
+      if (o.dead || o.team === t.team || o.hidden || o.safeUntil > B.time) continue;                // 隠れている待ち伏せの敵は狙えない
       const air = o.spec.fly && !t.spec.rapid && !t.spec.fly ? 1.8 : 1;       // 戦車は地上の敵を先に狙う
       const d = t.pos.distanceTo(o.pos), vis = d < 260 && canSee(t, o);
       const sc = d * (vis ? 1 : 2.6) * (t.spec.atgm && d < t.spec.atgm.min + 12 ? 3 : 1) * (o === ai.target ? 0.75 : 1) * (o === ai.hitBy ? 0.6 : 1) * (o === t.focus ? (o.core === undefined ? 0.4 : 0.15) : o.core === undefined ? 1 : 3) * (0.85 + rand() * 0.3) * (t.smart ? TK.smartAI.pref(t, o, B) : 1) * air;

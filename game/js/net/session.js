@@ -220,6 +220,7 @@ TK.net.session = (function () {
     const thr = t.input.throttle, str = t.input.steer;
     t.input.throttle = f[0]; t.input.steer = f[1];
     B.move(t, dt);                      // ホストと同じに、固定戦闘室の車両は照準へ車体が回る
+    if (B.versus && B.mission && TK.front.KINDS[B.mission.kind]) TK.front.fence(t);
     t.input.throttle = thr; t.input.steer = str;
   }
   function predict(p, dt) {
@@ -283,7 +284,7 @@ TK.net.session = (function () {
     for (const r of m.tk) {
       const t = tankOf(r[0]); if (!t) continue;
       t.hp = r[12]; t.dead = !!(r[13] & 1); t.turretOff = !!(r[13] & 2); t.gone = !!(r[13] & 4); t.hidden = !!(r[13] & 8); t.cut = r[13] & 16 ? 'L' : r[13] & 32 ? 'R' : null;
-      t.burning = !!(r[13] & 2048);
+      t.burning = !!(r[13] & 2048); t.safeUntil = r[13] & 16384 ? TK.combat.time + 1 : 0;
       if (t.nukeLeft !== undefined) t.nukeLeft = (r[13] >> 12) & 3;
       if (t.stash) { TK.combat.setWeapon(t, !!(r[13] & 64)); if (t.mslLeft !== undefined) t.mslLeft = (r[13] >> 7) & 7; }      // 使っている武器と、ミサイルの残り
       t.reload = r[14]; t.recoil = r[15]; t.kills = r[18];

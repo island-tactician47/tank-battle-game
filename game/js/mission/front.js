@@ -20,11 +20,15 @@ TK.front = (function () {
     assault: { name: '侵攻戦', short: '敵の司令部を4つ壊せ', goal: '敵の司令部を4つ（途中の3つと最奥）壊せ。3回やられたら終わり' },
     zone: { name: '陣取り戦', short: '地点の過半数を持ち続けろ', goal: '地点の過半数を2分半持ち続けた側の勝ち。決まらなければ10分後のポイントで決まる。何度でも復活する' },
     beacon: { name: 'ビーコン戦', short: 'ビーコンを敵陣の奥へ運べ', goal: '中央のビーコンを拾って敵陣の奥の目印まで運んだ側の勝ち。10分たったら、深くまで運んだ側の勝ち。何度でも復活する' },
-    core: { name: '司令部戦', short: 'シールドを割って敵の司令部を撃て', goal: '敵の司令部のシールドを割ると、20秒だけ司令部を撃てる。10分で与えたダメージが多い側の勝ち。何度でも復活する' }
+    core: { name: '司令部戦', short: 'シールドを割って敵の司令部を撃て', goal: '敵の司令部のシールドを割ると、20秒だけ司令部を撃てる。10分で与えたダメージが多い側の勝ち。何度でも復活する' },
+    dm: { name: 'デスマッチ', short: '時間内に多く倒した側の勝ち', goal: '8分で敵を多く倒した側の勝ち。同数なら次の1両で決着。何度でも復活する' }
   };
+  const DM = { limit: 480 };
+  // 8人戦の共通の規則: 復活直後の保護の秒数、敵の本拠地（半分の幅の base より奥）には入れない、切れた履帯は repair 秒で直る
+  const SAFE = 5, BASE = 0.78, REPAIR = 20;
   // at は司令部の位置（半分の幅を1）。shieldSec は両軍の平均の火力の何秒分をシールドにするか。open は撃てる秒数、grace は割れた直後の無効時間
   // arty は曲射の倍率、cap は1発で司令部に入る量の上限（シールドに対する割合）
-  const CORE = { at: 0.5, shieldSec: 11, open: 20, grace: 1, arty: 1.2, cap: 0.15 };
+  const CORE = { at: 0.5, shieldSec: 11, open: 20, grace: 1, arty: 1.2, cap: 0.15, rest: 8, heal: 0.03 };      // rest 秒撃たれなければ、シールドは毎秒 heal（量との比）ずつ戻る
   // ゴールは自分の出撃位置（0.84）より手前。carry は運んでいる車両の速さ、back は放置されたビーコンが中央へ戻る秒数
   const BEACON = { goal: 0.7, goalR: 16, pickR: 9, carry: 0.55, back: 20, open: 25 };
   const ZONE = { r: 26, take: 12, keep: 150, limit: 600, base: 0.84, revive: 8, kill: 10, half: 220 };
@@ -35,7 +39,7 @@ TK.front = (function () {
   const POOL = ['mi24', 'ah1', 'ah64', 'ka52', 'goliath', 'panjan', 'zu23', 'fort_n', 'oi', 'musashi_e', 'ratte', 'hq'];
 
   let B = null, api = null, M = null;
-  const duel = kind => kind === 'zone' || kind === 'beacon' || kind === 'core';          // 8対8の戦い
+  const duel = kind => kind === 'zone' || kind === 'beacon' || kind === 'core' || kind === 'dm';          // 8対8の戦い
   const halfFor = kind => kind === 'hold' ? HOLD.half : kind === 'assault' ? ASSAULT.half : ZONE.half;
   const friends = () => B.tanks.filter(t => t.team === 0);
   const foes = () => B.tanks.filter(t => t.team === 1 && !t.hq);
@@ -139,6 +143,7 @@ TK.front = (function () {
         const x = ((i % 4) - 1.5) * 16, z = H * ZONE.base + Math.floor(i / 4) * 14, t = spawn(id, x, z, Math.PI);
         t.home = null; t.home0 = { x: t.pos.x, z: t.pos.z, h: Math.PI };
       });
+      if (M.kind === 'dm') M.kills = [0, 0];
       if (M.kind === 'core') {
         // シールドの量は、両軍の火力の平均で決める（どちらも同じ）
         const size = Math.max(200, Math.round((crewAll.concat(foes()).reduce((n, t) => n + dps(t), 0) / 2) * CORE.shieldSec / 10) * 10);
@@ -319,6 +324,51 @@ TK.front = (function () {
     for (const side of [0, 1]) M.maj[side] = counts[side] > M.points.length / 2 ? M.maj[side] + dt : Math.max(0, M.maj[side] - dt);
   }
 
+  // ---------------------------------------------- 復活と本拠地
+  // 本拠地の中で、空いていて、敵から見えにくく遠い場所を選ぶ
+  function respawn(t) {
+    const W = TK.world, H = W.HALF, s = t.team ? 1 : -1, r = Math.max(4, t.radius);
+    const enemies = B.tanks.filter(o => o.team !== t.team && !o.dead && o.core === undefined);
+    let best = null, top = -1e9;
+    for (const fx of [-60, -36, -12, 12, 36, 60]) for (const fz of [0.84, 0.9, 0.95]) {
+      const x = fx, z = s * H * fz;
+      if (W.blocked(x, z, r) || B.tanks.some(o => o !== t && !o.dead && Math.hypot(o.pos.x - x, o.pos.z - z) < t.radius + o.radius + 1)) continue;
+      const eye = new THREE.Vector3(x, W.height(x, z) + 2.5, z);
+      let near = 400, seen = 0;
+      for (const o of enemies) {
+        near = Math.min(near, Math.hypot(o.pos.x - x, o.pos.z - z));
+        if (!seen && W.rayWorld(eye, new THREE.Vector3(o.pos.x, o.pos.y + 2.5, o.pos.z)) > 0.99) seen = 1;
+      }
+      const sc = near - seen * 120 + api.rand() * 12;
+      if (sc > top) { top = sc; best = [x, z]; }
+    }
+    return best;
+  }
+  // 毎ステップ: 保護の切れ目、敵の本拠地の境目、履帯の修理
+  // 8対8: 敵の本拠地へ入った車両を境目まで戻す（通信の相手の側の先読みでも使う）
+  function fence(t) {
+    const s = t.team ? 1 : -1, edge = TK.world.HALF * BASE;
+    if (-t.pos.z * s <= edge || t.spec.fly || t.core !== undefined) return false;
+    t.pos.z = -s * edge; t.v *= 0.5;
+    if (t.isPlayer && !(t.toldAt > B.time - 4)) { t.toldAt = B.time; api.emit('objective', '敵の本拠地には入れない'); }
+    return true;
+  }
+  function rules() {
+    const H = TK.world.HALF, edge = H * BASE;
+    for (const t of B.tanks) {
+      if (t.dead || t.core !== undefined) continue;
+      if (t.cut) { if (!t.cutAt) t.cutAt = B.time; else if (B.time - t.cutAt > REPAIR) { t.cut = null; t.cutAt = 0; t.trackDmg = 0; } } else t.cutAt = 0;
+      if (t.safeUntil <= B.time) t.safeUntil = 0;
+      if (!B.versus || t.spec.fly) continue;
+      const s = t.team ? 1 : -1;
+      // 復活してから撃っていなければ、本拠地にいる間は保護が続く（待ち構えて撃たれない）
+      if (t.fresh) { if (t.pos.z * s > edge) t.safeUntil = B.time + SAFE; else if (t.pos.z * s < H * 0.74) t.fresh = 0; }
+      if (t.safeUntil && (t.pos.z * s < H * 0.74 || M.beacon && M.beacon.by === t.nid)) t.safeUntil = t.fresh = 0;
+      fence(t);
+      if (t.ai && t.ai.goal && -t.ai.goal.z * s > edge - 6) t.ai.goal.z = -s * (edge - 6);
+    }
+  }
+
   // ---------------------------------------------- 司令部戦
   // 1両の1秒あたりの火力（シールドの量を決める目安）
   function dps(t) {
@@ -336,6 +386,7 @@ TK.front = (function () {
       c.hurt += d; from.dealt = (from.dealt || 0) + d / 500;
       return { dmg: d, shield: false };
     }
+    c.hitAt = M.t;
     d = Math.round(Math.min(d, c.shield));
     c.shield -= d; from.dealt = (from.dealt || 0) + d / 1000;
     if (c.shield <= 0) {
@@ -346,7 +397,9 @@ TK.front = (function () {
     return { dmg: d, shield: true };
   }
   function core(dt) {
-    for (const [i, c] of M.core.entries()) if (c.open > 0) {
+    for (const [i, c] of M.core.entries()) if (c.open <= 0) {
+      if (c.shield < c.max && M.t - (c.hitAt || 0) > CORE.rest) c.shield = Math.min(c.max, c.shield + c.max * CORE.heal * dt);
+    } else {
       c.open -= dt;
       if (c.open <= 0) { c.open = 0; c.shield = c.max; api.emit('objective', (i ? '敵' : '味方') + 'のシールドが戻った'); TK.tactics.redo(); }
     }
@@ -407,13 +460,21 @@ TK.front = (function () {
     } else if (M.kind === 'zone') zone(dt);
     else if (M.kind === 'beacon') beacon(dt);
     else if (M.kind === 'core') core(dt);
+    else if (M.kind === 'dm') {
+      for (const t of B.tanks) { if (t.dead && !t.scored) { t.scored = true; M.kills[1 - t.team]++; } else if (!t.dead) t.scored = false; }
+    }
     else assault(dt);
+    rules();
     TK.tactics.update();
     sweep(dt);
     TK.missions.pickups();
   }
 
   function judge() {
+    if (M.kind === 'dm') {
+      if (M.t < DM.limit || M.kills[0] === M.kills[1]) return null;
+      return M.kills[0] > M.kills[1] ? { state: 'win' } : { state: 'lose', reason: 'kills' };
+    }
     if (M.kind === 'core') {
       if (M.t < ZONE.limit) return null;
       const [mine, theirs] = M.core, left = c => c.open > 0 ? 0 : c.shield / c.max;
@@ -435,6 +496,10 @@ TK.front = (function () {
     return M.hqs.every(t => t.dead) ? { state: 'win' } : null;
   }
   function status() {
+    if (M.kind === 'dm') {
+      const left = Math.ceil(DM.limit - M.t);
+      return 'デスマッチ　' + (left > 0 ? '残り ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') : '延長（次の1両で決着）');
+    }
     if (M.kind === 'core') {
       const left = Math.max(0, Math.ceil(ZONE.limit - M.t));
       return '司令部戦　残り ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') + '　敵: ' + shieldText(M.core[1]) + '　味方: ' + shieldText(M.core[0]);
@@ -452,7 +517,7 @@ TK.front = (function () {
   }
   // 通信のゲストへ: 波・占拠され度・落とした司令部（ゲストは update を回さない）
   const r2 = v => Math.round(v * 100) / 100;
-  const snap = () => [M.wave || 0, r2(M.capture || 0), M.done || 0, M.label || '', M.kind === 'zone' ? [M.points.map(p => [p.owner, r2(p.prog)]), M.score.map(Math.floor), M.maj.map(r2), r2(M.t)] : M.kind === 'beacon' ? [r2(M.beacon.x), r2(M.beacon.z), M.beacon.by, r2(M.beacon.t), M.best.map(r2), r2(M.t)] : M.kind === 'core' ? [M.core.map(c => [r2(c.shield), r2(c.open), c.hurt, c.max]), r2(M.t)] : 0];
+  const snap = () => [M.wave || 0, r2(M.capture || 0), M.done || 0, M.label || '', M.kind === 'zone' ? [M.points.map(p => [p.owner, r2(p.prog)]), M.score.map(Math.floor), M.maj.map(r2), r2(M.t)] : M.kind === 'beacon' ? [r2(M.beacon.x), r2(M.beacon.z), M.beacon.by, r2(M.beacon.t), M.best.map(r2), r2(M.t)] : M.kind === 'core' ? [M.core.map(c => [r2(c.shield), r2(c.open), c.hurt, c.max]), r2(M.t)] : M.kind === 'dm' ? [M.kills.slice(), r2(M.t)] : 0];
   function apply(v) {
     if (!M || !v) return;
     M.wave = Number(v[0]) || 0; M.capture = Number(v[1]) || 0; M.done = Number(v[2]) || 0; M.label = String(v[3] || '');
@@ -463,6 +528,7 @@ TK.front = (function () {
       // ゲストの車両も、運んでいる間は同じだけ遅くする
       const now = carrier(); if (old && old !== now) load(old, false); if (now) load(now, true);
     }
+    if (z && M.kills) { M.kills = z[0].map(Number); M.t = Number(z[1]) || 0; }
     if (z && M.core) { z[0].forEach(([sh, op, hu, mx], i) => Object.assign(M.core[i], { shield: Number(sh) || 0, open: Number(op) || 0, hurt: Number(hu) || 0, max: Number(mx) || 1 })); M.t = Number(z[1]) || 0; }
     if (z && M.points) { z[0].forEach(([o, pr], i) => { const p = M.points[i]; if (p) { p.owner = Number(o); p.prog = Number(pr) || 0; } }); M.score = z[1].map(Number); M.maj = z[2].map(Number); M.t = Number(z[3]) || 0; }
     // 固くなった敵は、届いた耐久に合わせて最大値を直す
@@ -473,11 +539,12 @@ TK.front = (function () {
     const ai = t.ai;
     if (M.kind === 'hold') ai.goal.set(ai.side * 8, 0, -6);
     else if (M.kind === 'beacon') { const g = M.beacon.by === t.nid ? M.goals[0] : M.beacon; ai.goal.set(g.x, 0, g.z); }
+    else if (M.kind === 'dm') { const list = foes().filter(o => !o.dead); if (list.length) ai.goal.set(list.reduce((n, o) => n + o.pos.x, 0) / list.length, 0, list.reduce((n, o) => n + o.pos.z, 0) / list.length); }
     else if (M.kind === 'core') { const h = M.core[1].unit.pos; ai.goal.set(h.x + ai.side * 30, 0, h.z - 55); }
     else if (M.kind === 'zone') { const p = M.points.find(q => q.owner !== 0) || M.points[0]; ai.goal.set(p.x + ai.side * 6, 0, p.z); }
     else { const hq = M.hqs.find(h => !h.dead); if (hq) ai.goal.set(ai.side * 20, 0, hq.pos.z - 70); }
     ai.free = true;
   }
 
-  return { KINDS, POOL, duel, coreHit, pct, carrier, halfFor, start, update, judge, status, botGoal, snap, apply };
+  return { KINDS, POOL, SAFE, BASE, respawn, fence, duel, coreHit, pct, carrier, halfFor, start, update, judge, status, botGoal, snap, apply };
 })();
