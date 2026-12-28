@@ -27,7 +27,7 @@ TK.net.codec = (function () {
   function tankRow(t) {
     const p = t.pos, q = t.quat;
     return [t.nid, r2(p.x), r2(p.y), r2(p.z), r3(q.x), r3(q.y), r3(q.z), r3(q.w), r3(t.heading), r3(t.ty), r3(t.pitch), r2(t.v),
-      Math.round(t.hp), (t.dead ? 1 : 0) | (t.turretOff ? 2 : 0) | (t.gone ? 4 : 0) | (t.hidden ? 8 : 0) | (t.cut === 'L' ? 16 : t.cut === 'R' ? 32 : 0) | (t.useMsl ? 64 : 0) | ((t.mslLeft || 0) << 7) | (t.burning ? 2048 : 0) | (t.nukeLeft === 0 ? 4096 : 0), r2(t.reload), r2(t.recoil), r2(t.trackL || 0), r2(t.trackR || 0), t.kills || 0, r2(t.off || 0), r3(t.yaw || 0)].concat(t.subs ? [[].concat(...t.subs.map(m => [r3(m.ty), r3(m.pitch || 0), r2(m.reload)])), r2(t.mainReload || 0)] : []).concat(t.spec.clip ? [t.clip] : []);      // 弾倉式は弾倉の残り（発数）を最後に足す
+      Math.round(t.hp), (t.dead ? 1 : 0) | (t.turretOff ? 2 : 0) | (t.gone ? 4 : 0) | (t.hidden ? 8 : 0) | (t.cut === 'L' ? 16 : t.cut === 'R' ? 32 : 0) | (t.useMsl ? 64 : 0) | ((t.mslLeft || 0) << 7) | (t.burning ? 2048 : 0) | ((t.nukeLeft || 0) << 12), r2(t.reload), r2(t.recoil), r2(t.trackL || 0), r2(t.trackR || 0), t.kills || 0, r2(t.off || 0), r3(t.yaw || 0)].concat(t.subs ? [[].concat(...t.subs.map(m => [r3(m.ty), r3(m.pitch || 0), r2(m.reload)])), r2(t.mainReload || 0)] : []).concat(t.spec.clip ? [t.clip] : []);      // 弾倉式は弾倉の残り（発数）を最後に足す
   }
   // obs0 は戦いの始めの遮蔽物の一覧（ホストとゲストで同じ並び）。壊れたものの番号を送る
   function take(B, obs0, extra) {

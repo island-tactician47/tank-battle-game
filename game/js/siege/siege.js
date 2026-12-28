@@ -7,7 +7,10 @@ TK.siege = (function () {
   const ERAS = ['ww2', 'cold', 'modern'];
   const GAUGE = { win: 12, lose: 6, max: 400 };
   // 改造（車庫の1両ごと、50段までは1段で1%、限界突破した51段目からは0.5%）。上限はなく、迎撃戦でもキャンペーンでも全段効く
-  const UPGRADES = { reload: { name: '装填', note: '撃てる回数が増える' }, power: { name: '火力', note: '威力と貫徹が上がる' }, armor: { name: '防御', note: '耐久が上がる。そのぶん少し遅くなる' }, speed: { name: '機動', note: '速度と旋回が上がる（上げられるのは元の2倍まで）' } };
+  const UPGRADES = { reload: { name: '装填', note: '撃てる回数が増える' }, power: { name: '火力', note: '威力と貫徹が上がる' }, armor: { name: '防御', note: '耐久が上がる。そのぶん少し遅くなる' }, speed: { name: '機動', note: '速度と旋回が上がる（上げられるのは元の2倍まで）' }, ammo: { name: '弾数', note: 'ミサイルや核砲弾の数が増える' } };
+  // 弾数の改造は、数に限りがある武器だけ: BMPT のミサイル（+3で7発まで。通信が3ビット）と核砲弾（+1で2発まで）
+  const ammoMax = id => (TK.byId[id] || {}).msl ? 3 : TK.NUKE.ids[id] ? 1 : 0;
+  const AMMO_COST = { msl: [40, 60, 80], nuke: [300] };
   // ---- 追いつき: tier ごとの目標の戦車1両より低い項目は、改造の最初の段で素の値そのものが引き上がる（値段は普通の改造と同じ）
   //  1〜10段で同じ tier の目標まで、11〜25段で1つ上の tier の目標まで、均等に引き上げる。% の改造は引き上げた値に掛かる。戦車と駆逐戦車だけ
   const CATCH = [[0, 10], [10, 25]];                                               // 段の区切り
@@ -31,6 +34,7 @@ TK.siege = (function () {
     if (rank < 0) return s;
     let out = s;
     for (const key of Object.keys(UPGRADES)) {
+      if (key === 'ammo') continue;
       let cur = s;
       CATCH.forEach(([from, to], i) => {
         const ref = TK.byId[REF[rank + i]], p = ref && raise(cur, key, ref), u = Math.max(0, Math.min(1, ((mod[key] || 0) - from) / (to - from)));
@@ -48,6 +52,7 @@ TK.siege = (function () {
   const move = g => pct(level(g, 'speed')) - pct(level(g, 'armor')) / 2;
   // その車両がいま上げられる最大の段。機動は合計が+100%になる所まで
   function maxOf(key, g) {
+    if (key === 'ammo') return ammoMax(g.id);
     if (key !== 'speed') return LEVEL_LIMIT;
     const want = SPEED_MAX + pct(level(g, 'armor')) / 2;
     return Math.min(LEVEL_LIMIT, Math.ceil(want <= BREAK_AT ? want : BREAK_AT + (want - BREAK_AT) * 2));
@@ -55,7 +60,7 @@ TK.siege = (function () {
   // lv 段（0から）の次の1段の値段: 10段ごとに倍、31〜50段は16。51段目からは32（上がり幅が半分なので実質4倍）、101段目からは64
   //  自走砲とロケット砲は本体が安いぶん、改造は 1.5倍。g は車庫の車両
   const ARTY_UP = 1.5;
-  const costOf = (lv, g) => (lv < 10 ? 2 : lv < 20 ? 4 : lv < 30 ? 8 : lv < BREAK_AT ? 16 : lv < 100 ? 32 : 64) * (g && TK.byId[g.id].arty ? ARTY_UP : 1);
+  const costOf = (lv, g, key) => key === 'ammo' ? AMMO_COST[TK.NUKE.ids[g.id] ? 'nuke' : 'msl'][lv] || 0 : (lv < 10 ? 2 : lv < 20 ? 4 : lv < 30 ? 8 : lv < BREAK_AT ? 16 : lv < 100 ? 32 : 64) * (g && TK.byId[g.id].arty ? ARTY_UP : 1);
   const MEDAL_RATE = 1.2;
   const WAVE_SEC = 75;
   const TUNE = { batch: 3, every: 18, lo: 0.05, pow: 1.7, heal: 0.5 };
@@ -106,12 +111,12 @@ TK.siege = (function () {
     const st = K.state(), g = K.tankOf(uid);
     if (!g || !UPGRADES[key]) return '車両がありません';
     let lv = level(g, key), done = 0;
-    while (done < (count || 1) && lv < maxOf(key, g) && st.medals >= costOf(lv, g)) { st.medals -= costOf(lv, g); lv++; done++; }
+    while (done < (count || 1) && lv < maxOf(key, g) && st.medals >= costOf(lv, g, key)) { st.medals -= costOf(lv, g, key); lv++; done++; }
     if (!done) return lv >= maxOf(key, g) ? 'これ以上は改造できません' : '勲章が足りません';
     g.mod = Object.assign({}, g.mod, { [key]: lv }); K.save(); return true;
   }
   // count 段ぶんの値段
-  const priceOf = (lv, count, g) => { let n = 0; for (let i = 0; i < count; i++) n += costOf(lv + i, g); return n; };
+  const priceOf = (lv, count, g, key) => { let n = 0; for (let i = 0; i < count; i++) n += costOf(lv + i, g, key); return n; };
 
   // ---- 敵の編成。地形を先に決め、その地形に出せる組み合わせだけを引く（装輪戦車は市街と草原、列車は草原と砂漠）
   const STAGES = ['plain', 'town', 'desert', 'snow', 'forest'];
@@ -341,7 +346,7 @@ TK.siege = (function () {
   }
 
   // 改造に使った勲章の合計と、売ったときに戻る数（半分・端数は切り捨て）
-  const spent = g => Object.keys(UPGRADES).reduce((n, k) => n + priceOf(0, level(g, k), g), 0);
+  const spent = g => Object.keys(UPGRADES).reduce((n, k) => n + priceOf(0, level(g, k), g, k), 0);
   const refund = g => Math.floor(spent(g) / 2);
   // 強化のリセット: 使った勲章の7割が戻る（画面で確認してから呼ぶ）
   const resetBack = g => Math.floor(spent(g) * 7 / 10);
@@ -350,6 +355,6 @@ TK.siege = (function () {
     if (!g || !spent(g)) return 'リセットする強化がありません';
     st.medals += resetBack(g); delete g.mod; K.save(); return true;
   }
-  return { PLACES, place, RATE, exchange, exchangeOpen, BOSS, bossStats, claim, catchBase, LEVELS, won, spent, refund, resetBack, resetMods, needs, released, GAUGE, UPGRADES, BREAK_AT, pct, LEVEL_LIMIT, maxOf, move, costOf, priceOf, STAGES, COMPS, TIER_NAME, limited, medalShop, price, gauge, medals, tier, tierCap, trade, level, upgrade, makeWaves, mixAt, settle, battleOpt, begin, finish };
+  return { PLACES, place, RATE, exchange, exchangeOpen, BOSS, bossStats, claim, catchBase, LEVELS, won, ammoMax, spent, refund, resetBack, resetMods, needs, released, GAUGE, UPGRADES, BREAK_AT, pct, LEVEL_LIMIT, maxOf, move, costOf, priceOf, STAGES, COMPS, TIER_NAME, limited, medalShop, price, gauge, medals, tier, tierCap, trade, level, upgrade, makeWaves, mixAt, settle, battleOpt, begin, finish };
 })();
 

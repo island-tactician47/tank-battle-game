@@ -74,7 +74,7 @@ TK.SHOP = (function () {
       'plz07 koalitsiya archer_se karl s2b1 s2a3 bishop nona m44 m52 m55 m108 type74sph bkan palmaria wespe grille caesar k9 s2s1 m12 m110 plz05 krab',
     rocket: 'bm31 k239 type75mlrs phl81 astros tornado_g phl03 bm8_24 bm14 bm24 lars rm70 phl16 himars tos1a smerch calliope uragan tornado panzerwerfer',
     wheel: 'sdkfz2344 amx10rc type16 m8 aec ba10 saladin v150 mgs centauro',
-    etc: 'zsu234 gepard type87aa m163 m3a2 bmp1 m901 brdm_at'
+    etc: 'zsu234 gepard type87aa m163 m3a2 bmp1 m901 brdm_at progvev'
   };
   const byKind = {};
   for (const [k, list] of Object.entries(OF_KIND)) for (const id of list.split(' ')) byKind[id] = k;
@@ -87,9 +87,10 @@ TK.SHOP = (function () {
   function medalTiers(list) {
     const out = {};
     for (const [kind] of KINDS) for (const [era, [from, n]] of Object.entries(SPAN)) {
-      const group = list.filter(t => kindOf(t.id) === kind && t.era === era).sort((a, b) => power(a) - power(b));
+      const group = list.filter(t => !TIER_AS[t.id] && kindOf(t.id) === kind && t.era === era).sort((a, b) => power(a) - power(b));
       group.forEach((t, i) => { out[t.id] = kind === 'tank' || kind === 'td' ? tier(TIER_AS[t.id] || t.id) : from + Math.floor(i * n / group.length); });
     }
+    for (const t of list) if (TIER_AS[t.id]) out[t.id] = tier(TIER_AS[t.id]);      // 指定のある車両は、兵種に関係なくその tier
     return out;
   }
 

@@ -201,12 +201,12 @@ body.playing #rotate.show{display:block;bottom:auto;top:96px}
 .uList [class*=p-]{display:none}
 .uCell{display:flex;align-self:stretch;align-items:center}.uUp,.uMax{width:100%;min-width:8.6em;font-size:11px;padding:3px 6px;text-align:center;line-height:1.35}
 .uUp b{display:block;font-size:12px}.uUp .go{display:none}.uUp.poor{opacity:.5}.uUp.armed{background:#2463c4;border-color:#9cc4ff}.uUp.armed .idle{display:none}.uUp.armed .go{display:inline;font-weight:800}
-.mTune:has(.uUp[data-k=reload].armed) .p-reload,.mTune:has(.uUp[data-k=power].armed) .p-power,.mTune:has(.uUp[data-k=armor].armed) .p-armor,.mTune:has(.uUp[data-k=speed].armed) .p-speed{display:inline}
-@media (hover:hover){.mTune:has(.uUp[data-k=reload]:hover) .p-reload,.mTune:has(.uUp[data-k=power]:hover) .p-power,.mTune:has(.uUp[data-k=armor]:hover) .p-armor,.mTune:has(.uUp[data-k=speed]:hover) .p-speed{display:inline}.uUp:hover{border-color:#fff}}
+.mTune:has(.uUp[data-k=reload].armed) .p-reload,.mTune:has(.uUp[data-k=power].armed) .p-power,.mTune:has(.uUp[data-k=armor].armed) .p-armor,.mTune:has(.uUp[data-k=speed].armed) .p-speed,.mTune:has(.uUp[data-k=ammo].armed) .p-ammo{display:inline}
+@media (hover:hover){.mTune:has(.uUp[data-k=reload]:hover) .p-reload,.mTune:has(.uUp[data-k=power]:hover) .p-power,.mTune:has(.uUp[data-k=armor]:hover) .p-armor,.mTune:has(.uUp[data-k=speed]:hover) .p-speed,.mTune:has(.uUp[data-k=ammo]:hover) .p-ammo{display:inline}.uUp:hover{border-color:#fff}}
 @media (max-height:520px){.mTune .mImg{max-height:18vh}}
 .uList i[class*=p-]{position:absolute}
-.mTune:has(.uUp[data-k=reload].armed) i.p-reload,.mTune:has(.uUp[data-k=power].armed) i.p-power,.mTune:has(.uUp[data-k=armor].armed) i.p-armor,.mTune:has(.uUp[data-k=speed].armed) i.p-speed{display:block}
-@media (hover:hover){.mTune:has(.uUp[data-k=reload]:hover) i.p-reload,.mTune:has(.uUp[data-k=power]:hover) i.p-power,.mTune:has(.uUp[data-k=armor]:hover) i.p-armor,.mTune:has(.uUp[data-k=speed]:hover) i.p-speed{display:block}}
+.mTune:has(.uUp[data-k=reload].armed) i.p-reload,.mTune:has(.uUp[data-k=power].armed) i.p-power,.mTune:has(.uUp[data-k=armor].armed) i.p-armor,.mTune:has(.uUp[data-k=speed].armed) i.p-speed,.mTune:has(.uUp[data-k=ammo].armed) i.p-ammo{display:block}
+@media (hover:hover){.mTune:has(.uUp[data-k=reload]:hover) i.p-reload,.mTune:has(.uUp[data-k=power]:hover) i.p-power,.mTune:has(.uUp[data-k=armor]:hover) i.p-armor,.mTune:has(.uUp[data-k=speed]:hover) i.p-speed,.mTune:has(.uUp[data-k=ammo]:hover) i.p-ammo{display:block}}
 /* メニューの各画面の消音ボタン（戦闘中は右上の盤の方を使う） */
 #menuSound{position:fixed;bottom:calc(8px + env(safe-area-inset-bottom));right:calc(8px + env(safe-area-inset-right));z-index:30;padding:6px 10px;font-size:12px}
 body.playing #menuSound{display:none}

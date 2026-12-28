@@ -4,7 +4,7 @@ window.TK = window.TK || {};
 TK.game = (function () {
   const V3 = THREE.Vector3, W = TK.world, B = TK.combat, C = TK.controls, FX = TK.fx, A = TK.audio;
   const $ = id => document.getElementById(id);
-  let renderer, scene, camera, sun, mini;
+  let renderer, scene, camera, sun, mini, nukeSeen = 0;
   const views = new Map();
   const cam = { yaw: 0, pitch: -0.08 };
   let net = null;                         // 通信プレイ中はその設定（js/net/）
@@ -511,7 +511,8 @@ TK.game = (function () {
       if ((C.state.fire || C.state.mouseFire || C.state.tap) && (p.reload <= 0 || p.spec.rapid || p.spec.flame)) p.input.fire = true;
       C.state.tap = false;
       if (p.stash && p.mslLeft !== undefined && !(p.mslLeft > 0) && !B.shells.some(s => s.from === p && s.guide)) C.state.he = false;      // ミサイルを撃ち切ったら、最後の1発が当たった後に機関砲に戻る
-      if (p.nukeLeft === 0) C.state.he = false;
+      if (p.nukeLeft === 0 || p.nukeLeft < nukeSeen) C.state.he = false;      // 1発撃つたびに、ふつうの弾へ戻る
+      nukeSeen = p.nukeLeft;
       p.input.he = C.state.he && (!!p.stash || p.nukeLeft > 0 || TK.HE.canSwitch(p));
     }
     B.update(dt);
@@ -625,7 +626,7 @@ TK.game = (function () {
     // 弾の切り替え（撃ち分けられる車両だけ）
     const am = $('ammo'), can = TK.HE.canSwitch(p);
     const nk = p.nukeLeft > 0;
-    am.hidden = !can && !p.stash && !nk; am.textContent = nk ? (C.state.he ? '核砲弾' : '榴弾') : p.stash ? (p.mslLeft === undefined ? (C.state.he ? '火炎' : '75mm砲') : C.state.he ? 'ミサイル ' + p.mslLeft : '機関砲') : can && C.state.he ? '榴弾' : TK.HE.mainName(p); am.classList.toggle('on', (can || !!p.stash || nk) && C.state.he);
+    am.hidden = !can && !p.stash && !nk; am.textContent = nk ? (C.state.he ? '核砲弾 ' + p.nukeLeft : '榴弾') : p.stash ? (p.mslLeft === undefined ? (C.state.he ? '火炎' : '75mm砲') : C.state.he ? 'ミサイル ' + p.mslLeft : '機関砲') : can && C.state.he ? '榴弾' : TK.HE.mainName(p); am.classList.toggle('on', (can || !!p.stash || nk) && C.state.he);
     // 多砲塔: 砲ごとの印（撃てる・装填中・その向きには撃てない）
     const guns = !p.dead && !topAiming() && B.guns(p), gd = $('guns');
     gd.hidden = !guns;

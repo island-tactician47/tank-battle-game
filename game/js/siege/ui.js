@@ -85,10 +85,10 @@ TK.siegeUI = (function () {
   // 改造を反映した性能
   function tunedStats(g) {
     const t = TK.byId[g.id], m = TK.combat.modSpec(t, g.mod || {}), kmh = Math.round(t.kmh * (t.speedRoad ? m.speedRoad / t.speedRoad : 1));
-    const hit = m.arty ? (TK.NUKE.ids[t.id] ? '核砲弾を1出撃に1発・' : '') + '威力 ' + TK.ARTY_HIST.dmg(m.arty) + (m.arty.n ? '×' + m.arty.n : '') : '威力 ' + Math.round(m.dmg) + '・貫徹 ' + Math.round(m.pen) + '・正面 ' + Math.round(t.armor[3]);
+    const hit = m.arty ? (TK.NUKE.ids[t.id] ? '核砲弾つき・' : '') + '威力 ' + TK.ARTY_HIST.dmg(m.arty) + (m.arty.n ? '×' + m.arty.n : '') : '威力 ' + Math.round(m.dmg) + '・貫徹 ' + Math.round(m.pen) + '・正面 ' + Math.round(t.armor[3]);
     return hit + '・耐久 ' + m.hp + '・' + kmh + 'km/h・装填 ' + m.reload.toFixed(1) + '秒';
   }
-  const levels = g => Object.entries(S.UPGRADES).map(([k, u]) => u.name + ' ' + S.level(g, k)).join('・');
+  const levels = g => Object.entries(S.UPGRADES).filter(([k]) => k !== 'ammo' || S.ammoMax(g.id)).map(([k, u]) => u.name + ' ' + S.level(g, k)).join('・');
   // どこで勲章がもらえるか
   function source() {
     const need = TK.CAMPAIGN.UNLOCK.siege;
@@ -120,21 +120,21 @@ TK.siegeUI = (function () {
   ];
   let step = 1, armed = '';                            // step: 一度に上げる段数、armed: スマホで1回押して差を出している項目
   function tune(g) {
-    const t = TK.byId[g.id], mod = g.mod || {}, rows = statRows(t), now = TK.combat.modSpec(t, mod);
+    const t = TK.byId[g.id], mod = g.mod || {}, rows = statRows(t).concat(S.ammoMax(g.id) ? [[t.msl ? 'ミサイル' : '核砲弾', (t, m) => m.msl ? m.msl.n : m.nukes, whole, null, 8, 'ammo']] : []), now = TK.combat.modSpec(t, mod);
     const next = {};
     for (const key of Object.keys(S.UPGRADES)) {
       const lv = S.level(g, key), max = S.maxOf(key, g);
       // 10段ずつのときは、勲章が足りる段数だけ上がる。1段も足りないときは、10段ぶんの見込みを出す
       let n = 0, left = S.medals();
-      while (n < step && lv + n < max && left >= S.costOf(lv + n, g)) { left -= S.costOf(lv + n, g); n++; }
+      while (n < step && lv + n < max && left >= S.costOf(lv + n, g, key)) { left -= S.costOf(lv + n, g, key); n++; }
       if (!n) n = Math.min(step, max - lv);
       next[key] = { lv, n, spec: n ? TK.combat.modSpec(t, Object.assign({}, mod, { [key]: lv + n })) : now };
     }
     const button = key => {
       const x = next[key], name = S.UPGRADES[key].name;
       if (!x.n) return '<span class="uMax">' + name + ' ' + x.lv + '段<br>上限</span>';
-      return '<button class="uUp' + (armed === key ? ' armed' : '') + (S.medals() < S.costOf(x.lv, g) ? ' poor' : '') + '" data-act="mod" data-k="' + key + '" data-v="' + g.uid + ':' + key + ':' + step + '">' +
-        '<b>' + name + ' ' + x.lv + '段</b><span class="idle">+' + x.n + '段　勲章' + S.priceOf(x.lv, x.n, g) + '</span><span class="go">強化　勲章' + S.priceOf(x.lv, x.n, g) + '</span></button>';
+      return '<button class="uUp' + (armed === key ? ' armed' : '') + (S.medals() < S.costOf(x.lv, g, key) ? ' poor' : '') + '" data-act="mod" data-k="' + key + '" data-v="' + g.uid + ':' + key + ':' + step + '">' +
+        '<b>' + name + ' ' + x.lv + '段</b><span class="idle">+' + x.n + '段　勲章' + S.priceOf(x.lv, x.n, g, key) + '</span><span class="go">強化　勲章' + S.priceOf(x.lv, x.n, g, key) + '</span></button>';
     };
     let list = '';
     rows.forEach(([name, val, text, size, scale, key], i) => {

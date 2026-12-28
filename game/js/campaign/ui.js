@@ -42,7 +42,7 @@ TK.campaignUI = (function () {
   }
   const tname = id => TK.byId[id].name;
   function stats(t) {
-    if (t.arty) return (TK.NUKE.ids[t.id] ? '核砲弾を1出撃に1発・' : '') + '威力 ' + TK.ARTY_HIST.dmg(t.arty) + (t.arty.n ? '×' + t.arty.n : '') + '・射程 ' + t.arty.max + 'm・耐久 ' + t.hp + '・' + t.kmh + 'km/h・装填 ' + t.reload.toFixed(1) + '秒';
+    if (t.arty) return (TK.NUKE.ids[t.id] ? '核砲弾つき・' : '') + '威力 ' + TK.ARTY_HIST.dmg(t.arty) + (t.arty.n ? '×' + t.arty.n : '') + '・射程 ' + t.arty.max + 'm・耐久 ' + t.hp + '・' + t.kmh + 'km/h・装填 ' + t.reload.toFixed(1) + '秒';
     return (t.atgm ? 'ミサイル・' : '') + '貫徹 ' + t.pen + '・正面 ' + Math.round(t.armor[3]) + '・耐久 ' + t.hp + '・' + t.kmh + 'km/h・装填 ' + t.reload.toFixed(1) + '秒';
   }
 

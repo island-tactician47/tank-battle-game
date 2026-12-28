@@ -976,12 +976,17 @@ TK.combat = (function () {
       hp: Math.round(b.hp * (1 + lv('armor'))), baseHp: s.baseHp || s.hp,        // 弾かれた弾の削りは、改造前の耐久で計算する
       speed: b.speed * move, speedRoad: b.speedRoad * move, turn: b.turn * move, turnAcc: b.turnAcc * move });
     if (s.arty) m.arty = Object.assign({}, s.arty, { dmg: s.arty.dmg * power });
+    const extra = Math.min(S.ammoMax(s.id), mod.ammo || 0);      // 弾数の改造
+    if (b.msl) m.msl = Object.assign({}, b.msl, { n: b.msl.n + extra });
+    if (TK.NUKE.ids[s.id]) m.nukes = 1 + extra;
     return m;
   }
   function modify(t, mod) {
     if (!t || !mod) return;
     t.spec = modSpec(t.spec, mod);
     t.hp = t.spec.hp;
+    if (t.spec.msl) t.mslLeft = t.spec.msl.n;
+    if (t.nukeLeft > 0) t.nukeLeft = t.spec.nukes || 1;
   }
   // opt: {mode:'solo'|'team', stage, tank, size, difficulty, enemyNation, allyNation, seed, bots}
   function start(opt) {

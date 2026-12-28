@@ -56,11 +56,11 @@ TK.foes = (function () {
     const a = t.spec.arty, m = B.muzzlePoint(t).pos;
     t.reload = t.reloadMax = reload;
     t.recoil = 1;
-    const base = { r: a.r, dmg: a.dmg, dur: flight(t, x, z), from: t, sx: m.x, sy: m.y, sz: m.z };
+    const base = { r: a.r, dmg: a.dmg * (t.squad && a.n ? 1.5 : 1), dur: flight(t, x, z), from: t, sx: m.x, sy: m.y, sz: m.z };
     if (t.human || t.isPlayer) Object.assign(base, { r: a.hr, dmg: TK.ARTY_HIST.dmg(a), hist: { r: a.r, dmg: a.dmg } });   // 人の砲は史実の法則の威力。hist: 元の値
     if (!a.n) {
       const shot = Object.assign({ x, z, t: 0 }, base);
-      if (t.nukeOn && t.nukeLeft > 0) { t.nukeLeft = 0; Object.assign(shot, { r: TK.NUKE.r, nuke: true }); }
+      if (t.nukeOn && t.nukeLeft > 0) { t.nukeLeft--; Object.assign(shot, { r: TK.NUKE.r, nuke: true }); }
       B.arty.push(shot);
       emit('fire', t, m, B.muzzlePoint(t).dir);
       emit('artyFire', shot);
