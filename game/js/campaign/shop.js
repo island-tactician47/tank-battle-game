@@ -35,7 +35,7 @@ TK.SHOP = (function () {
     return v ? Math.round(v * D.SELL / 10) * 10 : null;
   }
   // 式のままだとゆがむ値段
-  const FIXED = { type94: 400, grille: 1500, t35: 2000, tsar: 3000, kugel: 500, obj279: 120000, t30: 15000, crocodile: 9500, smk: 3500 };      // T-35: 式は副砲塔を数えないので安すぎる。T30 の爆風とクロコダイルの火炎も式に入らない
+  const FIXED = { type94: 400, grille: 1500, t35: 2000, tsar: 3000, kugel: 500, obj279: 38000, t30: 15000, crocodile: 9500, smk: 3500 };      // T-35: 式は副砲塔を数えないので安すぎる。T30 の爆風とクロコダイルの火炎も式に入らない
 
   // 機関砲は1発が小さいのに装填が速く、式の装填の項が大きく出るので、1発の威力の割合を掛けて数え直す
   function power(t) {
