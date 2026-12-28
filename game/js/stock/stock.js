@@ -119,6 +119,7 @@ TK.stock = (function () {
       }
       for (const id of ['gepard', 'type87aa']) if (prices[id]) prices[id] = 90;      // 貫徹の高い対空車両は連射が強いので高くする
       if (prices.s2a3) prices.s2a3 = 180;
+      for (const id of ['otomatic', 's2s38']) if (prices[id]) prices[id] = 120;      // 重い戦車も抜ける機関砲は、ほかの対空車両より高くする
       if (prices.progvev) prices.progvev = 35;
       if (prices.bmpt) prices.bmpt = 100;      // 武器を2つ持つので、ほかの戦闘車両より高くする
     }

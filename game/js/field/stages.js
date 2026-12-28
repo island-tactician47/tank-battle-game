@@ -48,3 +48,6 @@ TK.STAGES = {
   // 42面（陸上大和）専用の荒野
   yamato_field: { name: '決戦の荒野', hidden: 1, sky: 0x9db0c2, fog: [320, 1300], sun: 0xf6ead2, low: 0x5b5a36, high: 0x7d7450, rock: 0x6c675c, amp: 0.5, rocks: 0, trees: 0, leaf: 0, ground: 'dirt', grass: 500 },
 };
+// ビーコン戦と司令部戦の戦場は、陣取り戦の見た目を借りる
+for (const [id, base, name] of [['beacon1', 'zone6', '回廊の迷路'], ['beacon2', 'zone2', '二つの関門'], ['beacon3', 'zone3', '渦の陣'], ['core1', 'zone1', '盾の中庭'], ['core2', 'zone7', '三叉の道'], ['core3', 'zone4', '外堀']])
+  TK.STAGES[id] = Object.assign({}, TK.STAGES[base], { name });

@@ -71,7 +71,7 @@ TK.ace = (function () {
     }
     if (rank === 0 && a.think > 0.5) a.think += dt * 0.4;          // 考え直すのが遅い
     else if (rank >= 2 && a.think > R.react) a.think = R.react;
-    if (spec.fixed || spec.rail) return;
+    if (spec.fixed || spec.rail || t.haul) return;
 
     if (spec.arty) {                                  // 撃ったら場所を変える（達人）
       if (rank < 3) return;

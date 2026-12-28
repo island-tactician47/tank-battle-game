@@ -112,6 +112,13 @@ TK.combat = (function () {
     const T = B.train;
     if (T && t.spec.role === 'gun' && !T.loco.dead && T.guns.every(g => g.dead)) killed(T.loco, from, false);
   }
+  // 司令部戦の司令部: 耐久は減らさず、任務の側でシールドと与えたダメージを数える
+  function coreHit(t, from, dmg, info) {
+    if (t.core === undefined) return false;
+    const r = TK.front.coreHit(t, from, dmg);
+    if (r) emit('hit', t, from, Object.assign({ face: 'top', part: 'hull' }, info, { kind: 'pen', dmg: r.dmg, core: r.shield ? 'shield' : 'hq' }));
+    return true;
+  }
   const shootDown = (t, from) => { if (!t.dead) killed(t, from, false); };
   // 自走砲と大口径榴弾の爆風で受けるダメージ
   function damage(t, from, dmg) {
@@ -119,6 +126,7 @@ TK.combat = (function () {
     if (t.spec.weak && (!B.dora || TK.dora.far(from, t))) return;      // ドーラは、直接撃つ弾が効く距離まで近づいて撃った曲射だけ効く
     if (aiK(from)) dmg *= diff.dmg;
     dmg = Math.max(2, Math.round(dmg));
+    if (coreHit(t, from, dmg, { arty: true })) return;
     credit(t, from, dmg);
     t.hp -= dmg;
     const own = t.team === from.team;                  // 味方の爆風では、相手として覚えない（仲間が味方を狙わない・当てた記録を上書きしない）
@@ -283,6 +291,7 @@ TK.combat = (function () {
   // 任務の爆発（ドーラ）: 難しさの倍率をかけない
   function blast(t, from, dmg, ram) {
     const d = Math.max(2, Math.round(dmg));
+    if (coreHit(t, from, d, { arty: true, ram })) return;
     credit(t, from, d);
     t.hp -= d;
     t.lastHitBy = from; t.lastHitAt = B.time;
@@ -658,6 +667,7 @@ TK.combat = (function () {
     if (t.team === from.team) { emit('impact', point, 'armor'); return; }   // 味方撃ちは無効（榴弾は爆風だけ受ける: burst）
     if (s.flat) {                                             // ヘリと対空砲の弾幕: 装甲に関係なく少しだけ削る
       const d = Math.max(1, Math.round(s.flat * (aiK(from) ? diff.dmg : 1)));
+      if (coreHit(t, from, d, { face: hit.face, part: hit.part })) { emit('impact', point, 'armor'); return; }
       credit(t, from, d); t.hp -= d; t.lastHitBy = from; t.lastHitAt = B.time;
       if (t.ai) { t.ai.hitBy = from; }
       emit('impact', point, 'armor');
@@ -685,6 +695,7 @@ TK.combat = (function () {
     if (weak) dmg *= OLD.bounce;
     dmg = (B.strict || s.mgOnly || shell.sec && s.rapid) && kind === 'bounce' ? 1 : Math.max(weak ? 1 : 2, Math.round(dmg));      // 下限は2（史実モードと、人の連射の弾かれた弾は1）
     if (t.spec.fly && !shell.sec && s.cal >= 57) { kind = 'pen'; dmg = t.hp; }      // ヘリは戦車砲が当たれば一撃
+    if (coreHit(t, from, dmg, { face: hit.face, part: hit.part, point: point.clone() })) { emit('impact', point, kind); return; }
     credit(t, from, dmg);
     t.hp -= dmg;
     const cut = t.hp > 0 && hitTrack(t, s, hit, point);
@@ -743,7 +754,7 @@ TK.combat = (function () {
     const s = t.spec, inp = t.input;
     const thr = t.cut ? 0 : clamp(inp.throttle, -1, 1), str = t.cut ? 0 : clamp(inp.steer, -1, 1);      // 履帯が切れたら走れも回れもしない
     const slope = (W.height(t.pos.x + Math.sin(t.heading) * 3, t.pos.z + Math.cos(t.heading) * 3) - W.height(t.pos.x - Math.sin(t.heading) * 3, t.pos.z - Math.cos(t.heading) * 3)) / 6;
-    const top = W.onRoad(t.pos.x, t.pos.z) ? s.speedRoad : s.speed;
+    const top = (W.onRoad(t.pos.x, t.pos.z) ? s.speedRoad : s.speed) * (t.load || 1);      // load: 荷物（ビーコン）を持つと遅い
     const want = thr * top * W.slow(t.pos.x, t.pos.z, s.wheels) * (thr < 0 ? 0.55 : 1) * clamp(1 - slope * Math.sign(thr) * 1.3, 0.45, 1.2) * (1 - Math.abs(str) * 0.25);
     const acc = (Math.abs(want) < Math.abs(t.v) || want * t.v < 0 ? s.brake : s.accel * (Math.abs(t.v) < 2 ? 1.3 : 1)) * dt;
     t.v += clamp(want - t.v, -acc, acc);
@@ -787,7 +798,7 @@ TK.combat = (function () {
       if (o.dead || o.team === t.team || o.hidden) continue;                // 隠れている待ち伏せの敵は狙えない
       const air = o.spec.fly && !t.spec.rapid && !t.spec.fly ? 1.8 : 1;       // 戦車は地上の敵を先に狙う
       const d = t.pos.distanceTo(o.pos), vis = d < 260 && canSee(t, o);
-      const sc = d * (vis ? 1 : 2.6) * (t.spec.atgm && d < t.spec.atgm.min + 12 ? 3 : 1) * (o === ai.target ? 0.75 : 1) * (o === ai.hitBy ? 0.6 : 1) * (o === t.focus ? 0.4 : 1) * (0.85 + rand() * 0.3) * (t.smart ? TK.smartAI.pref(t, o, B) : 1) * air;
+      const sc = d * (vis ? 1 : 2.6) * (t.spec.atgm && d < t.spec.atgm.min + 12 ? 3 : 1) * (o === ai.target ? 0.75 : 1) * (o === ai.hitBy ? 0.6 : 1) * (o === t.focus ? (o.core === undefined ? 0.4 : 0.15) : o.core === undefined ? 1 : 3) * (0.85 + rand() * 0.3) * (t.smart ? TK.smartAI.pref(t, o, B) : 1) * air;
       if (sc < score) { score = sc; best = o; }
     }
     const same = best === ai.target;
@@ -843,8 +854,9 @@ TK.combat = (function () {
       think(t); ai.think = (1.2 + rand() * 1.2) * (t.skill ? t.skill.react : 1) * (t.smart ? 0.6 : 1);
       if (B.mission && t.crew === 'player') TK.missions.botGoal(t);       // 確認スクリプトで自分の車両を AI が動かすときだけ
     }
+    if (t.haul && t.tac) ai.goal.set(t.tac.x, 0, t.tac.z);      // ビーコンを拾う・運ぶ車両は、撃ち合いで行き先を変えない
     if (t.rush) TK.foes.rushGoal(t, dt, B);                 // 迎撃戦の突撃（回り込み中は、止まって撃つ動きをしない）
-    else if (t.spec.foe === 'wheeled' && t.team === 1 && !t.guard) TK.foes.wheeledGoal(t, dt, B);    // 護衛の装甲車は持ち場を離れない
+    else if (t.spec.foe === 'wheeled' && t.team === 1 && !t.guard && !t.haul) TK.foes.wheeledGoal(t, dt, B);    // 護衛の装甲車は持ち場を離れない
     steer(t, dt);
   }
   // 目標（ai.target）と行き先（ai.goal）に向けて、照準・移動・引っかかりの処理をする。
@@ -852,9 +864,10 @@ TK.combat = (function () {
   function steer(t, dt) {
     const ai = t.ai, inp = t.input;
     const o = ai.target;
-    if (!o && !ai.free) { inp.throttle = 0; inp.steer = 0; inp.fire = false; return; }
+    if (!o && !ai.free && !t.haul) { inp.throttle = 0; inp.steer = 0; inp.fire = false; return; }
     if (!o) {
-      ai.seen = 0; ai.ready = false;
+      ai.seen = 0; ai.ready = false; inp.fire = false;
+      if (!Number.isFinite(ai.face)) ai.face = t.heading;
       inp.aim.set(t.pos.x + Math.sin(ai.face) * 80, t.pos.y + 2, t.pos.z + Math.cos(ai.face) * 80);
     } else {
     ai.check -= dt;
@@ -871,7 +884,7 @@ TK.combat = (function () {
     }
 
     // 移動
-    if (t.spec.atgm && o && !B.dora && !(B.order === 'hold' && t.hold)) {   // 遮蔽物を伝うドーラと「待て」の持ち場は変えない。ミサイル車は最短射程より十分遠くに陣取る
+    if (t.spec.atgm && o && !B.dora && !t.haul && !(B.order === 'hold' && t.hold)) {   // 遮蔽物を伝うドーラと「待て」の持ち場は変えない。ミサイル車は最短射程より十分遠くに陣取る
       const keep = t.spec.atgm.min + 45, dx = ai.goal.x - o.pos.x, dz = ai.goal.z - o.pos.z;
       if (Math.hypot(dx, dz) < keep) {
         const a = Math.hypot(dx, dz) < 1 ? Math.atan2(t.pos.x - o.pos.x, t.pos.z - o.pos.z) : Math.atan2(dx, dz);
@@ -890,11 +903,11 @@ TK.combat = (function () {
     let want = turn ? Math.atan2(turn[0] - t.pos.x, turn[1] - t.pos.z) : Math.atan2(dx, dz), thr = gd > near ? (ai.free && !(via && !via.last) ? clamp(gd / 18, 0.35, 1) * (ai.pace || 1) : 1) : 0;
     if (via && via.wait) thr = 0;
     // 在庫の車両と、迎撃戦の置き換えで敵に出るようになった固定戦闘室の車両は、相手が見えて届く距離なら止まって車体を向ける（回り込み続けると一度も撃てない）。前から敵に出る車両は変えない
-    if (t.spec.arc && !t.unit && !t.squad && !t.rush && (t.spec.stock || t.spec.casemate || t.team === 1 && (t.spec.shopOnly || t.spec.hist)) && !t.spec.jet && o && ai.vis && !(via && via.direct) && t.pos.distanceTo(o.pos) < 170) thr = 0;
+    if (t.spec.arc && !t.unit && !t.squad && !t.rush && !t.haul && (t.spec.stock || t.spec.casemate || t.team === 1 && (t.spec.shopOnly || t.spec.hist)) && !t.spec.jet && o && ai.vis && !(via && via.direct) && t.pos.distanceTo(o.pos) < 170) thr = 0;
     if (thr && !(via && via.direct)) {
       if (ai.detour > 0) { ai.detour -= dt; want += ai.detourDir * 1.3; }
       // 行き先そのものが残骸に重なるときは、近くではそれを避けない（周りを回り続けないように）
-      const wrecks = B.tanks.filter(o => o.dead && !o.gone && !o.spec.fly && o !== t && !t.spec.crusher && t.pos.distanceTo(o.pos) < 26 && !(gd < 16 && Math.hypot(ai.goal.x - o.pos.x, ai.goal.z - o.pos.z) < (t.radius + o.radius) * 0.92 + 0.6));
+      const wrecks = B.tanks.filter(o => (o.dead && !o.gone || o.core !== undefined) && !o.spec.fly && o !== t && !t.spec.crusher && t.pos.distanceTo(o.pos) < 26 && !(gd < 16 && Math.hypot(ai.goal.x - o.pos.x, ai.goal.z - o.pos.z) < (t.radius + o.radius) * 0.92 + 0.6));
       if (!clearAhead(t, want, Math.min(16, gd), wrecks)) {
         for (const off of [0.5, -0.5, 1.0, -1.0, 1.6, -1.6, 2.3, -2.3]) {
           const h = want + off * ai.side;
@@ -916,7 +929,7 @@ TK.combat = (function () {
       if (ai.stuck > 1.6) { ai.stuck = 0; ai.back = 2.2; ai.side = -ai.side; ai.detour = 3.5; ai.detourDir = rand() < 0.5 ? -1 : 1; }   // 加速が遅いので長めに下がる
     }
     ai.ready = !!o && ai.seen > (t.skill ? DIFF.normal.react * t.skill.react : diff.react);
-    if (ai.tooClose !== undefined && B.time - ai.tooClose < 1.5 && !(B.order === 'hold' && t.hold) && !t.stay) { inp.throttle = -1; inp.steer = 0; }
+    if (!t.haul && ai.tooClose !== undefined && B.time - ai.tooClose < 1.5 && !(B.order === 'hold' && t.hold) && !t.stay) { inp.throttle = -1; inp.steer = 0; }
     TK.foes.dodge(t, B);                                   // 砲弾が降る円の中にいたら外へ出る
   }
   // 対空砲の弾幕: 12発まとめて撃って、少し休む。ばらつきが大きく、1発は小さい

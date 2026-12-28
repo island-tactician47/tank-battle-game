@@ -18,12 +18,28 @@ TK.tactics = (function () {
   // この難易度で使える戦法
   const unlocked = g => ['push', 'split'].concat(g >= 150 ? ['barrage', 'defend'] : [], g >= 350 ? ['pincer', 'infiltrate'] : [], g >= 550 ? ['feint'] : []);
 
+  // ビーコン戦と司令部戦の専用の編成と戦法
+  const MODE_LINEUPS = {
+    beacon: [
+      { name: '護送隊', roles: ['heavy', 'heavy', 'heavy', 'tank', 'tank', 'tank', 'wheeled', 'spg'], plays: ['escort', 'rush'] },
+      { name: '快速運び屋', roles: ['wheeled', 'wheeled', 'wheeled', 'wheeled', 'tank', 'tank', 'tank', 'rocket'], plays: ['flank', 'decoy'] },
+      { name: '迎撃網', roles: ['tank', 'tank', 'tank', 'gun', 'gun', 'spg', 'rocket', 'wheeled'], plays: ['ambush', 'decoy'] },
+      { name: '重装突破', roles: ['giant', 'heavy', 'heavy', 'heavy', 'heavy', 'tank', 'tank', 'wheeled'], plays: ['escort', 'ambush'] }
+    ],
+    core: [
+      { name: '破盾速射', roles: ['gun', 'gun', 'gun', 'tank', 'tank', 'tank', 'wheeled', 'wheeled'], plays: ['all', 'split'] },
+      { name: '一撃重視', roles: ['heavy', 'heavy', 'heavy', 'tank', 'tank', 'spg', 'spg', 'rocket'], plays: ['reserve', 'all'] },
+      { name: '機動奇襲', roles: ['wheeled', 'wheeled', 'wheeled', 'wheeled', 'tank', 'tank', 'gun', 'gun'], plays: ['flank', 'split'] },
+      { name: '堅守反撃', roles: ['heavy', 'heavy', 'tank', 'tank', 'tank', 'spg', 'rocket', 'gun'], plays: ['counter', 'reserve'] }
+    ]
+  };
+  Object.assign(PLAY_NAME, { escort: '護送', rush: '総取り', flank: '側道突破', decoy: '陽動', ambush: '先回り', all: '総攻撃', split: '二正面', reserve: '温存突入', counter: '守って反撃' });
   // 敵の8両。g は達人ゲージ、rand は乱数
-  function lineup(g, rand) {
+  function lineup(g, rand, mode) {
     const L = Math.min(400, g), era = L >= 260 ? 'modern' : L >= 120 ? 'cold' : 'ww2', pick = list => list[Math.floor(rand() * list.length)];
     const plain = TK.TANKS.filter(t => t.era === era && !t.proto && !t.stock && !t.hist && !t.arty && !t.fly && t.id !== 'maus').sort((a, b) => TK.CAMPAIGN.power(a) - TK.CAMPAIGN.power(b));
     const foes = f => TK.FOE_TANKS.filter(t => t.foe === f && t.era === era);
-    const comp = pick(LINEUPS);
+    const comp = pick(MODE_LINEUPS[mode] || LINEUPS);
     const one = role => {
       if (role === 'heavy') return pick(plain.slice(Math.floor(plain.length * (0.4 + 0.3 * L / 400)))).id;
       if (role === 'gun') { const list = TK.TANKS.concat(TK.FOE_TANKS).filter(t => t.rapid && !t.stock && !t.proto && !t.fly && !t.fixed && (era === 'ww2' ? t.era !== 'modern' : t.era === era)); if (list.length) return pick(list).id; }
@@ -125,6 +141,8 @@ TK.tactics = (function () {
   }
 
   function command(S) {
+    if (M.kind === 'beacon') return escortBeacon(S);
+    if (M.kind === 'core') return siegeCore(S);
     const mine = members(S.team);
     if (!mine.length) return;
     if (B.time >= S.until || !S.play || S.play !== 'defend' && M.kind === 'zone' && S.goals.every(p => p.owner === S.team)) choose(S);
@@ -165,13 +183,104 @@ TK.tactics = (function () {
     });
   }
 
+  // ビーコン戦と司令部戦の戦法は、40秒前後で選び直す。味方は自分たちの車種から選ぶ
+  function modePlay(S, mine) {
+    if (S.play && B.time < S.until) return S.play;
+    const n = { arty: 0, gun: 0, wheel: 0, heavy: 0, tank: 0 };
+    for (const t of B.tanks) if (t.team === S.team && !t.dead && t.core === undefined) n[roleOf(t)]++;
+    let list;
+    if (S.team) list = S.g >= 150 && S.plays ? S.plays : (S.plays || []).slice(0, 1);
+    else if (M.kind === 'beacon') list = [n.wheel >= 2 ? 'flank' : n.heavy >= 4 ? 'escort' : n.arty >= 2 ? 'ambush' : 'decoy', 'escort'];
+    else list = [n.gun >= 2 ? 'all' : n.arty >= 2 || n.heavy >= 4 ? 'reserve' : n.wheel >= 2 ? 'flank' : 'split', 'all'];
+    if (!list.length) list = [M.kind === 'beacon' ? 'escort' : 'all'];
+    S.play = list[Math.floor(rand() * list.length)]; S.since = B.time; S.until = B.time + 35 + rand() * 15;
+    return S.play;
+  }
+  // 横の道を通る中継点（半分まで来たら目的地へ）
+  const side = (t, goal, k) => Math.abs(t.pos.x - k * TK.world.HALF * 0.7) > 30 && Math.abs(t.pos.z - goal.z) > TK.world.HALF * 0.35 ? { x: k * TK.world.HALF * 0.7, z: goal.z * 0.45 } : goal;
+
+  // ビーコン戦: 運ぶ車両と拾いに行く車両には t.haul を付ける（撃ち合いで止まらない・下がらない）
+  function escortBeacon(S) {
+    const bc = M.beacon, c = TK.front.carrier(), mine = members(S.team), play = modePlay(S, mine), k = S.team ? 1 : -1;
+    for (const t of B.tanks) if (t.team === S.team) t.haul = false;
+    // 運んでいる車両は、命令に関係なくゴールへ
+    if (c && c.team === S.team && c.ai) { const g = M.goals[S.team], to = play === 'flank' ? side(c, g, k) : g; c.tac = { x: to.x, z: to.z }; c.haul = true; }
+    const free = mine.filter(t => t !== c);
+    const guard = S.team ? [] : free.filter(t => orderOf(t) === 'hold');
+    guard.forEach((t, i) => { t.tac = spread(M.goals[1], i, 18); });
+    const rest = free.filter(t => !guard.includes(t)), arty = rest.filter(t => t.spec.arty), tanks = rest.filter(t => !t.spec.arty);
+    S.focus = c && c.team !== S.team ? c : null;
+    for (const t of free) t.focus = S.focus;
+    arty.forEach((t, i) => { t.tac = spread(stage(S, bc, 130), i, 24); });
+    if (!c) {                                                     // 落ちている・中央にある: 近い車両が取りに行く
+      const take = play === 'rush' ? 4 : 2;
+      tanks.sort((a, b) => Math.hypot(a.pos.x - bc.x, a.pos.z - bc.z) - Math.hypot(b.pos.x - bc.x, b.pos.z - bc.z));
+      tanks.forEach((t, i) => {
+        if (i < take) { t.tac = { x: bc.x, z: bc.z }; t.haul = true; }
+        else if (play === 'ambush') t.tac = spread(stage(S, bc, 70), i, 40);       // 自分の側で待って、奪いに来た敵を撃つ
+        else t.tac = spread(bc, i, 30);
+      });
+    } else if (c.team === S.team) {                               // 運んでいる
+      const g = M.goals[S.team], ahead = { x: (c.pos.x + g.x) / 2, z: (c.pos.z + g.z) / 2 };
+      tanks.forEach((t, i) => {
+        let p = i % 2 ? ahead : c.pos;
+        if (play === 'escort') p = i < 2 ? ahead : c.pos;                           // 固まって囲む
+        else if (play === 'decoy' && i % 2) p = side(t, g, -k);                     // 半分は反対の道へ敵を引き付ける
+        else if (play === 'flank') p = i % 2 ? side(t, g, k) : c.pos;
+        t.tac = spread(p, i, play === 'escort' ? 11 : 18);
+      });
+    } else {                                                      // 奪われた: 追う組と、行き先で待ち伏せる組
+      const g = M.goals[c.team], every = play === 'ambush' ? 2 : 3;
+      tanks.forEach((t, i) => { const wait = i % every === every - 1; t.tac = spread(wait ? { x: g.x, z: g.z } : c.pos, i, wait ? 26 : 12); });
+    }
+  }
+
+  // 司令部へ射線が通る撃つ場所。a は自分の側の正面からの角度。壁の裏なら、角度と距離をずらして探す
+  function firing(at, back, a) {
+    const W = TK.world, H = W.HALF - 10, to = new THREE.Vector3(at.x, W.height(at.x, at.z) + 3, at.z);
+    let first = null;
+    for (const d of [62, 45, 82]) for (const off of [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4]) {
+      const x = Math.max(-H, Math.min(H, at.x + Math.sin(a + off) * d)), z = Math.max(-H, Math.min(H, at.z + back * Math.cos(a + off) * d));
+      first = first || { x, z };
+      if (!W.blocked(x, z, 3.5) && W.rayWorld(new THREE.Vector3(x, W.height(x, z) + 2.5, z), to) > 0.95) return { x, z };
+    }
+    return first;
+  }
+  // 司令部戦: 敵の司令部を撃つ組と、自分の司令部を守る組
+  function siegeCore(S) {
+    const mine = members(S.team), play = modePlay(S, mine), foe = M.core[1 - S.team], own = M.core[S.team], H = TK.world.HALF;
+    const at = foe.unit.pos, base = own.unit.pos, back = S.team ? 1 : -1;        // 敵の司令部から見て、自分の側
+    const guard = S.team ? [] : mine.filter(t => orderOf(t) === 'hold');
+    const free = mine.filter(t => !guard.includes(t));
+    // 守りに残る数: 自分のシールドが割れたら増やす
+    const keep = own.open > 0 ? 2 : play === 'counter' ? 2 : play === 'all' ? 0 : 1;
+    const near = free.slice().sort((a, b) => Math.hypot(a.pos.x - base.x, a.pos.z - base.z) - Math.hypot(b.pos.x - base.x, b.pos.z - base.z));
+    const home = near.filter(t => !t.spec.arty).slice(0, foe.open > 0 ? Math.min(keep, 1) : keep);
+    guard.concat(home).forEach((t, i) => { t.tac = spread({ x: base.x, z: base.z - back * 30 }, i, 24); t.focus = null; });
+    const hit = free.filter(t => !home.includes(t)).sort((a, b) => b.spec.dmg - a.spec.dmg);
+    hit.forEach((t, i) => {
+      // 撃つ場所: 司令部から 60m ほど、自分の側の扇形に散る
+      const a = (i - (hit.length - 1) / 2) * 0.34;
+      let p = firing(at, back, a);
+      if (play === 'split') p = firing(at, back, (i % 2 ? 1 : -1) * (1 + (i % 4) * 0.12));
+      else if (play === 'flank' && i % 2) p = side(t, { x: at.x + (i % 4 === 1 ? 45 : -45), z: at.z - back * 20 }, i % 4 === 1 ? 1 : -1);
+      else if (play === 'reserve' && i < 3 && foe.open <= 0 && foe.shield > foe.max * 0.3) p = { x: at.x + (i - 1) * 30, z: at.z + back * H * 0.45 };      // 一撃の重い車両は、割れる直前まで控える
+      if (t.spec.arty) p = { x: at.x + (i - 3) * 18, z: at.z + back * H * 0.75 };
+      t.tac = { x: Math.max(-H + 10, Math.min(H - 10, p.x)), z: Math.max(-H + 10, Math.min(H - 10, p.z)) };
+      // 撃てる距離にいて、近くに敵がいなければ司令部を狙う
+      const close = foesOf(S.team).some(o => o.core === undefined && o.pos.distanceTo(t.pos) < (foe.open > 0 ? 18 : 28));
+      t.focus = !close && t.pos.distanceTo(at) < (t.spec.arty ? 500 : 130) ? foe.unit : null;
+    });
+    S.focus = null;
+  }
+
   // 命令が変わったら、すぐ考え直す
-  function redo() { if (state) state[0].next = 0, state[0].until = 0; }
+  function redo() { if (state) state[0].next = 0, state[0].until = 0, state[1].next = 0; }
   function update() {
     if (!state) return;
     for (const S of state) {
       if (B.time < S.next) continue;
-      S.next = B.time + (S.team && S.g < 150 ? 4 : 2);
+      S.next = B.time + (M.kind === 'beacon' || M.kind === 'core' ? (S.team && S.g < 150 ? 2 : 1) : S.team && S.g < 150 ? 4 : 2);
       // 指揮から外れた車両（命令が変わった仲間など）は、自分の判断に戻す
       for (const t of B.tanks) if (t.team === S.team) { t.tac = null; t.focus = null; }
       command(S);

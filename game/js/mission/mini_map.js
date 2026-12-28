@@ -31,6 +31,15 @@ TK.missionMini = (function () {
       ring(g, X, Y, s, p.x, p.z, p.r, c, !p.done);
       label(g, X, Y, p.x, p.z, p.done ? '済' : (M.kind === 'recon' ? '偵察' : '占領') + (i + 1), c, yaw, p.r * s < 14 ? p.r * s + 8 : 0);   // 小さい円は名前を円の上に
     });
+    if (M.kind === 'beacon' && M.beacon) {
+      M.goals.forEach((p, i) => { ring(g, X, Y, s, p.x, p.z, p.r, i ? '#ff5540' : BLUE, true); label(g, X, Y, p.x, p.z, i ? '守る' : '運ぶ先', i ? '#ff5540' : BLUE, yaw, p.r * s < 14 ? p.r * s + 8 : 0); });
+      const b = M.beacon, c = TK.front.carrier();
+      ring(g, X, Y, s, b.x, b.z, 9, c ? (c.team ? '#ff5540' : BLUE) : YELLOW, true); label(g, X, Y, b.x, b.z, 'ビーコン', YELLOW, yaw, 14);
+    }
+    if (M.kind === 'core' && M.core) M.core.forEach((c, i) => {
+      const p = c.unit.pos, col = c.open > 0 ? YELLOW : i ? '#ff5540' : BLUE;
+      ring(g, X, Y, s, p.x, p.z, 14, col, true); label(g, X, Y, p.x, p.z, (i ? '敵' : '味方') + '司令部', col, yaw, 14 * s < 14 ? 14 * s + 8 : 0);
+    });
     if (M.kind === 'zone') M.points.forEach((p, i) => {
       const c = p.owner === 0 ? BLUE : p.owner === 1 ? '#ff5540' : YELLOW;
       ring(g, X, Y, s, p.x, p.z, p.r, c, p.owner < 0);

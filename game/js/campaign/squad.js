@@ -28,7 +28,7 @@ TK.squad = (function () {
   function order(kind) {
     if (!B || !ORDERS[kind]) return;
     B.order = kind;
-    const keep = B.mission && (B.mission.kind === 'zone' || B.mission.kind === 'hold');       // 陣取り戦と防衛線の「防衛」は、指揮役の AI が場所を決める
+    const keep = B.mission && (B.mission.kind === 'hold' || TK.front.duel(B.mission.kind));       // 陣取り戦と防衛線の「防衛」は、指揮役の AI が場所を決める
     for (const t of B.tanks) if (t.squad) { t.hold = kind === 'hold' && !keep ? t.pos.clone() : null; t.ai.think = 0; }
     if (TK.tactics) TK.tactics.redo();
   }
@@ -88,7 +88,8 @@ TK.squad = (function () {
       if (has('threat') && (o.spec.arty || (o.ai && (o.ai.target === t || o.ai.target === lead) && (S.canPen(o, t, 'front') || lead.spec && S.canPen(o, lead, 'front'))))) sc *= 0.7;
       if (o.spec.fly && !t.spec.rapid) sc *= 2.2;                  // 戦車は地上の敵を先に狙う
       if (B.mission && B.mission.kind === 'hold' && Math.hypot(o.pos.x, o.pos.z) < B.mission.zone.r + 25) sc *= 0.35;   // 防衛線: 拠点に入ってくる敵を先に
-      if (o === t.focus) sc *= 0.4;
+      if (o === t.focus) sc *= o.core === undefined ? 0.4 : 0.15;
+      if (o.core !== undefined && o !== t.focus) sc *= 3;
       sc *= 0.9 + rand() * 0.2;
       if (sc < score) { score = sc; best = o; }
     }
@@ -151,6 +152,7 @@ TK.squad = (function () {
     const a = t.ai;
     a.think -= dt;
     if (a.think <= 0 || (a.target && a.target.dead)) { think(t); a.think = (0.8 + api.rand() * 0.8) * (t.skill ? t.skill.react : 1) * (trained(t) ? 0.6 : 1); }
+    if (t.haul && t.tac) a.goal.set(t.tac.x, 0, t.tac.z);      // ビーコンを拾う・運ぶ間は、ほかの事より先
     api.steer(t, dt);
     // 蛇行してかわす: 装填中に狙われていたら、進みながら左右に振る
     if (t.smart && B.order !== 'hold' && t.reload > 1.5 && TK.smartAI.has(t, 'weave') && t.input.throttle > 0.3 && B.tanks.some(o => !o.dead && o.team !== t.team && o.ai && o.ai.target === t))

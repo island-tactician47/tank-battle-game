@@ -99,6 +99,15 @@ TK.missionView = (function () {
     };
     put();
   }
+  // ビーコン: 光の柱を立てた黄色い箱。運ばれている間は車両の上に出る
+  let mark = null, domes = [];      // domes: 司令部のシールド
+  function beaconMesh() {
+    const g = new THREE.Group(), mat = o => new THREE.MeshBasicMaterial({ color: lin(0xffd24a), transparent: o < 1, opacity: o, depthWrite: o === 1, fog: false });
+    const body = new THREE.Mesh(new THREE.OctahedronGeometry(1.1), mat(1));
+    g.add(body, new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 40, 10, 1, true).translate(0, 20, 0), mat(0.35)));
+    g.userData = { body, mat: g.children.map(c => c.material) }; group.add(g);
+    return g;
+  }
   let marks = [];
   function attach(sc, m) {
     detach(); scene = sc; M = m; flags = [];
@@ -110,6 +119,13 @@ TK.missionView = (function () {
     if (M.kind === 'capture') for (const p of M.points) { ring(p.x, p.z, p.r, 0xe8b53a); flags.push(flag(p.x, p.z, 0xe8b53a)); }
     if (M.walls) walls(M.walls);
     marks = M.kind === 'zone' ? M.points.map(p => { const r = ring(p.x, p.z, p.r, 0xdddddd); return [r, group.children[group.children.length - 1], flag(p.x, p.z, 0xdddddd).userData.cloth]; }) : [];
+    mark = null; domes = [];
+    if (M.kind === 'core') domes = M.core.map((c, i) => {
+      const p = c.unit.pos, d = new THREE.Mesh(new THREE.SphereGeometry(14, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: lin(i ? 0xff5540 : 0x49b6ff), transparent: true, opacity: 0.25, depthWrite: false, side: THREE.DoubleSide }));
+      d.position.set(p.x, TK.world.height(p.x, p.z), p.z); group.add(d); flag(p.x + 16, p.z, i ? 0xff5540 : 0x49b6ff);
+      return d;
+    });
+    if (M.kind === 'beacon') { M.goals.forEach((g, i) => { const c = i ? 0xff5540 : 0x49b6ff; ring(g.x, g.z, g.r, c); flag(g.x, g.z, c); }); mark = beaconMesh(); }
     if (M.kind === 'hold') { ring(M.zone.x, M.zone.z, M.zone.r, 0xe8b53a); flags.push(flag(0, 0, 0xe8b53a)); }
     if (M.kind === 'withdraw') ring(M.exit.x, M.exit.z, M.exit.r, 0x6fe35a);
     if (M.kind === 'escort') {
@@ -137,12 +153,19 @@ TK.missionView = (function () {
       for (const it of M.items) { let g = items.get(it); if (!g) items.set(it, g = itemMesh(it)); g.userData.body.rotation.y = performance.now() / 600; g.position.set(it.x, TK.world.height(it.x, it.z), it.z); }
       for (const [it, g] of items) if (!M.items.includes(it)) { drop(g); items.delete(it); }
     }
+    if (M.kind === 'core') domes.forEach((d, i) => { const c = M.core[i]; d.visible = c.open <= 0; d.material.opacity = 0.08 + 0.22 * c.shield / c.max; });
+    if (mark && M.beacon) {
+      const b = M.beacon, c = TK.front.carrier(), col = lin(c ? (c.team ? 0xff5540 : 0x49b6ff) : 0xffd24a);
+      mark.position.set(b.x, TK.world.height(b.x, b.z) + (c ? 4.6 : 1.6), b.z);
+      mark.userData.body.rotation.y = performance.now() / 500;
+      for (const m of mark.userData.mat) m.color.copy(col);
+    }
     if (M.kind === 'zone') M.points.forEach((p, i) => { const c = lin(p.owner === 0 ? 0x49b6ff : p.owner === 1 ? 0xff5540 : 0xdddddd); if (marks[i]) for (const m of marks[i]) m.material.color.copy(c); });
     if (M.kind === 'recon' || M.kind === 'capture') M.points.forEach((p, i) => { if (p.done && flags[i]) flags[i].userData.cloth.material.color.copy(lin(0x6fe35a)); });
   }
   function detach() {
     if (group && scene) { scene.remove(group); group.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }
-    group = null; M = null; flags = []; items.clear();
+    group = null; M = null; flags = []; mark = null; domes = []; items.clear();
   }
   return { naval, attach, update, detach };
 })();

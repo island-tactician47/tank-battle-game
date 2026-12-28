@@ -444,6 +444,12 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
     { n: 6, wr: 0.37, rr: 3, tt: 'box', ts: [2.6, 2.6, 0.8], tz: 0, color: RUS, camo: NCAMO }],
     { noBlow: true, mgOnly: true, fixDmg: 7, fixReload: 0.6, rapid: { reload: 0.15, dmg: 4 } });
 
+  // 重い戦車も抜ける機関砲の対空車両。勲章ショップだけで、人が撃つと連射（敵の顔ぶれには混ぜない）
+  add(['otomatic', 'it', 'cold', 1987, 'オトマティック', 7.08, 3.51, 3.07, 65, 3.4, 40,
+    { n: 7, wr: 0.34, rr: 4, tt: 'box', ts: [2.8, 3.2, 1.2], tz: 0, color: 0x8f8258, camo: NCAMO }], { shopOnly: true, fixDmg: 24, fixReload: 1.7, rapid: { reload: 0.5, dmg: 20 } });
+  add(['s2s38', 'su', 'modern', 2018, '2S38 デリヴァーツィヤ', 7.2, 3.3, 3.0, 70, 3.0, 40,
+    { n: 6, wr: 0.33, rr: 3, tt: 'box', ts: [2.2, 2.4, 0.9], tz: -0.25, color: 0x4a5232, camo: NCAMO }], { shopOnly: true, fixDmg: 18, fixReload: 1.3, rapid: { reload: 0.45, dmg: 16 } });
+
   // 第3段: 新しい攻撃。クロコダイルは砲と火炎を切り替える（諸元の flame）。プログヴェイTは砲が無く、撃つと前へジェットの爆風（諸元の jet）
   add(['crocodile', 'uk', 'ww2', 1944, 'チャーチル・クロコダイル', 7.44, 3.25, 2.74, 24, 2.6, 22,
     { n: 11, wr: 0.17, rr: 0, allround: 1, tt: 'square', ts: [2.3, 2.1, 0.7], tz: 0.1, muzzle: 'brake', color: BRD, camo: [0x3a3826, 0x7a6a42] }]);

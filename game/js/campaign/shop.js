@@ -26,7 +26,7 @@ TK.SHOP = (function () {
     s2s1: 0, m12: 0, m110: 0, plz05: 0, krab: 0, calliope: 0, uragan: 0, tornado: 0, panzerwerfer: 0,
     zsu234: 650, m3a2: 9000, bmp1: 4850,                                                                  // 対空・歩兵戦闘車
     m901: 0, brdm_at: 0, centauro: 0,                                                                     // ミサイル車・装輪車
-    bmpt: 0, progvev: 0, it1: 0                                                                           // 機関砲とミサイル・地雷処理車・ミサイル戦車
+    bmpt: 0, progvev: 0, it1: 0, otomatic: 0, s2s38: 0                                                                           // 機関砲とミサイル・地雷処理車・ミサイル戦車
   };
   // 車庫の車両を売るときの金額。売れなければ null。md: 勲章で交換した車両
   function sellPay(g) {
@@ -74,7 +74,7 @@ TK.SHOP = (function () {
       'plz07 koalitsiya archer_se karl s2b1 s2a3 bishop nona m44 m52 m55 m108 type74sph bkan palmaria wespe grille caesar k9 s2s1 m12 m110 plz05 krab',
     rocket: 'bm31 k239 type75mlrs phl81 astros tornado_g phl03 bm8_24 bm14 bm24 lars rm70 phl16 himars tos1a smerch calliope uragan tornado panzerwerfer',
     wheel: 'sdkfz2344 amx10rc type16 m8 aec ba10 saladin v150 mgs centauro',
-    etc: 'zsu234 gepard type87aa m163 m3a2 bmp1 m901 brdm_at progvev'
+    etc: 'zsu234 gepard type87aa m163 otomatic s2s38 m3a2 bmp1 m901 brdm_at progvev'
   };
   const byKind = {};
   for (const [k, list] of Object.entries(OF_KIND)) for (const id of list.split(' ')) byKind[id] = k;

@@ -47,11 +47,11 @@ TK.siegeUI = (function () {
   // 防衛線・侵攻戦・陣取り戦（8人戦）のタブ
   function frontTab() {
     return '<h4>防衛線・侵攻戦・陣取り戦　<span class="dim">味方は8両・追加のAI Lv' + S.fillLevel() + '</span></h4>' +
-      '<p class="dim">達人ゲージ（それぞれ別・' + S.FRONT_MAX + 'まで）: 防衛線 ' + S.front('hold') + '　侵攻戦 ' + S.front('assault') + '　陣取り戦 ' + S.front('zone') + '</p>' +
-      '<p class="dim">連勝すると難易度より強い敵が、連敗すると弱い敵が出る' + ['hold', 'assault', 'zone'].filter(m => Math.abs(S.streak(m)) >= 2).map(m => '　／　' + { hold: '防衛線', assault: '侵攻戦', zone: '陣取り戦' }[m] + ' ' + Math.abs(S.streak(m)) + (S.streak(m) > 0 ? '連勝中' : '連敗中')).join('') + '</p>' +
-      '<p class="dim">防衛線: 中央を占拠されたら終わり。何度でも復活でき、耐えた波が多いほど勲章が増える（5波より長く耐えるとゲージが上がる）。<br>侵攻戦: 敵の司令部を4つ壊す。3回やられたら終わり。<br>陣取り戦: 8対8。地点の過半数を2分半持ち続けた側の勝ち。決まらなければ10分後のポイント。両軍とも復活する。</p>' +
+      '<p class="dim">達人ゲージ（それぞれ別・' + S.FRONT_MAX + 'まで）: 防衛線 ' + S.front('hold') + '　侵攻戦 ' + S.front('assault') + '　8対8（陣取り・ビーコン・司令部で共通） ' + S.front('zone') + '</p>' +
+      '<p class="dim">連勝すると難易度より強い敵が、連敗すると弱い敵が出る' + ['hold', 'assault', 'zone'].filter(m => Math.abs(S.streak(m)) >= 2).map(m => '　／　' + { hold: '防衛線', assault: '侵攻戦', zone: '8対8' }[m] + ' ' + Math.abs(S.streak(m)) + (S.streak(m) > 0 ? '連勝中' : '連敗中')).join('') + '</p>' +
+      '<p class="dim">防衛線: 中央を占拠されたら終わり。何度でも復活でき、耐えた波が多いほど勲章が増える（5波より長く耐えるとゲージが上がる）。<br>侵攻戦: 敵の司令部を4つ壊す。3回やられたら終わり。<br>陣取り戦: 8対8。地点の過半数を2分半持ち続けた側の勝ち。決まらなければ10分後のポイント。両軍とも復活する。<br>ビーコン戦: 8対8。中央のビーコンを拾って敵陣の奥の目印へ運べば勝ち。持つと足が遅くなり、撃破されるとその場に落とす。10分たったら深くまで運んだ側の勝ち。<br>司令部戦: 8対8。敵の司令部のシールドを割ると20秒だけ司令部を撃てる（割った弾の余りは入らない）。10分で与えたダメージが多い側の勝ち。曲射は効きが2割増し。</p>' +
       TK.game.markLegend() +
-      '<div class="sNat"><button data-act="front" data-v="hold">防衛線に出る</button><button data-act="front" data-v="assault">侵攻戦に出る</button><button data-act="front" data-v="zone">陣取り戦に出る</button></div>' +
+      '<div class="sNat"><button data-act="front" data-v="hold">防衛線に出る</button><button data-act="front" data-v="assault">侵攻戦に出る</button><button data-act="front" data-v="zone">陣取り戦に出る</button><button data-act="front" data-v="beacon">ビーコン戦に出る</button><button data-act="front" data-v="core">司令部戦に出る</button></div>' +
       '<p id="siegeWait" class="cNote" hidden></p>';
   }
   function sortie() {
@@ -65,7 +65,7 @@ TK.siegeUI = (function () {
       '<h4>難易度を選んで出撃</h4><p class="dim">その数字以上のゲージで勝つと選べるようになります。勲章と経験は入り、達人ゲージは変わりません。</p>' +
       '<div class="sNat">' + S.LEVELS.map(l => '<button data-act="fixed" data-v="' + l + '"' + (S.won() >= l ? '>難易度 ' + l : ' disabled>🔒 ' + l) + '</button>').join('') + '</div>';
   }
-  const KIND = { zsu234: '対空戦車', gepard: '対空戦車', type87aa: '対空戦車', m163: '対空戦車', m3a2: '歩兵戦闘車', bmpt: '戦車支援戦闘車', progvev: '地雷処理車', bmp1: '歩兵戦闘車', warrior: '歩兵戦闘車', ajax: '偵察戦闘車', grille: '自走歩兵砲' };
+  const KIND = { zsu234: '対空戦車', gepard: '対空戦車', type87aa: '対空戦車', m163: '対空戦車', otomatic: '対空戦車', s2s38: '対空戦車', m3a2: '歩兵戦闘車', bmpt: '戦車支援戦闘車', progvev: '地雷処理車', bmp1: '歩兵戦闘車', warrior: '歩兵戦闘車', ajax: '偵察戦闘車', grille: '自走歩兵砲' };
   const kindName = t => KIND[t.id] ? KIND[t.id] : t.atgm ? 'ミサイル車' : t.arty ? (t.arty.n ? 'ロケット砲' : '自走砲') : t.foe === 'wheeled' || t.id === 'centauro' ? '装輪戦車' : t.casemate ? '駆逐戦車・突撃砲' : '戦車';
   // 兵種 → 国で絞り、tier の段に並べる（資金の店と同じ形。部品は campaign/ui.js）
   let kind = 'all', msel = '';
@@ -239,7 +239,7 @@ TK.siegeUI = (function () {
   }
   function result(r) {
     if (r.front) {
-      const F = [r.front === 'hold' ? '耐えた波 ' + r.waves : r.front === 'zone' ? '得点 ' + r.score[0] + ' 対 ' + r.score[1] : '落とした司令部 ' + r.done + '/4', '撃破 ' + r.kills + '両　与ダメージ 敵' + r.dealt.toFixed(1) + '両分', '勲章 +' + r.gain + '（持っている数 ' + r.medals + '）', { hold: '防衛線', assault: '侵攻戦', zone: '陣取り戦' }[r.front] + 'の達人ゲージ ' + r.before + ' → ' + r.gauge];
+      const F = [r.front === 'hold' ? '耐えた波 ' + r.waves : r.front === 'core' ? '司令部へのダメージ 味方 ' + r.score[0] + '　敵 ' + r.score[1] : r.front === 'beacon' ? '運んだ深さ 味方 ' + r.score[0] + '%　敵 ' + r.score[1] + '%' : r.front === 'zone' ? '得点 ' + r.score[0] + ' 対 ' + r.score[1] : '落とした司令部 ' + r.done + '/4', '撃破 ' + r.kills + '両　与ダメージ 敵' + r.dealt.toFixed(1) + '両分', '勲章 +' + r.gain + '（持っている数 ' + r.medals + '）', { hold: '防衛線', assault: '侵攻戦', zone: '8対8', beacon: '8対8', core: '8対8' }[r.front] + 'の達人ゲージ ' + r.before + ' → ' + r.gauge];
       if (r.lower !== undefined) F.push('部屋の難易度 ' + r.lower + ' が自分より低いので、上がり幅が小さくなりました');
       if (Math.abs(r.streak) >= 2) F.push(r.streak > 0 ? r.streak + '連勝中　次は、難易度より手強い敵が出る' : -r.streak + '連敗中　次は、敵が少し弱くなる');
       for (const c of r.crew) F.push(c.name + '　経験 +' + c.gain + (c.lv > c.lv0 ? '　★ Lv' + c.lv + ' に上がった' : '　Lv' + c.lv));

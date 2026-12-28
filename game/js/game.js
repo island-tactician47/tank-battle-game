@@ -131,6 +131,7 @@ TK.game = (function () {
       const hv = views.get(t); if (hv) TK.hitfx.mark(hv, t, r);
       const face = { front: '正面', side: '側面', rear: '背面', top: '上面' }[r.face];
       const word = { pen: '貫通！', partial: '浅い', bounce: '跳弾' }[r.kind];
+      if (r.core) { if (from.isPlayer) say(r.core === 'shield' ? 'シールド −' + r.dmg : r.dmg ? '司令部に −' + r.dmg : '司令部はまだ撃てない', r.core === 'shield' ? 'partial' : 'pen'); return; }
       if (from.isPlayer && t.team !== from.team) { t.shotAt = B.time; say(word + ' ' + face + ' −' + r.dmg, r.kind); if (r.cut) feed('★ ' + t.spec.name + ' の履帯を切った', 'good'); }
       else if (from.isPlayer && t !== from) say('味方を爆風に巻き込んだ −' + r.dmg, 'bounce');
       if (t.isPlayer && !r.ram) {
@@ -252,7 +253,7 @@ TK.game = (function () {
   }
   let bannerT = 0, missionT = 0, nextTip = '';
   // 負けた理由（任務ごと）
-  const REASON = { zones: '敵が地点の過半数を持ち続けた', points: '時間切れ。得点で負けた', overrun: '中央の拠点が占拠された', lives: '残機がなくなった（3回やられた）', idle: '自分の砲弾が1発も当たっていない', lead: '隊長車がやられ、隊は撤退した', captured: '拠点を奪われた', absent: '拠点を守り切れなかった（拠点にいた時間が足りない）', convoy: 'トラックを2台失った', engineers: '工兵のトラックを失い、橋を落とせなかった', breach: '陣地を突破された', late: '時間切れ', surrounded: '退路を断たれ、包囲された', net: 'ホストとの通信が切れた' };
+  const REASON = { core: '時間切れ。司令部に与えたダメージが少なかった', carried: '敵がビーコンを運び込んだ', depth: '時間切れ。敵より深く運べなかった', zones: '敵が地点の過半数を持ち続けた', points: '時間切れ。得点で負けた', overrun: '中央の拠点が占拠された', lives: '残機がなくなった（3回やられた）', idle: '自分の砲弾が1発も当たっていない', lead: '隊長車がやられ、隊は撤退した', captured: '拠点を奪われた', absent: '拠点を守り切れなかった（拠点にいた時間が足りない）', convoy: 'トラックを2台失った', engineers: '工兵のトラックを失い、橋を落とせなかった', breach: '陣地を突破された', late: '時間切れ', surrounded: '退路を断たれ、包囲された', net: 'ホストとの通信が切れた' };
   function banner(text, sec) { $('banner').textContent = text; $('banner').classList.add('show'); bannerT = sec; }
 
   // ------------------------------------------------ 開始と終了
@@ -398,12 +399,20 @@ TK.game = (function () {
     const M = B.mission, on = !!(M && TK.front.KINDS[M.kind]), el = $('count');
     el.classList.toggle('roster', on);
     if (!on) { el.dataset.k = ''; return false; }
-    const cell = t => '<i class="' + (t.dead ? 'down' : '') + (t.isPlayer ? ' me' : '') + (t.human && !t.isPlayer && t.team === 0 ? ' man' : '') + '" title="' + MARK_NAME[markOf(t)] + '">' + icon(markOf(t)) +
+    const hauler = M.beacon ? TK.front.carrier() : null;
+    const cell = t => '<i class="' + (t.dead ? 'down' : '') + (t === hauler ? ' haul' : '') + (t.isPlayer ? ' me' : '') + (t.human && !t.isPlayer && t.team === 0 ? ' man' : '') + '" title="' + MARK_NAME[markOf(t)] + '">' + icon(markOf(t)) +
       (t.dead ? '<b>' + (t.down > 0 ? Math.ceil(t.down) : '×') + '</b>' : '') + '</i>';
-    const side = n => B.tanks.filter(t => t.team === n && !t.hidden).sort((a, b) => a.nid - b.nid).map(cell).join('');
+    const side = n => B.tanks.filter(t => t.team === n && !t.hidden && t.core === undefined).sort((a, b) => a.nid - b.nid).map(cell).join('');
     let mid, right;
     if (M.kind === 'zone') { mid = '<span><em class="good">' + Math.floor(M.score[0]) + '</em>:<em class="bad">' + Math.floor(M.score[1]) + '</em></span>'; right = '<span class="foe">' + side(1) + '</span>'; }
-    else { mid = ''; right = '<span class="bad">敵 ' + ((B.alive || [0, 0])[1]) + (B.lives != null && !B.endless ? '　<b>残機 ' + B.lives + '</b>' : '') + '</span>'; }
+    else if (M.kind === 'core') { mid = '<span><em class="good">' + Math.floor(M.core[1].hurt) + '</em>:<em class="bad">' + Math.floor(M.core[0].hurt) + '</em></span>'; right = '<span class="foe">' + side(1) + '</span>'; }
+    else if (M.kind === 'beacon') { mid = '<span><em class="good">' + TK.front.pct(0) + '%</em>:<em class="bad">' + TK.front.pct(1) + '%</em></span>'; right = '<span class="foe">' + side(1) + '</span>'; }
+    else {
+      // 敵は数が多いので、種類ごとの印と両数
+      const n = {};
+      for (const t of B.tanks) if (t.team === 1 && !t.dead && !t.hidden && !t.dorm && !t.hq) n[markOf(t)] = (n[markOf(t)] || 0) + 1;
+      mid = ''; right = '<span class="foe kinds">' + Object.keys(MARK).filter(k => n[k]).map(k => '<i title="' + MARK_NAME[k] + '">' + icon(k) + '</i><u>' + n[k] + '</u>').join('') + '</span><span class="bad">敵 ' + ((B.alive || [0, 0])[1]) + (B.lives != null && !B.endless ? '　<b>残機 ' + B.lives + '</b>' : '') + '</span>';
+    }
     const html = '<span class="ally">' + side(0) + '</span>' + mid + right;
     if (el.dataset.k !== html || !el.querySelector('.ally')) { el.dataset.k = html; el.innerHTML = html; }
     return true;

@@ -191,30 +191,33 @@ TK.siege = (function () {
     return list[lo + Math.floor(rand() * (hi - lo + 1))].id;
   }
   const FRONT_MAX = 1000, TEAM = 8;               // 防衛線・侵攻戦・陣取り戦: ゲージの上限と味方の両数
-  const front = mode => (K.state().fronts || {})[mode] || 0;      // モードごとに別の達人ゲージ（迎撃戦とも別）
+  const gaugeKey = mode => TK.front.duel(mode) ? 'zone' : mode;      // 8対8の3つ（陣取り・ビーコン・司令部）はゲージと連勝が共通
+  const front = mode => (K.state().fronts || {})[gaugeKey(mode)] || 0;      // モードごとに別の達人ゲージ（迎撃戦とも別）
   const fillLevel = () => D.levelOf(K.state().fillXp || 0);       // 追加の AI は、全員で1つの経験値を育てる
   // 追加の AI の戦車: 車庫で余っている強い車両から。足りなければ自分の戦車と同じ物
-  function fillers(st, team, me, n) {
+  function fillers(st, team, me, n, mode) {
     const used = new Set([me.uid].concat(team.map(c => c.tank))), lv = fillLevel();
     const strongest = (a, b) => D.power(TK.byId[b.id]) - D.power(TK.byId[a.id]);
     const free = st.garage.filter(g => !used.has(g.uid) && TK.byId[g.id] && !TK.byId[g.id].fly).sort(strongest);
     // 自走砲は地点を取れないので、追加の AI は1両まで。足りない分は、車庫の一番強い戦車と同じ物
     const tanks = free.filter(g => !TK.byId[g.id].arty), guns = free.filter(g => TK.byId[g.id].arty).slice(0, 1);
     const spare = tanks[0] || st.garage.filter(g => TK.byId[g.id] && !TK.byId[g.id].arty && !TK.byId[g.id].fly).sort(strongest)[0] || me;
+    const want = mode === 'beacon' ? g => TK.byId[g.id].wheels : mode === 'core' ? g => TK.byId[g.id].rapid : null, fit = want && tanks.find(want);
+    if (fit) tanks.unshift(...tanks.splice(tanks.indexOf(fit), 1));
     const list = tanks.concat(tanks.length >= n ? [] : guns);
     return Array.from({ length: n }, (_, k) => { const g = list[k] || spare; return { id: g.id, mod: g.mod, camo: g.camo, crew: 'fill' + k, fill: true, level: lv, skill: D.skill(lv) }; });
   }
   // 強さの振れ: 2連勝目から1勝ごとに +60、連敗は -60（最大±180）。毎回±40の運も足す。ゲージの表示と報酬は元のまま
-  const streak = mode => (K.state().streak || {})[mode] || 0;       // 正は連勝、負は連敗の数
+  const streak = mode => (K.state().streak || {})[gaugeKey(mode)] || 0;       // 正は連勝、負は連敗の数
   const swingOf = run => Math.sign(run) * Math.min(180, Math.max(0, Math.abs(run) - 1) * 60);
   function frontOpt(mode) {
     const st = K.state(), team = K.team(), me = K.tankOf(st.player), gauge = front(mode), seed = Math.floor(Math.random() * 1e9) + 1;
     let s = seed % 2147483646 + 1; const rand = () => (s = s * 48271 % 2147483647) / 2147483647; rand(); rand();
     const power = Math.max(0, Math.min(FRONT_MAX, gauge + swingOf(streak(mode)) + Math.round(rand() * 80 - 40)));      // この戦いの敵の強さ
-    const map = mode === 'zone' ? TK.ZONE_MAPS[Math.floor(rand() * TK.ZONE_MAPS.length)].id : null;      // 陣取り戦の戦場は毎回でたらめ
-    const lineup = mode === 'zone' ? TK.tactics.lineup(power, rand) : null;
+    const maps = mode === 'zone' ? TK.ZONE_MAPS : mode === 'beacon' ? TK.BEACON_MAPS : mode === 'core' ? TK.CORE_MAPS : null, map = maps ? maps[Math.floor(rand() * maps.length)].id : null;      // 8対8の戦場は毎回でたらめ
+    const lineup = TK.front.duel(mode) ? TK.tactics.lineup(power, rand, mode) : null;
     const allies = team.map(c => { const g = K.tankOf(c.tank); return { id: g.id, mod: g.mod, camo: g.camo, crew: c.uid, level: K.level(c), skill: D.skill(K.level(c)) }; });
-    allies.push(...fillers(st, team, me, TEAM - 1 - allies.length));
+    allies.push(...fillers(st, team, me, TEAM - 1 - allies.length, mode));
     return {
       mode: 'team', stage: map || mode + '_field', difficulty: 'easy', tank: me.id, size: 1 + allies.length, mission: mode, seed,
       siege: { gauge, front: mode }, front: { mode, gauge: power, map, lineup }, pool: TK.front.POOL.concat(lineup ? lineup.ids : []),
@@ -225,20 +228,20 @@ TK.siege = (function () {
   const HOLD_PAR = 5;                              // この波数を耐えるとゲージは変わらない。超えた分だけ上がる
   function frontFinish(B, info, guest) {
     const st = K.state(), M = B.mission, hold = info.front === 'hold', before = front(info.front), level = info.gauge, win = B.state === 'win';
-    const zone = info.front === 'zone', waves = hold ? Math.max(0, M.wave - 1) : 0, done = hold || zone ? 0 : M.done || 0;
-    const mine = B.tanks.filter(t => t.team === 0), kills = mine.reduce((n, t) => n + (t.kills || 0), 0), dealt = mine.reduce((n, t) => n + (t.dealt || 0), 0);
+    const zone = TK.front.duel(info.front), waves = hold ? Math.max(0, M.wave - 1) : 0, done = hold || zone ? 0 : M.done || 0;
+    const mine = B.tanks.filter(t => t.team === 0 && t.core === undefined), kills = mine.reduce((n, t) => n + (t.kills || 0), 0), dealt = mine.reduce((n, t) => n + (t.dealt || 0), 0);
     const share = dealt / Math.max(1, mine.length / 4);
     const me = B.player, fought = !!me && ((me.kills || 0) > 0 || (me.dealt || 0) > 0.2);      // 自分が戦っていなければ、勲章は出ない
     const gain = !fought ? 0 : Math.round((hold ? waves * (7 + level / 25) + share / 3 : win ? 30 + level / 5 + share / 4 : (zone ? 10 : done * 8) + share / 4) * MEDAL_RATE);
     let up = hold ? Math.max(-GAUGE.lose, Math.min(24, (waves - HOLD_PAR) * 4)) : win ? GAUGE.win : -GAUGE.lose, lower;
     if (guest && up > 0 && before > level) { up = Math.max(1, Math.round(up * (1 - (before - level) / 100))); lower = level; }
-    st.fronts = Object.assign({}, st.fronts, { [info.front]: Math.max(0, Math.min(FRONT_MAX, before + up)) }); st.medals += gain;
+    st.fronts = Object.assign({}, st.fronts, { [gaugeKey(info.front)]: Math.max(0, Math.min(FRONT_MAX, before + up)) }); st.medals += gain;
     // 連勝・連敗（防衛線は、ゲージが上がる波数まで耐えたら勝ち。戦っていない戦いは数えない）
     let run = streak(info.front);
     if (fought) {
       const won = hold ? waves > HOLD_PAR : win;
       run = won ? Math.max(0, run) + 1 : Math.min(0, run) - 1;
-      st.streak = Object.assign({}, st.streak, { [info.front]: run });
+      st.streak = Object.assign({}, st.streak, { [gaugeKey(info.front)]: run });
     }
     const crew = [];
     for (const c of K.team()) {
@@ -253,7 +256,7 @@ TK.siege = (function () {
       crew.push({ name: '追加のAI（4両共通）', gain: xp, lv0, lv: fillLevel() });
     }
     K.save();
-    return { front: info.front, score: zone ? M.score.map(Math.floor) : null, waves, done, win, kills, dealt, gain, medals: st.medals, before, gauge: front(info.front), streak: run, lower, crew };
+    return { front: info.front, score: !zone ? null : info.front === 'beacon' ? [TK.front.pct(0), TK.front.pct(1)] : info.front === 'core' ? [Math.floor(M.core[1].hurt), Math.floor(M.core[0].hurt)] : M.score.map(Math.floor), waves, done, win, kills, dealt, gain, medals: st.medals, before, gauge: front(info.front), streak: run, lower, crew };
   }
   const FIXED_BOSS = { 200: 'giant' };                   // 固定の難易度で、3波目が決まっているもの
   function makeWaves(g, stage, rand, fixed) {
