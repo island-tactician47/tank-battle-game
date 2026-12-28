@@ -29,7 +29,7 @@ TK.net.session = (function () {
     S.me = S.link.id; S.mine = me;
     S.link.on = guestMsg;
     watch();
-    const hello = () => { if (S.role === 'guest' && !S.players.some(p => p.peer === S.me)) S.link.send({ type: 'hello', name: me.name, tank: me.tank, mod: me.mod, camo: me.camo }); };
+    const hello = () => { if (S.role === 'guest' && !S.players.some(p => p.peer === S.me)) S.link.send({ type: 'hello', name: me.name, tank: me.tank, mod: me.mod, camo: me.camo, ai: me.ai }); };
     hello(); helloTimer = setInterval(hello, 1000);
   }
   // つながり具合を画面へ。直結の番号はつながってから決まるので、そのたびに覚え直す
@@ -63,15 +63,18 @@ TK.net.session = (function () {
     return Object.keys(out).length ? out : null;
   }
   const cleanCamo = c => typeof c === 'string' && TK.camo.get(c) ? c : null;
+  // 防衛線・侵攻戦に連れて行く自分の仲間（3両まで）
+  const cleanAI = list => (Array.isArray(list) ? list : []).slice(0, 3).filter(a => a && Object.prototype.hasOwnProperty.call(TK.byId, a.id) && a.id !== 'hq' && !['fly', 'boomer', 'fixed', 'naval', 'rail'].some(k => TK.byId[a.id][k]))
+    .map(a => ({ id: a.id, mod: cleanMod(a.mod), camo: cleanCamo(a.camo), level: Math.max(1, Math.min(TK.CAMPAIGN.MAX_LEVEL || 30, Math.floor(Number(a.level)) || 1)) }));
   function hostMsg(m) {
     const p = S.players.find(x => x.peer === m.from);
     if (m.type === 'hello' && !p && !S.inGame && !S.preparing && S.players.length < MAX_PLAYERS) {
       const ok = !!TK.byId[m.tank];
-      S.players.push({ peer: m.from, name: String(m.name || 'ゲスト').slice(0, 12), tank: ok ? m.tank : S.players[0].tank, mod: ok ? cleanMod(m.mod) : null, camo: ok ? cleanCamo(m.camo) : null, team: S.players.length % 2 });
+      S.players.push({ peer: m.from, name: String(m.name || 'ゲスト').slice(0, 12), tank: ok ? m.tank : S.players[0].tank, mod: ok ? cleanMod(m.mod) : null, camo: ok ? cleanCamo(m.camo) : null, ai: cleanAI(m.ai), team: S.players.length % 2 });
       lobby();
     } else if (m.type === 'hello' && p) lobby();
     else if (m.type === 'hello' && (S.inGame || S.preparing)) S.link.send({ type: 'busy' }, m.from);
-    else if (m.type === 'pick' && p) { if (TK.byId[m.tank]) Object.assign(p, { tank: m.tank, mod: cleanMod(m.mod), camo: cleanCamo(m.camo) }); if (m.team === 0 || m.team === 1) p.team = m.team; if (typeof m.ready === 'boolean') p.ready = m.ready; lobby(); }
+    else if (m.type === 'pick' && p) { if (TK.byId[m.tank]) Object.assign(p, { tank: m.tank, mod: cleanMod(m.mod), camo: cleanCamo(m.camo), ai: cleanAI(m.ai) }); if (m.team === 0 || m.team === 1) p.team = m.team; if (typeof m.ready === 'boolean') p.ready = m.ready; lobby(); }
     else if (m.type === 'bye' && p) { S.players.splice(S.players.indexOf(p), 1); if (S.inGame) lost(m.from); else lobby(); }
     // 'in' は今の戦いのものだけ受ける: 前の戦いの入力は番号が大きく、残すと新しい入力が全部古い扱いになる
     else if (m.type === 'in' && S.inGame && m.n === round) { const r = remote[m.from]; if (r && !(m.q <= r.q)) { r.f = m.f; r.q = m.q; r.at = clock; if (m.f[5]) r.fire = true; } }
@@ -167,7 +170,8 @@ TK.net.session = (function () {
       all.ack = {}; for (const peer in remote) if (remote[peer].k) all.ack[peer] = [remote[peer].k, remote[peer].n];
       if (B.ambush) all.am = B.ambush.fields.map(f => [f.known ? 1 : 0, f.mines.map(m => m.live ? 1 : 0).join('')]);          // 踏んで分かった地雷原
       const M = B.mission && TK.missions.current;
-      if (M && (M.points || M.items || M.phase != null)) all.mi = { ph: M.phase, ro: M.ringOn, ni: M.night, pd: M.points ? M.points.map(p => p.done ? 1 : 0) : null, it: M.items ? M.items.map(it => [Math.round(it.x * 10) / 10, Math.round(it.z * 10) / 10]) : null };
+      if (M && M.kind !== 'zone' && (M.points || M.items || M.phase != null)) all.mi = { ph: M.phase, ro: M.ringOn, ni: M.night, pd: M.points ? M.points.map(p => p.done ? 1 : 0) : null, it: M.items ? M.items.map(it => [Math.round(it.x * 10) / 10, Math.round(it.z * 10) / 10]) : null };
+      if (M && TK.front.KINDS[M.kind]) all.fr = TK.front.snap();
       const big = bossOf(); if (big) all.bs = big.snap();                        // ドーラ・陸上大和
       S.link.send(Object.assign({ type: 'snap' }, C.take(B, obs0, Object.assign({ ev: events }, all))));
       events = [];
@@ -177,8 +181,9 @@ TK.net.session = (function () {
   // 通信が切れたゲストの戦車は AI が引き継ぐ
   function lost(peer) {
     const r = remote[peer]; if (!r || !r.t.human) return;
-    r.t.down = 0;                                             // 復活待ちのまま切れたら、復活させない
+    if (!B.endless) r.t.down = 0;                             // 復活待ちのまま切れたら、復活させない（何度でも復活する戦いは戻す）
     TK.modes.botify(r.t);
+    if (B.mission && TK.front.KINDS[B.mission.kind]) { r.t.squad = true; r.t.ai.free = true; r.t.slot = 7; TK.ace.assign(r.t, 2); }
     if (B.on.objective) B.on.objective((r.t.vsName || 'ゲスト') + ' の通信が切れた。AI が操作します');
   }
 
@@ -203,7 +208,8 @@ TK.net.session = (function () {
     }
     serverMine = null;
     while (inbox.length) applySnap(inbox.shift());
-    if (live) predict(p, dt); else pred = null;
+    // 決着の後も自分の戦車は予測のまま動かす（写しに切り替えると、通信の遅れの分だけ後ろへ飛ぶ）
+    if (live || (pred && p && !p.dead)) { if (!live) serverMine = null; predict(p, dt); } else pred = null;
     interp(dt);
     if (B.state === 'fight' && clock > HOST_LOST_SEC && clock - lastSnapAt > HOST_LOST_SEC) hostGone();
   }
@@ -283,13 +289,14 @@ TK.net.session = (function () {
       t.reload = r[14]; t.recoil = r[15]; t.kills = r[18];
       if (t.subs && r[21]) { t.subs.forEach((m, i) => { m.ty = r[21][i * 3]; m.pitch = r[21][i * 3 + 1]; m.reload = r[21][i * 3 + 2]; }); t.mainReload = r[22]; }      // 副砲の向きと装填
       if (t.spec.clip) { t.clip = r[t.subs ? 23 : 21]; t.reloadMax = t.clip > 0 ? t.spec.clip.gap : t.spec.reload; }      // 弾倉式の残りの発数（装填の輪は弾倉の中なら短い間隔で描く）
-      if (t === B.player && !t.dead && m.ack && m.ack[S.me]) { serverMine = { r, ack: m.ack[S.me] }; continue; }
+      if (t === B.player && !t.dead && m.ack && m.ack[S.me]) { serverMine = { r, ack: m.ack[S.me] }; if (t.hist) t.hist.length = 0; continue; }
       t.v = r[11]; t.trackL = r[16]; t.trackR = r[17]; t.off = r[19];
       (t.hist || (t.hist = [])).push({ at: clock, r });
       if (t.hist.length > 6) t.hist.shift();
       if (!t.seen) { t.seen = 1; place(t, r); }
     }
     if (m.mi) mission(m.mi);
+    if (m.fr) TK.front.apply(m.fr);
     if (m.bs !== undefined && bossOf()) bossOf().sync(m.bs);
     if (m.am && B.ambush) m.am.forEach(([k, live], i) => { const f = B.ambush.fields[i]; if (f) { f.known = !!k; f.mines.forEach((n, j) => { n.live = live[j] === '1'; }); } });
     // 砲弾と自走砲の弾は、番号で同じものを使い続ける（描画側が1発ずつ覚えているため）

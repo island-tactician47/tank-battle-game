@@ -155,9 +155,9 @@ TK.campaignUI = (function () {
   }
 
   // 覚えた技と、次に覚える技
-  function skills(lv) {
+  function skills(lv, label) {
     const all = TK.smartAI.SKILLS, got = all.filter(k => lv >= k[1]), next = all.find(k => lv < k[1]);
-    return '<small>覚えた技: ' + got.map(k => k[2]).join('・') + '</small>' + (next ? '<small class="dim">次の技: Lv' + next[1] + '「' + next[2] + '」</small>' : '');
+    return '<small>' + label + ': ' + got.map(k => k[2]).join('・') + '</small>' + (next ? '<small class="dim">次の技: Lv' + next[1] + '「' + next[2] + '」</small>' : '');
   }
 
   // ---- 仲間: 経験値と階位、雇う・別れる
@@ -172,7 +172,8 @@ TK.campaignUI = (function () {
       };
       h += '<div class="card"><b>' + esc(c.name) + '　Lv' + lv + '</b>' + bar('戦車などの近距離', 'xp') + bar('自走砲・ロケット砲', 'xp2') +
         '<small>狙いのずれ ' + Math.round(sk.aim * 100) + '%・装填 ' + Math.round(sk.reload * 100) + '%・判断 ' + Math.round(sk.react * 100) + '%</small>' +
-        (far ? '' : skills(lv)) +
+        // 技は戦車に乗ったときに使うもの。自走砲などに乗っていても、近距離の階位の分を出す
+        (far ? skills(D.levelOf(c.xp || 0), '戦車で使う技') : skills(lv, '覚えた技')) +
         '<small>戦車: ' + (c.tank ? tname(K.tankOf(c.tank).id) : 'なし') + '　出撃 ' + c.battles + '回・撃破 ' + c.kills + '両</small>' +
         (c.tank ? '' : '<small class="warn">戦車が選ばれていないので留守番です</small>') + '</div>';
     }
@@ -190,7 +191,7 @@ TK.campaignUI = (function () {
     if (tab !== 'crew') TK.stock.loadImages(draw);
     keep($('camp'), () => { $('campBody').innerHTML = head() + body; });
     note = '';
-    document.querySelector('#camp .cFoot [data-act="menu"]').textContent = guest() ? '部屋へ戻る' : 'メニューへ';
+    TK.netUI.backLabel('camp');
     const on = document.querySelector('#camp .stg.on'); if (on) on.scrollIntoView({ block: 'nearest' });
   }
 
@@ -228,7 +229,7 @@ TK.campaignUI = (function () {
     else if (a === 'sell') r = sell(v);
     else if (a === 'reset') TK.ask('キャンペーンを最初からやり直しますか？ 資金・戦車・仲間はすべて消えます（ほかのモードもまた閉じます）', 'やり直す', () => { K.reset(); TK.siegeUI.tuneReset(); pick = 0; draw(); });
     else if (a === 'xfer') TK.transferUI.open(() => { TK.siegeUI.tuneReset(); pick = Math.min(K.state().cleared, D.STAGES.length - 1); draw(); });
-    else if (a === 'menu') { close(); if (guest()) TK.netUI.open(); else TK.game.toMenu(); return; }
+    else if (a === 'menu') { close(); if (TK.netUI.inRoom()) TK.netUI.open(); else TK.game.toMenu(); return; }
     if (typeof r === 'string') note = r;
     draw();
     if (top >= 0) $('camp').scrollTop = top;

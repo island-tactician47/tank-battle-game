@@ -26,7 +26,7 @@ TK.siegeUI = (function () {
     const g = S.gauge();
     return '<div class="cHead"><div><b class="rank">' + S.TIER_NAME[S.tier(g)] + '</b> 達人ゲージ ' + g + '／' + S.GAUGE.max + '<div class="merit"><em><i style="width:' + g / S.GAUGE.max * 100 + '%"></i></em></div></div>' +
       '<div class="money">勲章 ' + S.medals() + '</div></div>' +
-      '<div class="cTabs">' + [['sortie', '出撃'], ['trade', '勲章ショップ'], ['mod', '改造']].filter(t => t[0] !== 'sortie' || !noSortie()).map(([k, l]) => '<button data-act="tab" data-v="' + k + '"' + (tab === k ? ' class="on"' : '') + '>' + l + '</button>').join('') + '</div>' +
+      '<div class="cTabs">' + [['sortie', '出撃'], ['front', '8人戦'], ['trade', '勲章ショップ'], ['mod', '改造']].filter(t => t[0] !== 'sortie' && t[0] !== 'front' || !noSortie()).map(([k, l]) => '<button data-act="tab" data-v="' + k + '"' + (tab === k ? ' class="on"' : '') + '>' + l + '</button>').join('') + '</div>' +
       (note ? '<p class="cNote">' + esc(note) + '</p>' : '');
   }
   // 交換所（資金 → 勲章）。勲章ショップと、キャンペーンの購入の画面に出す
@@ -44,12 +44,21 @@ TK.siegeUI = (function () {
       (lowering && can ? '<div class="uAsk"><div><p>達人ゲージ <b>' + S.gauge() + ' → ' + (S.gauge() - S.DOWN) + '</b></p><p>勲章 <b>+' + m + '</b></p>' +
         '<div class="row"><button data-act="down" data-v="keep">やめる</button><button class="danger" data-act="down" data-v="yes">換える</button></div></div></div>' : '');
   }
+  // 防衛線・侵攻戦・陣取り戦（8人戦）のタブ
+  function frontTab() {
+    return '<h4>防衛線・侵攻戦・陣取り戦　<span class="dim">味方は8両・追加のAI Lv' + S.fillLevel() + '</span></h4>' +
+      '<p class="dim">達人ゲージ（それぞれ別・' + S.FRONT_MAX + 'まで）: 防衛線 ' + S.front('hold') + '　侵攻戦 ' + S.front('assault') + '　陣取り戦 ' + S.front('zone') + '</p>' +
+      '<p class="dim">連勝すると難易度より強い敵が、連敗すると弱い敵が出る' + ['hold', 'assault', 'zone'].filter(m => Math.abs(S.streak(m)) >= 2).map(m => '　／　' + { hold: '防衛線', assault: '侵攻戦', zone: '陣取り戦' }[m] + ' ' + Math.abs(S.streak(m)) + (S.streak(m) > 0 ? '連勝中' : '連敗中')).join('') + '</p>' +
+      '<p class="dim">防衛線: 中央を占拠されたら終わり。何度でも復活でき、耐えた波が多いほど勲章が増える（5波より長く耐えるとゲージが上がる）。<br>侵攻戦: 敵の司令部を4つ壊す。3回やられたら終わり。<br>陣取り戦: 8対8。地点の過半数を2分半持ち続けた側の勝ち。決まらなければ10分後のポイント。両軍とも復活する。</p>' +
+      TK.game.markLegend() +
+      '<div class="sNat"><button data-act="front" data-v="hold">防衛線に出る</button><button data-act="front" data-v="assault">侵攻戦に出る</button><button data-act="front" data-v="zone">陣取り戦に出る</button></div>' +
+      '<p id="siegeWait" class="cNote" hidden></p>';
+  }
   function sortie() {
     return '<p class="mGoal">' + TK.missions.KINDS.siege.goal + '</p>' +
       '<p class="dim">勝つとゲージが上がり、敵の数と質が増えて、もらえる勲章も増えます。負けたり途中で抜けたりすると少し下がります。敵の時代はゲージで決まり（自分の戦車は関係ありません）、上がるほど新しく強い戦車が混じります。</p>' +
       lowerBox() +
       '<h4>出撃する隊（' + (1 + K.team().length) + '両）</h4>' + TK.campaignUI.seats(K.state()) +
-      '<h4>戦場</h4><div class="sNat">' + S.PLACES.map(([k, l]) => '<button data-act="where" data-v="' + k + '"' + (S.place() === k ? ' class="on"' : '') + '>' + l + '</button>').join('') + '</div>' +
       '<p class="dim">駅前の地図は 出典: <a href="https://maps.gsi.go.jp/development/vt.html" target="_blank" rel="noopener" style="color:inherit">国土地理院ベクトルタイル</a> を加工して作成</p>' +
       '<p id="siegeWait" class="cNote" hidden></p>' +
       '<button class="cGo" data-act="go">出撃</button>' +
@@ -186,16 +195,16 @@ TK.siegeUI = (function () {
     const wait = TK.net ? TK.net.session.waiting() : [];
     p.hidden = !wait.length;
     p.textContent = wait.length ? '準備待ち: ' + wait.join('・') + '（部屋の画面で「出撃準備完了」を押してもらうと出撃できます）' : '';
-    for (const b of $('siegeBody').querySelectorAll('[data-act="go"], [data-act="fixed"]'))
+    for (const b of $('siegeBody').querySelectorAll('[data-act="go"], [data-act="fixed"], [data-act="front"]'))
       b.disabled = !!wait.length || (b.dataset.act === 'fixed' && S.won() < +b.dataset.v);
   }
   function draw() {
-    if (noSortie() && tab === 'sortie') tab = 'trade';
+    if (noSortie() && (tab === 'sortie' || tab === 'front')) tab = 'trade';
     $('siege').classList.toggle('inShop', tab === 'trade');
-    TK.campaignUI.keep($('siege'), () => { $('siegeBody').innerHTML = head() + (tab === 'trade' ? exchange() + trade() : tab === 'mod' ? mod() : TK.teamUI.on() ? TK.teamUI.screen(null) : sortie()); });
+    TK.campaignUI.keep($('siege'), () => { $('siegeBody').innerHTML = head() + (tab === 'trade' ? exchange() + trade() : tab === 'mod' ? mod() : TK.teamUI.on() ? TK.teamUI.screen(null) : tab === 'front' ? frontTab() : sortie()); });
     note = '';
     refresh();
-    document.querySelector('#siege .cFoot [data-act="menu"]').textContent = guest() ? '部屋へ戻る' : 'メニューへ';
+    TK.netUI.backLabel('siege');
     TK.stock.loadImages(draw);
   }
   function act(a, v, el) {
@@ -210,15 +219,15 @@ TK.siegeUI = (function () {
     else if (a === 'kind') kind = v;
     else if (a === 'pick') msel = v;
     else if (a === 'nat') nat = v;
-    else if (a === 'where') S.place(v);
     else if (a === 'go') { if (guest()) return; close(); TK.game.start(S.battleOpt()); return; }
+    else if (a === 'front') { if (guest()) return; close(); TK.game.start(S.frontOpt(v)); return; }
     else if (a === 'fixed') { if (guest()) return; close(); TK.game.start(S.battleOpt({ level: +v })); return; }
     else if (a === 'trade') { r = S.trade(v); if (typeof r !== 'string') note = TK.byId[v].name + ' を車庫に入れました。出撃の画面で乗る人を選べます。'; }
     else if (a === 'seat') {
       if (el.value) r = K.assign(v, el.value);
       else { const c = K.state().crew.find(c => c.uid === v); if (c) { c.tank = null; K.save(); } }
     }
-    else if (a === 'menu') { close(); if (guest()) TK.netUI.open(); else TK.game.toMenu(); return; }
+    else if (a === 'menu') { close(); if (TK.netUI.inRoom()) TK.netUI.open(); else TK.game.toMenu(); return; }
     if (typeof r === 'string') note = r;
     draw();
     if (top >= 0) $('siege').scrollTop = top;
@@ -229,6 +238,13 @@ TK.siegeUI = (function () {
     box.addEventListener('change', e => { const s = e.target.closest('select[data-act]'); if (s) act(s.dataset.act, s.dataset.v, s); });
   }
   function result(r) {
+    if (r.front) {
+      const F = [r.front === 'hold' ? '耐えた波 ' + r.waves : r.front === 'zone' ? '得点 ' + r.score[0] + ' 対 ' + r.score[1] : '落とした司令部 ' + r.done + '/4', '撃破 ' + r.kills + '両　与ダメージ 敵' + r.dealt.toFixed(1) + '両分', '勲章 +' + r.gain + '（持っている数 ' + r.medals + '）', { hold: '防衛線', assault: '侵攻戦', zone: '陣取り戦' }[r.front] + 'の達人ゲージ ' + r.before + ' → ' + r.gauge];
+      if (r.lower !== undefined) F.push('部屋の難易度 ' + r.lower + ' が自分より低いので、上がり幅が小さくなりました');
+      if (Math.abs(r.streak) >= 2) F.push(r.streak > 0 ? r.streak + '連勝中　次は、難易度より手強い敵が出る' : -r.streak + '連敗中　次は、敵が少し弱くなる');
+      for (const c of r.crew) F.push(c.name + '　経験 +' + c.gain + (c.lv > c.lv0 ? '　★ Lv' + c.lv + ' に上がった' : '　Lv' + c.lv));
+      return F.map(esc).join('<br>');
+    }
     const L = ['撃破 ' + r.kills + '両　与ダメージ 敵' + r.dealt.toFixed(1) + '両分　／　第' + r.waves + '波まで', '勲章 +' + r.gain + '（持っている数 ' + r.medals + '）', r.fixed ? '難易度 ' + r.before + '（達人ゲージは変わりません）' : '達人ゲージ ' + r.before + ' → ' + r.gauge];
     if (r.lower !== undefined) L.push('部屋の難易度 ' + r.lower + ' が自分より低いので、達人ゲージの上がり幅が小さくなりました');
     if (r.gift) L.unshift('★ 報酬: ' + TK.byId[TK.siege.BOSS.reward].name + ' を手に入れました（車庫に入っています）');

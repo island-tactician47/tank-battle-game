@@ -1,0 +1,355 @@
+// 戦車戦 - 防衛線（hold）・侵攻戦（assault）・陣取り戦（zone）。迎撃戦の画面から出る。達人ゲージはモードごとに別（1000まで）
+//  味方は8両（人・自分の仲間・共通で育つ追加の AI）。敵の数は400で頭打ちにして、その先は勲章相当の強化と指揮役の AI で強くする
+//  防衛線: 中央の拠点を敵に占拠されたら終わり。味方は何度でも復活し、波は終わりなく強くなる
+//  陣取り戦: 3か所か5か所の地点を取り合う。過半数を90秒持ち続けるか、12分後のポイントで決まる。何度でも復活する
+//  侵攻戦: 縦長の戦場で、司令部を4つ壊す（チェックポイント3つと最奥）。人が3回やられたら終わり
+//  毎フレームの進行（update）は部屋主だけ。壁と最初の敵は start で作るので、通信のゲストも同じになる
+window.TK = window.TK || {};
+
+// 司令部: 要塞砲（重）の形を借りた、撃たない目標
+(function () {
+  const base = TK.byId.fort_h_m;
+  TK.byId.hq = Object.assign({}, base, { id: 'hq', name: '作戦司令部', hp: 1600, model: base.model || 'fort_h_m' });
+  if (TK.SPECS.fort_h_m) TK.SPECS.hq = TK.SPECS.fort_h_m;
+})();
+
+TK.front = (function () {
+  const V3 = THREE.Vector3;
+  const KINDS = {
+    hold: { name: '防衛線', short: '中央を占拠させるな', goal: '中央の拠点を占拠されるな。味方は何度でも復活する。波はどこまでも強くなる' },
+    assault: { name: '侵攻戦', short: '敵の司令部を4つ壊せ', goal: '敵の司令部を4つ（途中の3つと最奥）壊せ。3回やられたら終わり' },
+    zone: { name: '陣取り戦', short: '地点の過半数を持ち続けろ', goal: '地点の過半数を2分半持ち続けた側の勝ち。決まらなければ10分後のポイントで決まる。何度でも復活する' }
+  };
+  const ZONE = { r: 26, take: 12, keep: 150, limit: 600, base: 0.84, revive: 8, kill: 10, half: 220 };
+  const HOLD = { half: 230, zone: 34, ring: 72, edge: 200, waveSec: 85, batch: 4, every: 5, heal: 0.3, fixed: 4 };
+  const ASSAULT = { half: 400, wide: 110, start: -372, hq: [-185, -15, 170, 345], walls: [-290, -105, 60, 250], gate: 46, gates: [-55, 55], wake: 110, drop: 0.22, items: 6 };
+  const SPECIAL = ['heli', 'goliath', 'panjan', 'long', 'fort', 'naval'], GIANTS = ['oi', 'musashi_e', 'ratte'];
+  // 始めに形を読んでおく車両（戦車はいつも読み込み済みのものを使う）
+  const POOL = ['mi24', 'ah1', 'ah64', 'ka52', 'goliath', 'panjan', 'zu23', 'fort_n', 'oi', 'musashi_e', 'ratte', 'hq'];
+
+  let B = null, api = null, M = null;
+  const halfFor = kind => kind === 'hold' ? HOLD.half : kind === 'assault' ? ASSAULT.half : ZONE.half;
+  const friends = () => B.tanks.filter(t => t.team === 0);
+  const foes = () => B.tanks.filter(t => t.team === 1 && !t.hq);
+  const pick = list => list[Math.floor(api.rand() * list.length)];
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  // 敵の両数は、味方4両を超える分の半分だけ増やす
+  const scale = () => clamp((friends().length + 4) / 8, 1, 1.5);
+  // 敵の強化（勲章で改造した戦車と同じ計算）。ゲージ50から20ごとに1段
+  const foeMod = () => { const n = Math.round(Math.max(0, Math.min(400, M.gz) - 50) / 15 + Math.max(0, M.gz - 400) / 8); return n ? { reload: n, power: n, armor: n, speed: Math.round(n / 2) } : null; };
+  const suffix = g => g >= 260 ? '_m' : g >= 120 ? '_c' : '';
+  const eraOf = g => g >= 260 ? 'modern' : g >= 120 ? 'cold' : 'ww2';
+
+  function spawn(id, x, z, heading) {
+    const W = TK.world, H = W.HALF - 12, r = Math.max(4, TK.byId[id].L ? TK.byId[id].L / 2 : 4);
+    let px = clamp(x, -H, H), pz = clamp(z, -H, H);
+    if (W.blocked(px, pz, r)) [px, pz] = W.freeSpot(px, pz, r, (a, b) => !B.tanks.some(o => Math.hypot(o.pos.x - a, o.pos.z - b) < r + o.radius));
+    const t = api.spawnAt(id, 1, px, pz, heading);
+    if (id === 'musashi_e') { const b = TK.siege.bossStats(M.g); t.spec = Object.assign({}, t.spec, b); t.hp = b.hp; t.reloadMax = b.reload; }
+    const mod = foeMod();
+    if (mod) { api.modify(t, mod); t.reloadMax = t.spec.reload; }
+    if (M.gz >= 100) t.skill = TK.CAMPAIGN.skill(Math.min(20, 1 + Math.round(M.gz / 55)));      // 照準と反応の腕も上がる
+    TK.ace.assign(t, TK.ace.enemyRank(M.gz));
+    return t;
+  }
+  function wallLine(z, x0, x1, gates, gate, h) {
+    const edges = [x0].concat(...gates.map(x => [x - gate / 2, x + gate / 2]), [x1]);
+    for (let e = 0; e < edges.length; e += 2) {
+      const len = edges[e + 1] - edges[e];
+      if (len < 2) continue;
+      const k = Math.ceil(len / 16);
+      for (let i = 0; i < k; i++) M.walls.push(TK.world.addCover({ x: edges[e] + (i + 0.5) * len / k, z, hx: len / k / 2, hz: 2.5, h }));
+    }
+  }
+  function block(x, z, hx, hz, h) { M.walls.push(TK.world.addCover({ x, z, hx, hz, h })); }
+  function put(t, x, z, heading) {
+    const W = TK.world, r = Math.max(3, t.radius);
+    if (W.blocked(x, z, r)) [x, z] = W.freeSpot(x, z, r, (a, b) => !B.tanks.some(o => o !== t && Math.hypot(o.pos.x - a, o.pos.z - b) < r + o.radius));
+    t.pos.set(x, W.height(x, z), z); t.heading = heading; t.v = 0; t.home0 = { x, z, h: heading };
+    if (t.ai) t.ai.last.set(x, 0, z);
+    api.orient(t);
+  }
+
+  function start(b, a, mission, opt) {
+    B = b; api = a; M = mission;
+    const g = Math.min(400, opt.front.gauge), crew = friends();
+    M.g = g; M.gz = opt.front.gauge; M.walls = []; M.items = []; M.fought = false;
+    if (B.player) B.player.human = true;                           // 一人で遊ぶときも、復活の対象にする
+    for (const t of crew) t.smart = true;
+    for (const t of crew) if (t.ai) TK.ace.assign(t, TK.ace.allyRank(t.level || 1));
+    B.order = 'auto';                                            // 始めは指揮役の AI に任せる                          // 味方の AI は、ここでは賢い方の動きをする
+    if (M.kind === 'hold') {
+      M.zone = { x: 0, z: 0, r: HOLD.zone }; M.anchor = { x: 0, z: 0, h: 0 }; M.capture = 0; M.wave = 0; M.waveT = 0; M.queue = []; M.nextAt = 0;
+      B.endless = true; B.lives = 0;
+      // 要塞: 東西南北に門のある外壁と、内側の遮蔽
+      const R = HOLD.ring, G = 34;
+      for (const z of [-R, R]) wallLine(z, -R, R, [0], G, 5);
+      for (const x of [-R, R]) for (const s of [-1, 1]) { const len = R - G / 2; for (let i = 0; i < 4; i++) block(x, s * (G / 2 + (i + 0.5) * len / 4), 2.5, len / 8, 5); }
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) { block(sx * 36, sz * 36, 7, 2, 3.2); block(sx * 115, sz * 60, 2, 9, 4); block(sx * 60, sz * 115, 9, 2, 4); }
+      TK.nav.build();
+      crew.forEach((t, i) => put(t, ((i % 4) - 1.5) * 14, -48 - Math.floor(i / 4) * 14, 0));    // 拠点の外から始め、復活もそこ
+      TK.tactics.start(B, M, M.gz, null, api.rand);
+      wave();
+    } else if (M.kind === 'zone') {
+      const map = TK.ZONE_MAPS.find(m => m.id === opt.front.map) || TK.ZONE_MAPS[0], H = TK.world.HALF;
+      B.endless = true; B.lives = 0; M.map = map.name;
+      for (const [x0, z0, x1, z1, thick] of map.walls) for (const s of [1, -1]) {
+        const flat = z0 === z1, len = Math.abs(flat ? x1 - x0 : z1 - z0) * H, k = Math.max(1, Math.ceil(len / 16)), wide = thick ? thick * H / 2 : 2.5;
+        for (let i = 0; i < k; i++) {
+          const u = (i + 0.5) / k;
+          block(s * (x0 + (x1 - x0) * u) * H, s * (z0 + (z1 - z0) * u) * H, flat ? len / k / 2 : wide, flat ? wide : len / k / 2, 5);
+        }
+      }
+      TK.nav.build();
+      const set = crew.length > 6 ? map.five : map.three;
+      M.points = [];
+      set.forEach(([x, z], i) => { M.points.push({ x: x * H, z: z * H }); if (i) M.points.push({ x: -x * H, z: -z * H }); });
+      M.points.sort((a, b) => a.x - b.x || a.z - b.z);
+      for (const p of M.points) {
+        p.r = ZONE.r; p.owner = -1; p.prog = 0;
+        // 地点の旗が岩に重なるときは、近くの空いた所へ寄せる
+        for (let i = 1; i <= 24 && TK.world.blocked(p.x, p.z, 6); i++) { const a = i * 2.4, d = 3 + i; if (!TK.world.blocked(p.x + Math.sin(a) * d, p.z + Math.cos(a) * d, 6)) { p.x += Math.sin(a) * d; p.z += Math.cos(a) * d; } }
+      }
+      M.score = [0, 0]; M.maj = [0, 0];
+      B.versus = true; M.wallColor = map.wall; B.reviveSec = ZONE.revive;
+      crew.forEach((t, i) => put(t, ((i % 4) - 1.5) * 16, -H * ZONE.base - Math.floor(i / 4) * 14, 0));
+      M.anchor = { x: 0, z: -H * ZONE.base, h: 0 };
+      M.lineup = opt.front.lineup.name;
+      opt.front.lineup.ids.forEach((id, i) => {
+        const x = ((i % 4) - 1.5) * 16, z = H * ZONE.base + Math.floor(i / 4) * 14, t = spawn(id, x, z, Math.PI);
+        t.home = null; t.home0 = { x: t.pos.x, z: t.pos.z, h: Math.PI };
+      });
+    } else {
+      const W = ASSAULT.wide;
+      B.endless = false; B.lives = 2;
+      for (const x of [-W - 3, W + 3]) for (let z = -390; z < 390; z += 20) block(x, z + 10, 3, 10, 7);
+      for (const z of ASSAULT.walls) wallLine(z, -W, W, ASSAULT.gates, ASSAULT.gate, 5.4);
+      for (const z of ASSAULT.hq) for (const s of [-1, 1]) { block(s * 38, z - 75, 9, 2, 3.4); block(s * 75, z - 40, 2, 9, 3.4); }
+      TK.nav.build();
+      crew.forEach((t, i) => put(t, ((i % 4) - 1.5) * 16, ASSAULT.start - Math.floor(i / 4) * 16, 0));
+      M.anchor = { x: 0, z: ASSAULT.start, h: 0 };
+      M.hqs = ASSAULT.hq.map(z => { const t = api.spawnAt('hq', 1, 0, z, Math.PI); t.pos.set(0, TK.world.height(0, z), z); api.orient(t); t.dorm = true; t.hq = true; t.flag = true; return t; });
+      // 司令部の耐久は、難易度と味方の数で上がる
+      for (const t of M.hqs) { const hp = Math.round(t.spec.hp * (1 + M.g / 200) * scale()); t.spec = Object.assign({}, t.spec, { hp }); t.hp = hp; }
+      M.spawned = [false, false, false, false]; M.done = 0;
+      section(0);
+    }
+    if (M.kind !== 'hold') TK.tactics.start(B, M, M.gz, M.kind === 'zone' ? opt.front.lineup.plays : null, api.rand);
+  }
+
+  // ---------------------------------------------- 防衛線
+  function compose(w) {
+    const g = M.g, S = TK.siege, L = Math.min(400, g + (w - 1) * 22), ids = [];
+    const n = Math.min(36, Math.round((4 + g / 22 + (w - 1) * 1.6) * scale()));
+    for (let i = 0; i < n; i++) ids.push(S.tankFor(L, api.rand));
+    // 特別な敵。達人ゲージが高いと、最初の波から重ねて出る
+    const kinds = w === 1 && g < 100 ? 0 : 1 + Math.floor(g / 150) + Math.floor(w / 7), names = [];
+    const list = SPECIAL.slice();
+    for (let k = 0; k < Math.min(kinds, list.length); k++) {
+      const s = list.splice(Math.floor(api.rand() * list.length), 1)[0], era = eraOf(L), of = f => TK.FOE_TANKS.filter(t => t.foe === f && t.era === era);
+      if (s === 'heli') { for (let i = Math.min(7, 1 + Math.floor(L / 70)); i > 0; i--) ids.push(pick(['mi24', 'ah1', 'ah64', 'ka52'])); names.push('ヘリ'); }
+      else if (s === 'goliath') { for (let i = Math.min(10, 3 + Math.floor(L / 60)); i > 0; i--) ids.push('goliath'); names.push('ゴリアテ'); }
+      else if (s === 'panjan') { for (let i = Math.min(8, 2 + Math.floor(L / 70)); i > 0; i--) ids.push('panjan'); names.push('パンジャンドラム'); }
+      else if (s === 'long') { ids.push(pick(of('spg')).id, of('rocket')[0].id); if (L >= 250) ids.push(pick(of('spg')).id); names.push('遠距離砲撃'); }
+      else if (s === 'fort') { ids.push((L >= 200 ? 'fort_h' : 'fort_l') + suffix(L), 'fort_l' + suffix(L)); names.push('要塞砲'); }
+      else { ids.push('fort_n'); names.push('艦砲塔'); }
+    }
+    if (w % 5 === 0) {                                            // 5波ごとに大物
+      const k = w / 5 - 1, giant = GIANTS[(k + (g >= 200 ? 1 : 0)) % GIANTS.length];
+      ids.push(giant); if (w >= 15) ids.push(GIANTS[k % GIANTS.length]);
+      names.unshift(TK.byId[giant].name);
+    }
+    return { ids, names };
+  }
+  function wave() {
+    M.wave++; M.waveT = 0; M.nextAt = 0;
+    const w = compose(M.wave);
+    M.queue = M.queue.concat(w.ids); M.label = w.names.join('・');
+    api.emit('objective', '第' + M.wave + '波' + (M.label ? ': ' + M.label : ''));
+  }
+  const cap = () => Math.min(22, Math.round((4 + M.g / 100 + M.wave * 0.6) * scale()));
+  function release() {
+    const alive = foes().filter(t => !t.dead);
+    let room = Math.min(HOLD.batch, cap() - alive.length), guns = alive.filter(t => t.spec.fixed).length;
+    const base = api.rand() * Math.PI * 2;
+    for (let i = 0; i < M.queue.length && room > 0; i++) {
+      const id = M.queue[i], spec = TK.byId[id];
+      const fixed = /^(fort|zu23)/.test(id);
+      if (fixed && guns >= HOLD.fixed) continue;
+      M.queue.splice(i--, 1); room--; if (fixed) guns++;
+      const a = base + (api.rand() - 0.5) * 1.2, d = fixed ? 125 + api.rand() * 45 : HOLD.edge;
+      const x = Math.sin(a) * d, z = Math.cos(a) * d, t = spawn(id, x, z, Math.atan2(-x, -z));
+      // 戦車は撃ち合いながら拠点の中まで入ってくる。要塞砲と自走砲はその場から撃つ
+      if (fixed || spec.arty) t.home = t.pos.clone(); else {
+        t.home = null; t.goalPoint = new V3(0, 0, 0);
+        if (api.rand() < 0.15 + M.g / 2000 + M.wave * 0.05) t.goalNear = 0;      // 突っ込んでくる車両は、波が進むほど増える
+      }
+      // 出る数が頭打ちになった後も、波ごとに固く・強くなり続ける
+      if (M.wave > 6) {
+        const k = M.wave - 6, hp = Math.round(t.spec.hp * (1 + 0.08 * k));
+        t.spec = Object.assign({}, t.spec, { hp, dmg: Math.round(t.spec.dmg * (1 + 0.05 * k)), baseHp: t.spec.baseHp || t.spec.hp }); t.hp = hp;
+      }
+    }
+  }
+  function hold(dt) {
+    M.waveT += dt;
+    if (M.queue.length && M.waveT >= M.nextAt) { release(); M.nextAt = M.waveT + HOLD.every; }
+    const ground = t => !t.dead && !t.spec.fly && !t.spec.fixed && !t.spec.boomer && Math.hypot(t.pos.x, t.pos.z) < HOLD.zone;
+    const inE = foes().filter(ground).length, inA = friends().filter(ground).length;
+    if (inE > inA) M.capture = Math.min(1, M.capture + dt * Math.min(3, inE - inA) / 220);
+    else if (!inE) M.capture = Math.max(0, M.capture - dt / (inA ? 25 : 80));
+    const left = foes().filter(t => !t.dead && !t.spec.fixed).length;
+    if ((M.waveT > 14 && !M.queue.length && left <= 2) || M.waveT >= HOLD.waveSec) {
+      for (const c of friends()) if (!c.dead) c.hp = Math.min(c.spec.hp, c.hp + Math.round(c.spec.hp * HOLD.heal));
+      wave();
+    }
+  }
+
+  // ---------------------------------------------- 侵攻戦
+  function section(k) {
+    if (M.spawned[k] || k > 3) return;
+    M.spawned[k] = true;
+    const g = M.g, S = TK.siege, L = Math.min(400, g + k * 30), z = ASSAULT.hq[k], ids = [];
+    const n = Math.min(24, Math.round((3 + g / 80 + k) * scale()));
+    for (let i = 0; i < n; i++) ids.push(S.tankFor(L, api.rand));
+    const era = eraOf(L), of = f => TK.FOE_TANKS.filter(t => t.foe === f && t.era === era);
+    ids.push('fort_l' + suffix(L));
+    if (k >= 1) ids.push('fort_l' + suffix(L), pick(of('spg')).id);
+    if (k === 1) for (let i = Math.min(6, 2 + Math.floor(g / 80)); i > 0; i--) ids.push('goliath');
+    if (k >= 2 && g >= 50) for (let i = Math.min(4, 1 + Math.floor(g / 130)); i > 0; i--) ids.push(pick(['mi24', 'ah1', 'ah64', 'ka52']));
+    if (k === 2) ids.push((g >= 200 ? 'fort_h' : 'fort_l') + suffix(L), of('rocket')[0].id);
+    if (k === 3) ids.push('fort_n', g >= 300 ? 'ratte' : g >= 180 ? 'musashi_e' : 'oi');
+    ids.forEach((id, i) => {
+      const fixed = /^fort/.test(id), col = i % 6, row = Math.floor(i / 6);
+      const x = fixed ? (i % 2 ? 1 : -1) * (32 + (i % 3) * 30) : (col - 2.5) * 32 + (api.rand() - 0.5) * 10;
+      const zz = fixed ? z + 6 : z - 32 + row * 18 + (api.rand() - 0.5) * 8;
+      const t = spawn(id, x, clamp(zz, z - 36, z + 40), Math.PI);
+      t.home = t.pos.clone(); t.dorm = true; t.sec = k;
+      t.input.aim.set(t.pos.x, t.pos.y + 2, t.pos.z - 100);
+    });
+  }
+  function assault(dt) {
+    const mine = friends().filter(t => !t.dead);
+    // 次の区画は、前の司令部を壊すか、近づくと出てくる
+    for (let k = 1; k < 4; k++) if (!M.spawned[k] && (M.hqs[k - 1].dead || mine.some(t => t.pos.z > ASSAULT.walls[k] - 60))) section(k);
+    for (const t of M.hqs) if (!t.dead) t.dorm = true;
+    // 気づく距離とまとめて動く数は、達人ゲージで増える
+    const wake = ASSAULT.wake + M.g * 0.1, limit = Math.round((5 + M.g / 80) * scale());
+    let awake = foes().filter(t => !t.dead && !t.dorm).length;
+    for (const t of foes()) {
+      if (!t.dorm || t.dead) continue;
+      const hit = t.lastHitAt !== undefined, d = Math.min(1e9, ...mine.map(c => c.pos.distanceTo(t.pos)));
+      if (hit || (d < wake && awake < limit)) { t.dorm = false; awake++; if (!t.spec.fixed && !t.spec.arty) t.home = null; }
+    }
+    // 司令部を壊すと、そこが復活の場所になり、やられた仲間も戻る
+    let done = 0; while (done < 4 && M.hqs[done].dead) done++;
+    if (done > M.done) {
+      M.done = done;
+      const z = ASSAULT.hq[done - 1] - 20;
+      M.anchor = { x: 0, z, h: 0 };
+      friends().forEach((t, i) => {
+        t.home0 = { x: ((i % 4) - 1.5) * 16, z: z - 14 - Math.floor(i / 4) * 14, h: 0 };
+        if (t.dead && !t.human) t.down = 3;
+        if (!t.dead) t.hp = Math.min(t.spec.hp, t.hp + Math.round(t.spec.hp * 0.5));
+      });
+      if (done < 4) api.emit('objective', '司令部を破壊（' + done + '/4）　味方を修理し、ここから復活する');
+    }
+    // 戦場は縦長: 横の壁の外へは出られない
+    const W = ASSAULT.wide - 2;
+    for (const t of B.tanks) if (!t.spec.fly && !t.hq && Math.abs(t.pos.x) > W) t.pos.x = Math.sign(t.pos.x) * W;
+  }
+
+  // ---------------------------------------------- 陣取り戦
+  const ground = t => !t.dead && !t.spec.fly && !t.spec.fixed && !t.spec.boomer && !t.spec.arty;
+  // 「突撃」を命じた仲間の行き先は、指揮役の AI（enemy/tactics.js）が決める
+  function zone(dt) {
+    const counts = [0, 0];
+    for (const p of M.points) {
+      const n = [0, 0];
+      for (const t of B.tanks) if (ground(t) && !t.hq && Math.hypot(t.pos.x - p.x, t.pos.z - p.z) < p.r) n[t.team]++;
+      // prog は -1（敵のもの）〜 1（味方のもの）。多い側へ動き、0 を越えると中立、端まで行くと持ち主が変わる
+      const d = n[0] - n[1];
+      if (d) {
+        p.prog = clamp(p.prog + Math.sign(d) * Math.min(3, Math.abs(d)) * dt / ZONE.take, -1, 1);
+        const own = p.prog >= 1 ? 0 : p.prog <= -1 ? 1 : p.owner === 0 && p.prog <= 0 || p.owner === 1 && p.prog >= 0 ? -1 : p.owner;
+        if (own !== p.owner) {
+          p.owner = own;
+          if (own >= 0) api.emit('objective', '地点' + 'ABCDE'[M.points.indexOf(p)] + (own === 0 ? 'を占領した' : 'を奪われた'));
+        }
+      }
+      if (p.owner >= 0) { counts[p.owner]++; M.score[p.owner] += dt; }
+    }
+    for (const t of B.tanks) {                                  // 撃破は相手の得点
+      if (t.dead && !t.scored) { t.scored = true; M.score[1 - t.team] += ZONE.kill; }
+      else if (!t.dead) t.scored = false;
+    }
+    // 過半数の時間は、失うと同じ速さで減っていく
+    for (const side of [0, 1]) M.maj[side] = counts[side] > M.points.length / 2 ? M.maj[side] + dt : Math.max(0, M.maj[side] - dt);
+  }
+
+  // 撃破された敵は、少したつと片付ける（増え続けると重くなり、門も詰まる）。回復を落とすことがある
+  function sweep(dt) {
+    for (let i = B.tanks.length - 1; i >= 0; i--) {
+      const t = B.tanks[i];
+      if (!t.dead || t.team !== 1 || t.hq || B.versus) continue;
+      if (t.wreckT === undefined || t.wreckT === 0) {
+        if (M.kind === 'assault' && !t.spec.fly && !t.spec.boomer && M.items.length < ASSAULT.items && api.rand() < ASSAULT.drop) M.items.push({ x: t.pos.x, z: t.pos.z });
+      }
+      t.wreckT = (t.wreckT || 0) + dt;
+      if (t.wreckT > 5) { t.gone = true; api.emit('remove', t); B.tanks.splice(i, 1); }
+    }
+  }
+  function update(dt) {
+    if (B.state !== 'fight') return;
+    M.t += dt;
+    if (!M.fought && foes().concat(M.hqs || []).some(t => t.lastHitBy && t.lastHitBy.team === 0)) M.fought = true;
+    if (M.kind === 'hold') {
+      hold(dt);
+      if (M.t % 1 < dt && M.items.length < 2 && api.rand() < 0.03) M.items.push({ x: (api.rand() - 0.5) * 80, z: (api.rand() - 0.5) * 80 });
+    } else if (M.kind === 'zone') zone(dt);
+    else assault(dt);
+    TK.tactics.update();
+    sweep(dt);
+    TK.missions.pickups();
+  }
+
+  function judge() {
+    if (M.kind === 'hold') return M.capture >= 1 ? { state: 'win', reason: 'overrun' } : null;
+    if (M.kind === 'zone') {
+      if (M.maj[0] >= ZONE.keep) return { state: 'win' };
+      if (M.maj[1] >= ZONE.keep) return { state: 'lose', reason: 'zones' };
+      if (M.t < ZONE.limit) return null;
+      return M.score[0] > M.score[1] ? { state: 'win' } : { state: 'lose', reason: 'points' };
+    }
+    return M.hqs.every(t => t.dead) ? { state: 'win' } : null;
+  }
+  function status() {
+    if (M.kind === 'hold') return '防衛線　第' + M.wave + '波' + (M.label ? '（' + M.label + '）' : '') + '　占拠され度 ' + Math.round(M.capture * 100) + '%' + (M.items.length ? '　回復（緑の＋）あり' : '');
+    if (M.kind === 'zone') {
+      const left = Math.max(0, Math.ceil(ZONE.limit - M.t)), side = !M.maj[0] && !M.maj[1] ? -1 : M.maj[0] >= M.maj[1] ? 0 : 1;
+      return '陣取り戦　残り ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') + (side < 0 ? '' : '　過半数' + (side ? '【敵】' : '【味方】') + 'あと ' + Math.ceil(ZONE.keep - M.maj[side]) + ' 秒');
+    }
+    return '侵攻戦　司令部 ' + M.done + '/4　次まで ' + Math.round(Math.max(0, ASSAULT.hq[Math.min(3, M.done)] - (B.player ? B.player.pos.z : 0))) + 'm';
+  }
+  // 通信のゲストへ: 波・占拠され度・落とした司令部（ゲストは update を回さない）
+  const r2 = v => Math.round(v * 100) / 100;
+  const snap = () => [M.wave || 0, r2(M.capture || 0), M.done || 0, M.label || '', M.kind === 'zone' ? [M.points.map(p => [p.owner, r2(p.prog)]), M.score.map(Math.floor), M.maj.map(r2), r2(M.t)] : 0];
+  function apply(v) {
+    if (!M || !v) return;
+    M.wave = Number(v[0]) || 0; M.capture = Number(v[1]) || 0; M.done = Number(v[2]) || 0; M.label = String(v[3] || '');
+    const z = v[4];
+    if (z && M.points) { z[0].forEach(([o, pr], i) => { const p = M.points[i]; if (p) { p.owner = Number(o); p.prog = Number(pr) || 0; } }); M.score = z[1].map(Number); M.maj = z[2].map(Number); M.t = Number(z[3]) || 0; }
+    // 固くなった敵は、届いた耐久に合わせて最大値を直す
+    for (const t of B.tanks) if (t.team === 1 && t.hp > t.spec.hp) t.spec = Object.assign({}, t.spec, { hp: t.hp, baseHp: t.spec.baseHp || t.spec.hp });
+  }
+  // 確認スクリプトで自分の車両も AI が動かすときの行き先
+  function botGoal(t) {
+    const ai = t.ai;
+    if (M.kind === 'hold') ai.goal.set(ai.side * 8, 0, -6);
+    else if (M.kind === 'zone') { const p = M.points.find(q => q.owner !== 0) || M.points[0]; ai.goal.set(p.x + ai.side * 6, 0, p.z); }
+    else { const hq = M.hqs.find(h => !h.dead); if (hq) ai.goal.set(ai.side * 20, 0, hq.pos.z - 70); }
+    ai.free = true;
+  }
+
+  return { KINDS, POOL, halfFor, start, update, judge, status, botGoal, snap, apply };
+})();

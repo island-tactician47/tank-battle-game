@@ -13,14 +13,15 @@ TK.foes = (function () {
     if (ai.think <= 0 || (ai.target && ai.target.dead)) {
       ai.think = 0.8;
       let best = null, bd = 1e9;
-      for (const o of B.tanks) { if (o.dead || o.team === t.team || o.spec.fly) continue; const d = t.pos.distanceTo(o.pos); if (d < bd) { bd = d; best = o; } }
-      ai.target = best;
+      for (const o of B.tanks) { if (o.dead || o.team === t.team || o.spec.fly) continue; const d = t.pos.distanceTo(o.pos) * (o === t.focus ? 0.3 : 1); if (d < bd) { bd = d; best = o; } }
+      ai.target = best; if (best) bd = t.pos.distanceTo(best.pos);
       const busy = a.salvo && t.reload > t.reloadMax * 0.4;          // ロケット砲車は撃った後しばらく動けない（叩く隙）
       if (best && bd < 75 && !busy) {
         const a = Math.atan2(t.pos.x - best.pos.x, t.pos.z - best.pos.z), H = TK.world.HALF - 10;
         ai.goal.set(clamp(t.pos.x + Math.sin(a) * 40, -H, H), 0, clamp(t.pos.z + Math.cos(a) * 40, -H, H));
       } else ai.goal.copy(t.pos);
     }
+    if (t.tac && !(ai.target && t.pos.distanceTo(ai.target.pos) < 75)) ai.goal.set(t.tac.x, 0, t.tac.z);      // 8人戦: 指揮役の AI の位置取り（近づかれたら退避が先）
     steer(t, dt);
   }
   function launch(t, off, B, rand, diff, emit) {
@@ -33,7 +34,8 @@ TK.foes = (function () {
     const M = B.mission;
     if (M && M.shellCap && t.team !== 0) { if (new Set(B.arty.filter(q => q.from.team !== 0).map(q => q.from)).size >= M.shellCap || B.time < M.nextShot) return; M.nextShot = B.time + 1.2; }
     // 少し先を狙う（まっすぐ走り続けると当たりやすく、向きを変えれば外れる）
-    const lead = o.v * flight(t, o.pos.x, o.pos.z) * (mate ? 0.5 + Math.min(t.level || 1, 20) * 0.025 : 0.5), err = rand() * (mate ? t.skill.aim : diff.err) * 2.5, ang = rand() * Math.PI * 2;
+    const ace = t.ace != null && TK.ace.RANKS[t.ace];
+    const lead = o.v * flight(t, o.pos.x, o.pos.z) * (ace ? ace.lead * 0.9 : mate ? 0.5 + Math.min(t.level || 1, 20) * 0.025 : 0.5), err = rand() * (mate ? t.skill.aim : diff.err) * (ace ? ace.err : 1) * 2.5, ang = rand() * Math.PI * 2;
     const x = o.pos.x + Math.sin(o.heading) * lead + Math.sin(ang) * err, z = o.pos.z + Math.cos(o.heading) * lead + Math.cos(ang) * err;
     shoot(t, x, z, B, rand, emit, t.spec.reload * (mate ? t.skill.reload : diff.reload));
   }

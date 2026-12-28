@@ -25,11 +25,16 @@ TK.missionMini = (function () {
     if (A) for (const f of A.fields) if (f.known) { ring(g, X, Y, s, f.x, f.z, f.r, '#ff5540', true); label(g, X, Y, f.x, f.z, '地雷', '#ff5540', yaw); }
     const M = TK.missions && TK.missions.current;
     if (!M) return;
-    if (M.kind === 'defend' && M.zone) { ring(g, X, Y, s, M.zone.x, M.zone.z, M.zone.r, YELLOW, true); label(g, X, Y, M.zone.x, M.zone.z, '拠点', YELLOW, yaw, M.zone.r * s < 14 ? M.zone.r * s + 8 : 0); }
+    if ((M.kind === 'defend' || M.kind === 'hold') && M.zone) { ring(g, X, Y, s, M.zone.x, M.zone.z, M.zone.r, YELLOW, true); label(g, X, Y, M.zone.x, M.zone.z, '拠点', YELLOW, yaw, M.zone.r * s < 14 ? M.zone.r * s + 8 : 0); }
     if ((M.kind === 'recon' || M.kind === 'capture') && M.points) M.points.forEach((p, i) => {
       const c = p.done ? GREEN : M.kind === 'recon' ? BLUE : YELLOW;
       ring(g, X, Y, s, p.x, p.z, p.r, c, !p.done);
       label(g, X, Y, p.x, p.z, p.done ? '済' : (M.kind === 'recon' ? '偵察' : '占領') + (i + 1), c, yaw, p.r * s < 14 ? p.r * s + 8 : 0);   // 小さい円は名前を円の上に
+    });
+    if (M.kind === 'zone') M.points.forEach((p, i) => {
+      const c = p.owner === 0 ? BLUE : p.owner === 1 ? '#ff5540' : YELLOW;
+      ring(g, X, Y, s, p.x, p.z, p.r, c, p.owner < 0);
+      label(g, X, Y, p.x, p.z, 'ABCDE'[i], c, yaw, p.r * s < 14 ? p.r * s + 8 : 0);
     });
     if (M.kind === 'withdraw' && M.exit) { ring(g, X, Y, s, M.exit.x, M.exit.z, M.exit.r, GREEN, true); label(g, X, Y, M.exit.x, M.exit.z, '撤退先', GREEN, yaw, M.exit.r * s + 8); }
     if (M.kind === 'escort') {

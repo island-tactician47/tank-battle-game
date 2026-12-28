@@ -12,6 +12,7 @@ TK.stock = (function () {
     const R = o.roster || {}, list = [o.tank];
     for (const a of R.allies || []) list.push(a.id);
     list.push(...(R.foes || []));
+    list.push(...(o.pool || []));                                   // 防衛線・侵攻戦で後から出る車両
     list.push(...(o.foes || []), ...(o.allies || []));              // サンドボックス
     for (const w of o.waves || []) list.push(...w.ids);
     for (const s of o.vs && o.vs.slots || []) list.push(s.tank);      // 通信の対戦: 参加者の車両

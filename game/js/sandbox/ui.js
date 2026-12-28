@@ -57,11 +57,12 @@ TK.sandboxUI = (function () {
     return h;
   }
   function draw() {
+    TK.netUI.backLabel('sandbox');
     TK.campaignUI.keep($('sandbox'), () => { $('sandboxBody').innerHTML = body(); });
     TK.stock.loadImages(draw);
   }
   function act(a, v) {
-    if (a === 'menu') { close(); TK.game.toMenu(); return; }
+    if (a === 'menu') { close(); if (TK.netUI.inRoom()) TK.netUI.open(); else TK.game.toMenu(); return; }
     if (a === 'go') {
       close();
       TK.game.start({ mode: 'team', stage: set.stage, difficulty: set.difficulty, tank: set.tank, allies: list(set.allies), foes: list(set.foes) });

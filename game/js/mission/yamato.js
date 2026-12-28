@@ -81,6 +81,10 @@ TK.landship = (function () {
       const o = W.addCover({ x, z, hx: row === 0 ? 24 : 7, hz: 1.8, h: 6 });
       o.row = row; covers.push(o);
     }));
+    // 大和の左右にも少し（艦がぶつかれば壊れる）。row は手前の列より後ろの番号
+    for (const [x, z] of [[-135, 60], [-160, 115], [-135, 170], [135, 60], [160, 115], [135, 170]]) {
+      const o = W.addCover({ x, z, hx: 7, hz: 1.8, h: 6 }); o.row = 6; covers.push(o);
+    }
     const y = W.height(0, 110) + TH;
     D = B.yamato = {
       pos: new V3(0, y, 110), heading: Math.PI / 2, v: 0, parts: layout(), covers, guards,

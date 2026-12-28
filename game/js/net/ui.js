@@ -44,6 +44,9 @@ TK.netUI = (function () {
     draw();
   }
   function close() { $('net').hidden = true; }
+  // 部屋にいる間（ホストも参加者も）、各モードの「メニューへ」は部屋の画面に戻る
+  const inRoom = () => !!S.role;
+  const backLabel = id => { const b = document.querySelector('#' + id + ' .cFoot [data-act="menu"]'); if (b) b.textContent = inRoom() ? '部屋へ戻る' : 'メニューへ'; };
 
   const garage = () => Array.from(new Set(TK.campaign.state().garage.map(g => g.id)), id => TK.byId[id]).filter(Boolean);
   //  部屋主の戦車は、キャンペーン・迎撃戦の「自分の戦車」と同じもの（出撃はそちらを使うので、別に持つと部屋で選んだ車両にならない）
@@ -62,7 +65,9 @@ TK.netUI = (function () {
   const best = id => TK.campaign.state().garage.filter(g => g.id === id).sort((a, b) => levels(b) - levels(a) || !!b.camo - !!a.camo)[0] || {};
   const camoOf = id => { const s = TK.campaign.state(), same = s.garage.filter(g => g.id === id && g.camo); return best(id).camo || (same.find(g => g.uid === s.player) || same[0] || {}).camo; };
   // 部屋へ知らせる自分の戦車（勲章の強化と迷彩も一緒に）
-  const loadout = id => ({ tank: id, mod: best(id).mod || null, camo: camoOf(id) || null });
+  // 防衛線・侵攻戦に連れて行く仲間
+  const myAI = () => TK.campaign.team().map(c => { const g = TK.campaign.tankOf(c.tank); return { id: g.id, mod: g.mod || null, camo: g.camo || null, level: TK.campaign.level(c) }; });
+  const loadout = id => ({ tank: id, mod: best(id).mod || null, camo: camoOf(id) || null, ai: myAI() });
   let sent = '';
   // 部屋にいる間の車庫の変化（売った・強化した・塗った）を知らせる。店にいる間に出撃されても古いままにならない
   function sync() {
@@ -199,5 +204,5 @@ TK.netUI = (function () {
     TK.game.keep(); N.endGame();  // 前の戦いの結果画面からそのまま次へ進むときのため
     TK.game.start(o);
   }
-  return { init, open, close };
+  return { init, open, close, inRoom, backLabel };
 })();

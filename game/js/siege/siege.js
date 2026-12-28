@@ -167,6 +167,7 @@ TK.siege = (function () {
     goliath: { name: 'ゴリアテの群れ', tier: 0, keep: true },
     old: { name: '旧式の大群', tier: 0, keep: true, ok: (s, g) => 1 - mixAt(g)[0] > OLD_MIN_SHARE + 1e-9 }
   };
+  const HALF_ODDS = { panjan: 1, goliath: 1 };             // この2つは、ほかの組み合わせの半分の確率で出る
   const isTrain = k => k === 'train' || k === 'ironline';
   // いまの段階と、その3つ下までの組み合わせから引く（低い段階の組は出なくなっていく）
   const pool = (t, stage, g) => { const list = Object.keys(COMPS).filter(k => COMPS[k].tier <= t && (COMPS[k].keep || COMPS[k].tier >= t - 3) && (!COMPS[k].ok || COMPS[k].ok(stage, g))); return list.length ? list : ['tank']; };
@@ -182,6 +183,78 @@ TK.siege = (function () {
   }
   function drawEra(g, rand) { const m = mixAt(g); let r = rand(); for (let i = 0; i < 3; i++) if ((r -= m[i]) < 0) return ERA_LIST[i]; return ERA_LIST[m[2] > 0 ? 2 : m[1] > 0 ? 1 : 0]; }
 
+  // 防衛線・侵攻戦の戦車1両（その難易度の時代と強さ）
+  function tankFor(g, rand) {
+    const e = drawEra(g, rand), list = TK.TANKS.filter(t => t.era === e && t.id !== 'maus' && !t.proto && !t.stock && !t.hist).sort((a, b) => D.power(a) - D.power(b));
+    if (e === 'cold' && rand() < MAUS) return 'maus';
+    const lo = Math.floor((0.05 + TUNE.lo * Math.min(1, g / 250)) * (list.length - 1)), hi = Math.ceil((0.45 + 0.55 * Math.min(1, g / GAUGE.max)) * (list.length - 1));
+    return list[lo + Math.floor(rand() * (hi - lo + 1))].id;
+  }
+  const FRONT_MAX = 1000, TEAM = 8;               // 防衛線・侵攻戦・陣取り戦: ゲージの上限と味方の両数
+  const front = mode => (K.state().fronts || {})[mode] || 0;      // モードごとに別の達人ゲージ（迎撃戦とも別）
+  const fillLevel = () => D.levelOf(K.state().fillXp || 0);       // 追加の AI は、全員で1つの経験値を育てる
+  // 追加の AI の戦車: 車庫で余っている強い車両から。足りなければ自分の戦車と同じ物
+  function fillers(st, team, me, n) {
+    const used = new Set([me.uid].concat(team.map(c => c.tank))), lv = fillLevel();
+    const strongest = (a, b) => D.power(TK.byId[b.id]) - D.power(TK.byId[a.id]);
+    const free = st.garage.filter(g => !used.has(g.uid) && TK.byId[g.id] && !TK.byId[g.id].fly).sort(strongest);
+    // 自走砲は地点を取れないので、追加の AI は1両まで。足りない分は、車庫の一番強い戦車と同じ物
+    const tanks = free.filter(g => !TK.byId[g.id].arty), guns = free.filter(g => TK.byId[g.id].arty).slice(0, 1);
+    const spare = tanks[0] || st.garage.filter(g => TK.byId[g.id] && !TK.byId[g.id].arty && !TK.byId[g.id].fly).sort(strongest)[0] || me;
+    const list = tanks.concat(tanks.length >= n ? [] : guns);
+    return Array.from({ length: n }, (_, k) => { const g = list[k] || spare; return { id: g.id, mod: g.mod, camo: g.camo, crew: 'fill' + k, fill: true, level: lv, skill: D.skill(lv) }; });
+  }
+  // 強さの振れ: 2連勝目から1勝ごとに +60、連敗は -60（最大±180）。毎回±40の運も足す。ゲージの表示と報酬は元のまま
+  const streak = mode => (K.state().streak || {})[mode] || 0;       // 正は連勝、負は連敗の数
+  const swingOf = run => Math.sign(run) * Math.min(180, Math.max(0, Math.abs(run) - 1) * 60);
+  function frontOpt(mode) {
+    const st = K.state(), team = K.team(), me = K.tankOf(st.player), gauge = front(mode), seed = Math.floor(Math.random() * 1e9) + 1;
+    let s = seed % 2147483646 + 1; const rand = () => (s = s * 48271 % 2147483647) / 2147483647; rand(); rand();
+    const power = Math.max(0, Math.min(FRONT_MAX, gauge + swingOf(streak(mode)) + Math.round(rand() * 80 - 40)));      // この戦いの敵の強さ
+    const map = mode === 'zone' ? TK.ZONE_MAPS[Math.floor(rand() * TK.ZONE_MAPS.length)].id : null;      // 陣取り戦の戦場は毎回でたらめ
+    const lineup = mode === 'zone' ? TK.tactics.lineup(power, rand) : null;
+    const allies = team.map(c => { const g = K.tankOf(c.tank); return { id: g.id, mod: g.mod, camo: g.camo, crew: c.uid, level: K.level(c), skill: D.skill(K.level(c)) }; });
+    allies.push(...fillers(st, team, me, TEAM - 1 - allies.length));
+    return {
+      mode: 'team', stage: map || mode + '_field', difficulty: 'easy', tank: me.id, size: 1 + allies.length, mission: mode, seed,
+      siege: { gauge, front: mode }, front: { mode, gauge: power, map, lineup }, pool: TK.front.POOL.concat(lineup ? lineup.ids : []),
+      roster: { playerMod: me.mod, playerCamo: me.camo, foes: [], allies }
+    };
+  }
+  // 防衛線はどこまで耐えたか、侵攻戦は勝ち負けと落とした司令部の数で決める
+  const HOLD_PAR = 5;                              // この波数を耐えるとゲージは変わらない。超えた分だけ上がる
+  function frontFinish(B, info, guest) {
+    const st = K.state(), M = B.mission, hold = info.front === 'hold', before = front(info.front), level = info.gauge, win = B.state === 'win';
+    const zone = info.front === 'zone', waves = hold ? Math.max(0, M.wave - 1) : 0, done = hold || zone ? 0 : M.done || 0;
+    const mine = B.tanks.filter(t => t.team === 0), kills = mine.reduce((n, t) => n + (t.kills || 0), 0), dealt = mine.reduce((n, t) => n + (t.dealt || 0), 0);
+    const share = dealt / Math.max(1, mine.length / 4);
+    const me = B.player, fought = !!me && ((me.kills || 0) > 0 || (me.dealt || 0) > 0.2);      // 自分が戦っていなければ、勲章は出ない
+    const gain = !fought ? 0 : Math.round((hold ? waves * (7 + level / 25) + share / 3 : win ? 30 + level / 5 + share / 4 : (zone ? 10 : done * 8) + share / 4) * MEDAL_RATE);
+    let up = hold ? Math.max(-GAUGE.lose, Math.min(24, (waves - HOLD_PAR) * 4)) : win ? GAUGE.win : -GAUGE.lose, lower;
+    if (guest && up > 0 && before > level) { up = Math.max(1, Math.round(up * (1 - (before - level) / 100))); lower = level; }
+    st.fronts = Object.assign({}, st.fronts, { [info.front]: Math.max(0, Math.min(FRONT_MAX, before + up)) }); st.medals += gain;
+    // 連勝・連敗（防衛線は、ゲージが上がる波数まで耐えたら勝ち。戦っていない戦いは数えない）
+    let run = streak(info.front);
+    if (fought) {
+      const won = hold ? waves > HOLD_PAR : win;
+      run = won ? Math.max(0, run) + 1 : Math.min(0, run) - 1;
+      st.streak = Object.assign({}, st.streak, { [info.front]: run });
+    }
+    const crew = [];
+    for (const c of K.team()) {
+      const k = K.xpKey(K.rides(c)), lv0 = K.level(c), xp = D.XP.battle + (win ? D.XP.win : 0);
+      const own = B.tanks.find(t => t.team === 0 && t.crew === c.uid), n = own ? own.kills || 0 : 0, total = xp + n * (D.XP.kill || 0);
+      c[k] = (c[k] || 0) + total; c.battles++; c.kills = (c.kills || 0) + n;
+      crew.push({ name: c.name, gain: total, lv0, lv: K.level(c) });
+    }
+    if (!guest) {                                                // 追加の AI は部屋主のもの
+      const lv0 = fillLevel(), xp = D.XP.battle + (win ? D.XP.win : 0);
+      st.fillXp = (st.fillXp || 0) + xp;
+      crew.push({ name: '追加のAI（4両共通）', gain: xp, lv0, lv: fillLevel() });
+    }
+    K.save();
+    return { front: info.front, score: zone ? M.score.map(Math.floor) : null, waves, done, win, kills, dealt, gain, medals: st.medals, before, gauge: front(info.front), streak: run, lower, crew };
+  }
   const FIXED_BOSS = { 200: 'giant' };                   // 固定の難易度で、3波目が決まっているもの
   function makeWaves(g, stage, rand, fixed) {
     const pick = list => list[Math.floor(rand() * list.length)];
@@ -210,7 +283,7 @@ TK.siege = (function () {
       const n = Math.max(1, Math.floor(total / 3) + (w >= 3 - total % 3 ? 1 : 0));   // 余りは後の波へ
       // 列車は1戦に1本（2波目から）。輸送部隊は1戦に1回で、1波目か2波目。巨大要塞砲は3波目だけ
       const can = pool(tier(g), stage, g).filter(k => (!isTrain(k) || (!trains && w > 0)) && (k !== 'convoy' || (!convoys && w < 2)) && (k !== 'heli' || !helis) && (k !== 'flak' || !flaks) && (k !== 'panjan' || !pans) && (k !== 'goliath' || !golis) && (k !== 'giant' && k !== 'boss' || w === 2));
-      const drawn = pick(can.length ? can : ['tank']), kind = fixed && w === 2 && FIXED_BOSS[g] || drawn;
+      const drawn = pick((can.length ? can : ['tank']).flatMap(k => HALF_ODDS[k] ? [k] : [k, k])), kind = fixed && w === 2 && FIXED_BOSS[g] || drawn;
       const ids = [];
       let guards = 0;
       if (kind === 'heli') {
@@ -294,19 +367,16 @@ TK.siege = (function () {
   const lineUp = () => [{ who: 'player', uid: K.state().player }].concat(K.team().map(c => ({ who: c, uid: c.tank })));
   // 固定の難易度: そのゲージ以上の戦いに一度勝つと、いつでも遊べる（達人ゲージは動かない）
   const LEVELS = [100, 200, 300];
-  // 戦場を選んだとき（実在の駅前。field/city_gunma.js）。空ならおまかせ。やり直しでも同じ戦場になる
-  const PLACES = [['', 'おまかせ'], ['takasaki', '高崎駅西口'], ['isesaki', '伊勢崎駅南口']];
-  let where = '';
-  const place = v => { if (v !== undefined) where = PLACES.some(p => p[0] === v) ? v : ''; return where; };
+  const STATIONS = ['takasaki', 'isesaki'];      // 実在の駅前の戦場（field/city_gunma.js）
   const won = () => K.state().siegeWon || 0;
   function battleOpt(forced) {
     settle();
     const st = K.state(), team = K.team(), me = K.tankOf(st.player), seed = Math.floor(Math.random() * 1e9) + 1;
     let s = seed % 2147483646 + 1; const rand = () => (s = s * 48271 % 2147483647) / 2147483647; rand(); rand();
     const fixed = !!(forced && forced.level), level = fixed ? forced.level : st.gauge;
-    // おまかせ: 駅前の戦場（高崎・伊勢崎）の出る確率は、ほかの戦場の半分
-    const auto = () => { const list = STAGES.concat(STAGES, PLACES.slice(1).map(p => p[0])); return list[Math.floor(rand() * list.length)]; };
-    const stage = (forced && forced.stage) || where || auto();
+    // 戦場は毎回でたらめ。駅前の戦場（高崎・伊勢崎）の出る確率は、ほかの戦場の半分
+    const auto = () => { const list = STAGES.concat(STAGES, STATIONS); return list[Math.floor(rand() * list.length)]; };
+    const stage = (forced && forced.stage) || auto();
     let waves = makeWaves(level, stage, rand, fixed);
     if (TK.stock) waves = TK.stock.swapWaves(waves, seed);            // 一部の敵を、同じ時代で戦力の近い在庫の車両に置き換える
     return {
@@ -319,10 +389,11 @@ TK.siege = (function () {
       }
     };
   }
-  const begin = o => { if (o && o.fixed) return; K.state().siegeOpen = true; K.save(); };   // 固定の難易度は、途中で抜けても何も減らない
+  const begin = o => { if (o && (o.fixed || o.front)) return; K.state().siegeOpen = true; K.save(); };   // 固定の難易度は、途中で抜けても何も減らない
 
   // ---- 終わったら: 勲章とゲージ。仲間の経験値はキャンペーンと同じ
   function finish(B, info, guest) {
+    if (info && info.front) return frontFinish(B, info, guest);
     const st = K.state(), win = B.state === 'win', fixed = !!(info && info.fixed), before = fixed ? info.gauge : st.gauge, level = guest ? info.gauge : before,      // 通信のゲストは、戦った難易度（部屋主の達人ゲージ）で数える
       waves = B.mission.wave;
     let lower;                                     // 上がり幅を減らしたときの部屋の難易度
@@ -367,6 +438,6 @@ TK.siege = (function () {
     if (!g || !spent(g)) return 'リセットする強化がありません';
     st.medals += resetBack(g); delete g.mod; K.save(); return true;
   }
-  return { DOWN, downGain, lower, PLACES, place, RATE, exchange, exchangeOpen, BOSS, bossStats, claim, catchBase, LEVELS, won, ammoMax, spent, refund, resetBack, resetMods, needs, released, GAUGE, UPGRADES, BREAK_AT, pct, LEVEL_LIMIT, maxOf, move, costOf, priceOf, STAGES, COMPS, TIER_NAME, limited, medalShop, price, gauge, medals, tier, tierCap, trade, level, upgrade, makeWaves, mixAt, settle, battleOpt, begin, finish };
+  return { streak, FRONT_MAX, fillLevel, bossStats, tankFor, front, frontOpt, DOWN, downGain, lower, RATE, exchange, exchangeOpen, BOSS, bossStats, claim, catchBase, LEVELS, won, ammoMax, spent, refund, resetBack, resetMods, needs, released, GAUGE, UPGRADES, BREAK_AT, pct, LEVEL_LIMIT, maxOf, move, costOf, priceOf, STAGES, COMPS, TIER_NAME, limited, medalShop, price, gauge, medals, tier, tierCap, trade, level, upgrade, makeWaves, mixAt, settle, battleOpt, begin, finish };
 })();
 

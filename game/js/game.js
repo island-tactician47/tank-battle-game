@@ -252,7 +252,7 @@ TK.game = (function () {
   }
   let bannerT = 0, missionT = 0, nextTip = '';
   // 負けた理由（任務ごと）
-  const REASON = { lives: '残機がなくなった（3回やられた）', idle: '自分の砲弾が1発も当たっていない', lead: '隊長車がやられ、隊は撤退した', captured: '拠点を奪われた', absent: '拠点を守り切れなかった（拠点にいた時間が足りない）', convoy: 'トラックを2台失った', engineers: '工兵のトラックを失い、橋を落とせなかった', breach: '陣地を突破された', late: '時間切れ', surrounded: '退路を断たれ、包囲された', net: 'ホストとの通信が切れた' };
+  const REASON = { zones: '敵が地点の過半数を持ち続けた', points: '時間切れ。得点で負けた', overrun: '中央の拠点が占拠された', lives: '残機がなくなった（3回やられた）', idle: '自分の砲弾が1発も当たっていない', lead: '隊長車がやられ、隊は撤退した', captured: '拠点を奪われた', absent: '拠点を守り切れなかった（拠点にいた時間が足りない）', convoy: 'トラックを2台失った', engineers: '工兵のトラックを失い、橋を落とせなかった', breach: '陣地を突破された', late: '時間切れ', surrounded: '退路を断たれ、包囲された', net: 'ホストとの通信が切れた' };
   function banner(text, sec) { $('banner').textContent = text; $('banner').classList.add('show'); bannerT = sec; }
 
   // ------------------------------------------------ 開始と終了
@@ -315,15 +315,18 @@ TK.game = (function () {
     document.body.classList.add('playing');
     $('menu').hidden = true; $('camp').hidden = true; $('sandbox').hidden = true; $('hist').hidden = true; $('siege').hidden = true; $('net').hidden = true; $('result').hidden = true; $('pauseBox').hidden = true; $('volBox').hidden = true;
     $('myName').textContent = B.player.spec.name;
-    if (net) banner(net.title + (B.mission ? '　' + B.mission.goal : B.vsKind === 'vs-royale' ? '　最後の1両まで生き残れ' : '　敵チームを全滅させろ'), 3.2);
+    if (net) banner(net.title + (B.mission ? '　' + (TK.front.KINDS[B.mission.kind] ? TK.front.KINDS[B.mission.kind].short : B.mission.goal) : B.vsKind === 'vs-royale' ? '　最後の1両まで生き残れ' : '　敵チームを全滅させろ'), 3.2);
     else if (camp && camp.history && B.map) banner(TK.HISTORY[camp.history.battle].name + '　' + (B.mission && TK.hmap.data.banner || 'まず町を川まで取り返せ'), 3.6);   // 任務の全文は長いので出さない（説明画面にある）
     else if (camp && camp.history) banner(TK.HISTORY[camp.history.battle].name + '　' + B.mission.goal, 3.6);
+    else if (camp && camp.siege && camp.siege.front) banner(B.mission.name + '　' + TK.front.KINDS[B.mission.kind].short, 2.6);
     else if (camp && camp.siege) banner('迎撃戦　第1波: ' + camp.waves[0].name, 3.2);
     else if (camp) banner(TK.CAMPAIGN.STAGES[camp.campaign.stage].name + '　' + (B.mission ? B.mission.goal : '敵 ' + camp.roster.foes.length + ' 両を全滅させろ'), 3.2);
     else if (sel.mode === 'team') banner('敵チームを全滅させろ', 2.4);
     if (camp && camp.campaign) nextTip = TK.CAMPAIGN.STAGES[camp.campaign.stage].tip;   // 新しい敵が出る面は、続けて倒し方を1行
     $('mission').hidden = !B.mission; missionT = 0;
-    $('orders').hidden = !(camp && !isGuest() && camp.roster.allies.length); setOrder('follow', true);
+    const front = camp && camp.siege && camp.siege.front;
+    $('orders').hidden = !(camp && !isGuest() && camp.roster.allies.length); orderLabels(front);
+    setOrder(front ? 'auto' : 'follow', true);
     $('againBtn').textContent = net ? (net.role === 'host' && net.from ? { campaign: 'キャンペーンへ', siege: '迎撃戦の画面へ', history: '史実モードへ', sandbox: 'サンドボックスへ' }[net.from] : '部屋へ戻る') : camp ? (camp.history ? '史実モードへ' : camp.siege ? '迎撃戦の画面へ' : 'キャンペーンへ') : 'もう一度';
     C.lock();
   }
@@ -344,6 +347,7 @@ TK.game = (function () {
       net = null; camp = null; TK.net.session.endGame(); stop(); (ui || TK.netUI).open(); return;
     }
     const c = camp, was = running; camp = null; stop();
+    if (main && TK.netUI.inRoom()) { TK.netUI.open(); return; }      // 部屋にいる間は、トップではなく部屋の画面へ
     if (c && !main) (c.history ? TK.historyUI.open() : c.siege ? TK.siegeUI.open() : TK.campaignUI.open()); else if (was && !c && !main && sel.foes) TK.sandboxUI.open(); else { menu(); $('menu').hidden = false; }
   }
   function stop() { profileEnd(); if (scene) TK.dora.view(scene, { dora: null }); TK.landship.view(scene, { yamato: null });
@@ -361,7 +365,8 @@ TK.game = (function () {
   function result() {
     profileEnd();
     const win = B.state === 'win';
-    $('resTitle').textContent = win ? '勝利' : '敗北';
+    const held = B.mission && B.mission.kind === 'hold';
+    $('resTitle').textContent = held ? '防衛終了　第' + B.mission.wave + '波' : win ? '勝利' : '敗北';
     $('resTitle').className = win ? 'good' : 'bad';
     $('resText').textContent = '撃破 ' + B.kills + ' 両　／　' + Math.floor(B.time / 60) + '分' + Math.floor(B.time % 60) + '秒' + (B.mode === 'solo' ? '　／　第' + B.wave + 'ウェーブ' : '');
     if (camp && !campDone && B.reason !== 'net') {                        // キャンペーン: 報酬・昇進・仲間の成長
@@ -377,18 +382,56 @@ TK.game = (function () {
     A.engine(-1);
   }
 
+  // ------------------------------------------------ 防衛線・侵攻戦・陣取り戦: 画面の上端の編成（車種の印と、誰が落ちているか）
+  const MARK = {                                   // 20×20 の絵
+    tank: '<path d="M2 13h16l-2 4H4zM6 9h7v4H6zM12 10h7v2h-7z"/>',
+    spg: '<path d="M2 13h16l-2 4H4zM4 9h7v4H4zM9 10l8-7 1.5 1.5-8 7z"/>',
+    rocket: '<path d="M2 12h16v3H2zM3 9l11-6 3 4-11 6z"/><circle cx="5" cy="16.5" r="2"/><circle cx="15" cy="16.5" r="2"/>',
+    wheel: '<path d="M3 8h11l4 4v3H2v-3zM6 5h6v3H6zM11 6h8v1.5h-8z"/><circle cx="4.5" cy="16" r="2.2"/><circle cx="10" cy="16" r="2.2"/><circle cx="15.5" cy="16" r="2.2"/>',
+    gun: '<path d="M3 14h12l-1.5 3h-9zM5 10h6v4H5zM10 9l9-4 .6 1.3-9 4zM10 12l9-4 .6 1.3-9 4z"/>',
+    other: '<path d="M10 2l2.4 5.4 5.6.6-4.2 3.9 1.2 5.8L10 14.8 5 17.7l1.2-5.8L2 8l5.600-.6z"/>'
+  };
+  const MARK_NAME = { tank: '戦車', spg: '自走砲', rocket: 'ロケット', wheel: '装輪', gun: '機関銃', other: 'その他' };
+  const markOf = t => { const s = t.spec; return s.fly || s.boomer || s.fixed || s.foe === 'boss' ? 'other' : s.arty ? (s.arty.n ? 'rocket' : 'spg') : s.rapid ? 'gun' : s.wheels ? 'wheel' : 'tank'; };
+  const icon = k => '<svg viewBox="0 0 20 20">' + MARK[k] + '</svg>';
+  function roster() {
+    const M = B.mission, on = !!(M && TK.front.KINDS[M.kind]), el = $('count');
+    el.classList.toggle('roster', on);
+    if (!on) { el.dataset.k = ''; return false; }
+    const cell = t => '<i class="' + (t.dead ? 'down' : '') + (t.isPlayer ? ' me' : '') + (t.human && !t.isPlayer && t.team === 0 ? ' man' : '') + '" title="' + MARK_NAME[markOf(t)] + '">' + icon(markOf(t)) +
+      (t.dead ? '<b>' + (t.down > 0 ? Math.ceil(t.down) : '×') + '</b>' : '') + '</i>';
+    const side = n => B.tanks.filter(t => t.team === n && !t.hidden).sort((a, b) => a.nid - b.nid).map(cell).join('');
+    let mid, right;
+    if (M.kind === 'zone') { mid = '<span><em class="good">' + Math.floor(M.score[0]) + '</em>:<em class="bad">' + Math.floor(M.score[1]) + '</em></span>'; right = '<span class="foe">' + side(1) + '</span>'; }
+    else { mid = ''; right = '<span class="bad">敵 ' + ((B.alive || [0, 0])[1]) + (B.lives != null && !B.endless ? '　<b>残機 ' + B.lives + '</b>' : '') + '</span>'; }
+    const html = '<span class="ally">' + side(0) + '</span>' + mid + right;
+    if (el.dataset.k !== html || !el.querySelector('.ally')) { el.dataset.k = html; el.innerHTML = html; }
+    return true;
+  }
+  // 出撃前の画面に出す、印の見方
+  const legend = () => '<p class="dim legend">' + Object.keys(MARK).map(k => icon(k) + MARK_NAME[k]).join('　') + '</p>';
+
   // ------------------------------------------------ キャンペーンの仲間への命令（ボタンと 1・2・3 キー）
   function setOrder(kind, quiet) {
     if (!TK.squad.ORDERS[kind]) return;
     if (B.state === 'fight' && B.lead) TK.squad.order(kind);
     for (const b of $('orders').children) b.classList.toggle('on', b.dataset.o === kind);
-    if (!quiet) banner('命令: ' + TK.squad.ORDERS[kind], 1.2);
+    const b = [...$('orders').children].find(x => x.dataset.o === kind);
+    if (!quiet) banner('命令: ' + (b ? b.firstChild.textContent : TK.squad.ORDERS[kind]), 1.2);
+  }
+  // 命令のボタン。防衛線・侵攻戦・陣取り戦は「おまかせ／集合／攻撃／防衛」、ほかは「続け／待て／突撃」
+  let orderKeys = ['follow', 'hold', 'charge'];
+  function orderLabels(front) {
+    orderKeys = front ? ['auto', 'follow', 'charge', 'hold'] : ['follow', 'hold', 'charge'];
+    const names = front ? { auto: 'おまかせ', follow: '集合', charge: '攻撃', hold: front === 'assault' ? '待て' : '防衛' } : TK.squad.ORDERS;
+    for (const b of [...$('orders').children]) b.hidden = !orderKeys.includes(b.dataset.o);
+    orderKeys.forEach((k, i) => { const b = $('orders').querySelector('[data-o=' + k + ']'); b.innerHTML = names[k] + '<small>' + (i + 1) + '</small>'; $('orders').appendChild(b); });
   }
   function orders() {
     for (const b of $('orders').children) b.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); setOrder(b.dataset.o); });
     addEventListener('keydown', e => {
       if (!camp || !running || paused || $('orders').hidden) return;
-      const k = { Digit1: 'follow', Digit2: 'hold', Digit3: 'charge' }[e.code];
+      const k = orderKeys[['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code)];
       if (k) setOrder(k);
     });
   }
@@ -618,8 +661,10 @@ TK.game = (function () {
     $('hpText').textContent = p.hp + ' / ' + p.spec.hp;
     squadHud(p);
     const alive = B.alive || [1, 1];
+    if (!roster()) {
     $('count').innerHTML = B.rules ? B.rules.hud(B) : B.mode === 'team' ? '<b class="good">味方 ' + alive[0] + '</b>　<b class="bad">敵 ' + alive[1] + '</b>' : 'ウェーブ ' + B.wave + '/' + B.waves + '　<b class="bad">敵 ' + alive[1] + '</b>　撃破 ' + B.kills;
-    if (B.lives != null) $('count').innerHTML += '　<b>残機 ' + B.lives + '</b>';
+    if (B.lives != null && !B.endless) $('count').innerHTML += '　<b>残機 ' + B.lives + '</b>';
+    }
     const load = 1 - p.reload / p.reloadMax;
     $('fire').style.setProperty('--load', (load * 360) + 'deg');
     $('fire').classList.toggle('ready', p.reload <= 0);
@@ -687,6 +732,12 @@ TK.game = (function () {
       else { mini.moveTo(0, -5); mini.lineTo(3.5, 4); mini.lineTo(-3.5, 4); }
       mini.fill(); mini.restore();
     }
+    // 自走砲の上からの視点: 狙っている所を、自分からの線と着弾の円で出す（色は地面の円と同じ）
+    if (topAiming() && top) {
+      const nk = p.nukeLeft > 0 && p.input.he, r = nk ? TK.NUKE.r : p.spec.arty.hr + (p.spec.arty.spread || 0), x = X(top.x), y = Y(top.z);
+      mini.strokeStyle = 'rgba(255,255,255,.6)'; mini.beginPath(); mini.moveTo(X(p.pos.x), Y(p.pos.z)); mini.lineTo(x, y); mini.stroke();
+      mini.strokeStyle = (p.off || 0) > 0.2 ? '#ff5040' : '#6fff8a'; mini.lineWidth = 2.5; mini.beginPath(); mini.arc(x, y, Math.max(6, r * s), 0, Math.PI * 2); mini.stroke(); mini.lineWidth = 1;
+    }
     mini.restore();
   }
 
@@ -695,11 +746,11 @@ TK.game = (function () {
     const at = new V3(a.x, W.height(a.x, a.z), a.z), rnd = k => (Math.random() - 0.5) * k;
     const up = (y, r) => new V3(at.x + rnd(r), at.y + y, at.z + rnd(r));
     const flash = document.createElement('div');
-    flash.style.cssText = 'position:fixed;inset:0;background:#fff;pointer-events:none;z-index:30;opacity:1;transition:opacity 2.2s ease-in';
+    flash.style.cssText = 'position:fixed;inset:0;background:#ffe9c0;pointer-events:none;z-index:30;opacity:.35;transition:opacity 1s ease-out';
     document.body.appendChild(flash);
-    setTimeout(() => { flash.style.opacity = '0'; }, 180); setTimeout(() => flash.remove(), 2600);
-    FX.burst(at.clone(), 20);
-    for (let i = 0; i < 26; i++) FX.puff(up(10, 40), i % 3 ? 0xffa030 : 0xfff0c0, 36 + Math.random() * 20, 1 + Math.random(), new V3(rnd(12), 8 + Math.random() * 8, rnd(12)), { opacity: 0.95, grow: 1.5 });      // 火の玉
+    setTimeout(() => { flash.style.opacity = '0'; }, 80); setTimeout(() => flash.remove(), 1300);
+    FX.burst(at.clone(), 8);
+    for (let i = 0; i < 26; i++) FX.puff(up(10, 40), i % 3 ? 0xe07818 : 0xffb040, 36 + Math.random() * 20, 1 + Math.random(), new V3(rnd(12), 8 + Math.random() * 8, rnd(12)), { opacity: 0.95, grow: 1.5 });      // 火の玉
     for (let i = 0; i < 40; i++) FX.puff(up(i * 2.6, 12), 0x6a5c4c, 17 + Math.random() * 8, 6 + Math.random() * 2, new V3(rnd(2), 3 + Math.random() * 2, rnd(2)), { opacity: 0.85, grow: 1.5 });                      // 柄
     for (let i = 0; i < 60; i++) { const q = Math.random() * Math.PI * 2, d = Math.random() * 50; FX.puff(new V3(at.x + Math.cos(q) * d, at.y + 108 + rnd(22), at.z + Math.sin(q) * d), i % 4 ? 0x4a4038 : 0xd87828, 30 + Math.random() * 16, 6 + Math.random() * 2, new V3(Math.cos(q) * 5, 3, Math.sin(q) * 5), { opacity: 0.85, grow: 1.6 }); }   // 傘
     for (let i = 0; i < 48; i++) { const q = i / 48 * Math.PI * 2; FX.puff(new V3(at.x + Math.cos(q) * 8, at.y + 2, at.z + Math.sin(q) * 8), 0xb8a888, 8, 2.2, new V3(Math.cos(q) * 30, 0.5, Math.sin(q) * 30), { opacity: 0.6, grow: 2 }); }   // 地を走る衝撃波
@@ -807,12 +858,12 @@ TK.game = (function () {
     if (playing && show) { dropShow(); show = null; showId = ''; showStage = ''; }
   }
 
-  return {
-    init, start, toMenu, pause, sel,
+  return { markLegend: legend,
+    init, start, toMenu, quit: () => toMenu(!!net || TK.netUI.inRoom()), pause, sel,
     cancelNet: () => { netWaiting++; }, keep: () => { if (net) keepResult(); },      // keep: 次の出撃が届く前に、決着した戦いの記録を残す
     // メニューの大きいボタン
     go() { TK.campaignUI.open(); },
-    again() { keepResult(); if (net) toMenu(); else if (camp && campDone) toMenu(); else start(camp && camp.siege ? TK.siege.battleOpt(camp.siege.fixed ? { level: camp.siege.gauge } : undefined) : camp || undefined); },      // 迎撃戦のやり直しは負けに数えて編成も引き直す
+    again() { keepResult(); if (net) toMenu(); else if (camp && campDone) toMenu(); else start(camp && camp.siege && camp.siege.front ? TK.siege.frontOpt(camp.siege.front) : camp && camp.siege ? TK.siege.battleOpt(camp.siege.fixed ? { level: camp.siege.gauge } : undefined) : camp || undefined); },      // 迎撃戦のやり直しは負けに数えて編成も引き直す
     profile(open) { if (open) $('profBody').innerHTML = TK.profile.view(); $('profBox').hidden = !open; },
     volume(open) {
       for (const i of document.querySelectorAll('#volBox input')) {

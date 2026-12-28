@@ -202,7 +202,8 @@ TK.missions = (function () {
   const inZone = (t, z) => !t.dead && Math.hypot(t.pos.x - z.x, t.pos.z - z.z) < z.r;
   // 道沿いの x（草原・森は土の道、ほかはゆるい曲線）
   const routeX = z => TK.world.pathX(z);
-  const halfFor = kind => kind === 'sweep' ? SWEEP.half : kind === 'battery' ? BATTERY.half : kind === 'fortress' ? FORT.half : kind === 'flagship' || kind === 'capture' ? BIG : kind === 'ratte' ? 300 : kind === 'dora' ? 240 : kind === 'yamato' ? 400 : 200;
+  const isFront = kind => !!TK.front.KINDS[kind];
+  const halfFor = (kind, opt) => isFront(kind) ? TK.front.halfFor(kind, opt) : kind === 'sweep' ? SWEEP.half : kind === 'battery' ? BATTERY.half : kind === 'fortress' ? FORT.half : kind === 'flagship' || kind === 'capture' ? BIG : kind === 'ratte' ? 300 : kind === 'dora' ? 240 : kind === 'yamato' ? 400 : 200;
   // この面で出る敵の数（base は面の顔ぶれの数。stage はキャンペーンの面の番号、史実モードは undefined）
   function enemyCount(kind, stage, base) {
     if (stage === undefined) return base;                        // 史実モードは史実の顔ぶれのまま
@@ -221,10 +222,12 @@ TK.missions = (function () {
   function longReach(t) { t.spec = Object.assign({}, t.spec, { arty: Object.assign({}, t.spec.arty, { max: FORT.reach }) }); }
   function start(b, opt, a) {
     B = b; api = a;
-    const kind = KINDS[opt.mission] ? opt.mission : 'destroy';
+    Object.assign(KINDS, TK.front.KINDS);
+    const kind = KINDS[opt.mission] || TK.front.KINDS[opt.mission] ? opt.mission : 'destroy';
     M = B.mission = { kind, name: KINDS[kind].name, goal: KINDS[kind].goal, t: 0, limit: LIMIT[kind] || 0 };
     const crew = B.tanks.filter(t => t.team === 0), lead = B.lead, rand = api.rand;
     if (kind === 'bridge' || kind === 'field') { TK.scenario.start(B, api, M, opt); api.emit('mission', M); return M; }   // 史実の固定地図の戦い（history/scenario.js）
+    if (isFront(kind)) { TK.front.start(B, api, M, opt); api.emit('mission', M); return M; }
     if (kind === 'dora') { TK.dora.start(B, api, M); return; }
     if (kind === 'yamato') { M.items = []; TK.landship.start(B, api, M); api.emit('mission', M); return; }
     // 敵を足す（先頭の1両＝いちばん強い車両は増やさない）
@@ -383,6 +386,7 @@ TK.missions = (function () {
 
   function update(dt) {
     if (M.kind === 'bridge' || M.kind === 'field') { if (B.state === 'fight') TK.scenario.update(dt); return; }
+    if (isFront(M.kind)) { TK.front.update(dt); return; }
     if (M.kind === 'dora') { M.t += dt; TK.dora.update(dt); return; }
     if (M.kind === 'yamato') { M.t += dt; TK.landship.update(dt); return; }
     if (!M || B.state !== 'fight') return;
@@ -504,6 +508,7 @@ TK.missions = (function () {
     const lead = B.lead;
     if (B.lives == null && lead && lead.dead) return { state: 'lose', reason: 'lead' };
     if (!alive[0]) return { state: 'lose', reason: '' };
+    if (isFront(M.kind)) return TK.front.judge();
     const allDead = !alive[1];
     switch (M.kind) {
       case 'dora': return TK.dora.judge();
@@ -553,6 +558,7 @@ TK.missions = (function () {
   // 画面の一行: いまの目標と進み具合
   function status() {
     if (!M) return '';
+    if (isFront(M.kind)) return TK.front.status();
     const lead = B.lead;
     switch (M.kind) {
       case 'dora': return TK.dora.status();
@@ -611,6 +617,7 @@ TK.missions = (function () {
   // 確認スクリプトで自分の車両も AI が動かすときの行き先（人が遊ぶときは使わない）
   function botGoal(t) {
     if (!M) return;
+    if (isFront(M.kind)) return TK.front.botGoal(t);
     const ai = t.ai, set = (x, z) => ai.goal.set(x, 0, z);
     if (M.kind === 'bridge' || M.kind === 'field') { TK.scenario.botGoal(t); ai.free = true; return; }
     if (M.kind === 'defend') set(M.zone.x + (t.ai.side * 8), M.zone.z + 6);

@@ -30,7 +30,7 @@ TK.missionView = (function () {
   // 要塞の壁: コンクリートの区切りと、上の胸壁。2026-12-25 コンクリートの模様・銃眼・壁の前の対戦車障害物・鉄条網・砲撃の穴を足した（見た目だけ。当たり判定は変えない）
   function walls(list) {
     const W = TK.world, tex = TK.fieldTex.concrete();
-    const mat = new THREE.MeshStandardMaterial({ color: lin(0x9a968a), map: tex, roughness: 1 }), cap = new THREE.MeshStandardMaterial({ color: lin(0x7a766a), map: tex, roughness: 1 });
+    const mat = new THREE.MeshStandardMaterial({ color: lin(M.wallColor || 0x9a968a), map: tex, roughness: 1 }), cap = new THREE.MeshStandardMaterial({ color: lin(M.wallColor || 0x9a968a).multiplyScalar(0.7), map: tex, roughness: 1 });
     const dark = new THREE.MeshBasicMaterial({ color: 0x0c0b0a }), steel = new THREE.MeshStandardMaterial({ color: lin(0x4a4540), roughness: 0.8, metalness: 0.3 });
     const front = new Map();                                           // 壁ごとに、攻め手（z が小さい側）の面
     for (const o of list) {
@@ -99,6 +99,7 @@ TK.missionView = (function () {
     };
     put();
   }
+  let marks = [];
   function attach(sc, m) {
     detach(); scene = sc; M = m; flags = [];
     group = new THREE.Group(); scene.add(group);
@@ -108,6 +109,8 @@ TK.missionView = (function () {
     if (M.kind === 'recon') { for (const p of M.points) { ring(p.x, p.z, p.r, 0x49b6ff); flags.push(flag(p.x, p.z, 0x49b6ff)); } }
     if (M.kind === 'capture') for (const p of M.points) { ring(p.x, p.z, p.r, 0xe8b53a); flags.push(flag(p.x, p.z, 0xe8b53a)); }
     if (M.walls) walls(M.walls);
+    marks = M.kind === 'zone' ? M.points.map(p => { const r = ring(p.x, p.z, p.r, 0xdddddd); return [r, group.children[group.children.length - 1], flag(p.x, p.z, 0xdddddd).userData.cloth]; }) : [];
+    if (M.kind === 'hold') { ring(M.zone.x, M.zone.z, M.zone.r, 0xe8b53a); flags.push(flag(0, 0, 0xe8b53a)); }
     if (M.kind === 'withdraw') ring(M.exit.x, M.exit.z, M.exit.r, 0x6fe35a);
     if (M.kind === 'escort') {
       ring(TK.world.pathX(178), 178, 16, 0x6fe35a);                            // 到着地点
@@ -134,6 +137,7 @@ TK.missionView = (function () {
       for (const it of M.items) { let g = items.get(it); if (!g) items.set(it, g = itemMesh(it)); g.userData.body.rotation.y = performance.now() / 600; g.position.set(it.x, TK.world.height(it.x, it.z), it.z); }
       for (const [it, g] of items) if (!M.items.includes(it)) { drop(g); items.delete(it); }
     }
+    if (M.kind === 'zone') M.points.forEach((p, i) => { const c = lin(p.owner === 0 ? 0x49b6ff : p.owner === 1 ? 0xff5540 : 0xdddddd); if (marks[i]) for (const m of marks[i]) m.material.color.copy(c); });
     if (M.kind === 'recon' || M.kind === 'capture') M.points.forEach((p, i) => { if (p.done && flags[i]) flags[i].userData.cloth.material.color.copy(lin(0x6fe35a)); });
   }
   function detach() {

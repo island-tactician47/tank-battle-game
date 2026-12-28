@@ -33,6 +33,18 @@ TK.STAGES = {
   gulf: { name: '砂嵐の砂漠', hidden: 1, sky: 0xc4a877, fog: [70, 420], sun: 0xf2d9a4, low: 0xb09058, high: 0xcfb27a, rock: 0x93764f, amp: 2, rocks: 0, trees: 0, leaf: 0, ground: 'sand', grass: 0 },
   // 41面（要塞）専用。壁は任務の側で置くので、岩も木も無い平らな地面
   fortress_field: { name: '要塞地帯', hidden: 1, sky: 0x9aa9b8, fog: [260, 1000], sun: 0xf2ead8, low: 0x5a5c3c, high: 0x7a7250, rock: 0x6c675c, amp: 0.5, rocks: 0, trees: 0, leaf: 0, ground: 'dirt', grass: 900 },
+  // 防衛線・侵攻戦専用。壁は任務の側で置く（mission/front.js）
+  hold_field: { name: '防衛線の要塞', hidden: 1, sky: 0x9fb0bf, fog: [220, 800], sun: 0xf4ead4, low: 0x585a3a, high: 0x7a7250, rock: 0x6c675c, amp: 0.6, rocks: 0, trees: 0, leaf: 0, ground: 'dirt', grass: 700 },
+  assault_field: { name: '侵攻の回廊', hidden: 1, sky: 0xa8a9ae, fog: [220, 800], sun: 0xf2e6cc, low: 0x56503a, high: 0x776a4c, rock: 0x6c675c, amp: 0.5, rocks: 0, trees: 0, leaf: 0, ground: 'dirt', grass: 500 },
+  // 陣取り戦の8つの戦場。壁と地点は mission/front_maps.js
+  zone1: { name: '三本の回廊', hidden: 1, sky: 0x9fbbd2, fog: [240, 900], sun: 0xf6ecd6, low: 0x495f30, high: 0x76764a, rock: 0x7d796c, amp: 1.2, rocks: 6, trees: 110, leaf: 0x3d5a26, ground: 'grass', grass: 1600 },
+  zone2: { name: '中央砦', hidden: 1, sky: 0xd9c9a4, fog: [240, 900], sun: 0xffe9bc, low: 0xb39460, high: 0xd6bb82, rock: 0x93764f, amp: 1.2, rocks: 16, trees: 0, leaf: 0, ground: 'sand', grass: 0, track: 0x6e5a3c },
+  zone3: { name: '横三段の防壁', hidden: 1, sky: 0xbfcbd6, fog: [200, 760], sun: 0xe8eefc, low: 0xcfd6de, high: 0xf2f5f8, rock: 0x6f737a, amp: 1.2, rocks: 8, trees: 80, leaf: 0x34493c, ground: 'snow', snowy: 1, grass: 0 },
+  zone4: { name: '環状要塞', hidden: 1, sky: 0xc9b193, fog: [200, 760], sun: 0xffd9a0, low: 0x6a5430, high: 0x947040, rock: 0x77695a, amp: 1.2, rocks: 4, trees: 170, leaf: 0xa8521c, leaf2: 0xc4861e, ground: 'forest', grass: 1100 },
+  zone5: { name: '互い違いの門', hidden: 1, sky: 0x8d8296, fog: [150, 620], sun: 0xffb884, low: 0x45503a, high: 0x62603e, rock: 0x5d5a52, amp: 1.0, rocks: 4, trees: 60, leaf: 0x4b5a30, ground: 'mud', grass: 1200, reeds: 500, dead: 1 },
+  zone6: { name: '廃墟の街区', hidden: 1, sky: 0x8f8a84, fog: [160, 640], sun: 0xd8d4cc, low: 0x55524c, high: 0x66625a, rock: 0x6c675c, amp: 0.4, rocks: 22, trees: 30, leaf: 0x3a3a2c, ground: 'dirt', grass: 100, dead: 1 },
+  zone7: { name: '分断の長城', hidden: 1, sky: 0xd7a98a, fog: [240, 900], sun: 0xffc890, low: 0x7a4a32, high: 0xa06c46, rock: 0x6e4a38, amp: 1.6, rocks: 24, trees: 14, leaf: 0x58602c, ground: 'dirt', grass: 500 },
+  zone8: { name: '中央広場と側廊', hidden: 1, sky: 0xa9d0ea, fog: [260, 950], sun: 0xfff4e2, low: 0x5c7a34, high: 0x86a04c, rock: 0x8a867a, amp: 1.0, rocks: 3, trees: 130, leaf: 0xe6a0b4, leaf2: 0xf4c8d4, ground: 'grass', grass: 2000 },
   // 42面（陸上大和）専用の荒野
   yamato_field: { name: '決戦の荒野', hidden: 1, sky: 0x9db0c2, fog: [320, 1300], sun: 0xf6ead2, low: 0x5b5a36, high: 0x7d7450, rock: 0x6c675c, amp: 0.5, rocks: 0, trees: 0, leaf: 0, ground: 'dirt', grass: 500 },
 };

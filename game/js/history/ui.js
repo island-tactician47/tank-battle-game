@@ -29,6 +29,7 @@ TK.historyUI = (function () {
   function close() { $('hist').hidden = true; TK.teamUI.reset(); }
 
   function draw() {
+    TK.netUI.backLabel('hist');
     const s = H.state(), rec = s.rec, gift = TK.byId[H.GIFT].name;
     let h = '<div class="cCols"><div class="cList">', era = '';
     const main = H.main().length, got = TK.campaign.state().garage.some(g => g.id === H.GIFT2);      // 後半の報酬は、もらうまで名前を伏せる
@@ -71,7 +72,7 @@ TK.historyUI = (function () {
     if (TK.teamUI.ACTS.includes(a)) top = TK.teamUI.act(a, v, $('hist')).top;
     else if (a === 'pick') pick = +v;
     else if (a === 'go') { const o = H.battleOpt(pick); if (!o) return; close(); TK.game.start(o); return; }
-    else if (a === 'menu') { close(); TK.game.toMenu(); return; }
+    else if (a === 'menu') { close(); if (TK.netUI.inRoom()) TK.netUI.open(); else TK.game.toMenu(); return; }
     else if (a === 'reset') TK.ask('史実モードの記録を消しますか？（受け取った報酬は残り、二度はもらえません）', '消す', () => { H.reset(); pick = 0; draw(); });
     draw();
     if (top >= 0) $('hist').scrollTop = top;
