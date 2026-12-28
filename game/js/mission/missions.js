@@ -46,7 +46,8 @@ TK.missions = (function () {
   // 敵の出る場所: 自分を中心に7列に広げ、奥へ重ねる。端に寄せられて目の前に出る向きは、回して選び直す
   function siegeSpot(id, i, base) {
     const lead = B.lead, H = TK.world.HALF - 20, clampH = v => Math.max(-H, Math.min(H, v)), spec = TK.byId[id];
-    const a = base + (i % 7 - 3) * 0.32, d = spec.barrage ? 115 : SIEGE.spawn + (spec.arty || spec.fixed ? 20 : 0) + Math.floor(i / 7) * 14;
+    // 実在の駅前は、奥まで探しに行かなくて済むように近くに出す
+    const a = base + (i % 7 - 3) * 0.32, d = spec.barrage ? 115 : TK.world.roadSpot(lead.pos.x, lead.pos.z, 4) ? SIEGE.near + 5 : SIEGE.spawn + (spec.arty || spec.fixed ? 20 : 0) + Math.floor(i / 7) * 14;
     let x, z, best = -1;
     for (let k = 0; k < 8 && best < SIEGE.near; k++) {
       const q = a + k * Math.PI / 4, px = clampH(lead.pos.x + Math.sin(q) * d), pz = clampH(lead.pos.z + Math.cos(q) * d), far = Math.hypot(px - lead.pos.x, pz - lead.pos.z);
@@ -183,6 +184,8 @@ TK.missions = (function () {
     // 迎撃戦は spawnAt（combat.js）と同じ探し方。ほかの任務は、狙った場所からずらしすぎない
     const siege = M.kind === 'siege', r = siege ? Math.max(4, t.radius) : 4, lead = B.lead;
     const taken = (a, b) => B.tanks.some(o => o !== t && Math.hypot(o.pos.x - a, o.pos.z - b) < 8) || siege && t.team === 1 && !!lead && Math.hypot(lead.pos.x - a, lead.pos.z - b) < 100;
+    const road = siege && t.team === 1 && !t.convoy && !t.spec.fly && !t.spec.fixed && !t.spec.rail && !t.spec.scale && W.roadSpot(x, z, r, (a, b) => !taken(a, b));
+    if (road) [px, pz] = road;
     for (let i = 0; i < (siege ? 120 : 40) && (W.blocked(px, pz, r) || taken(px, pz)); i++) { const k = siege ? 1 + Math.max(0, i - 10) / 30 : 1; px = x + (rand() - 0.5) * 30 * k; pz = z + (rand() - 0.5) * 20 * k; }
     if (siege && (W.blocked(px, pz, r) || taken(px, pz))) [px, pz] = W.freeSpot(px, pz, r, (a, b) => !taken(a, b));
     t.pos.set(px, W.height(px, pz), pz); t.heading = heading; t.v = 0;

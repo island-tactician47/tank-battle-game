@@ -204,6 +204,17 @@ TK.world = (function () {
     return any || [fit(x), fit(z)];
   }
 
+  // 実在の駅前: 狙った場所にいちばん近い広い道（幅8m以上）の上。置けなければ null（ほかの戦場も null）
+  function roadSpot(x, z, r, ok) {
+    if (!city || !stage.cityMap) return null;
+    let best = null, near = 1e9;
+    for (const q of city.roads) {
+      const d = Math.hypot(q.x - x, q.z - z);
+      if (q.hx >= 3.9 && d < near && Math.abs(q.x) < HALF - 4 - r && Math.abs(q.z) < HALF - 4 - r && !blocked(q.x, q.z, r) && (!ok || ok(q.x, q.z))) { near = d; best = [q.x, q.z]; }
+    }
+    return best;
+  }
+
   // ------------------------------------------------ 表示
   let group = null, treeMesh = null, debrisMat = null;
   // なめらかな乱れ（0〜1）。地面のまだら・草の色むらに使う。戦場ごとに ph でずらす
@@ -442,5 +453,5 @@ TK.world = (function () {
     trees = trees.filter(t => Math.abs(t.z - z) > w + 1);
   }
 
-  return { addCover, removeCover, breakIt, clearBand, get HALF() { return HALF; }, WATER, generate, build, height, slow, onRoad, pathX, rayObstacles, rayGround, rayWorld, rayShell, rayTrees, pierce, pushOut, blocked, freeSpot, crush, get stage() { return stage; }, get obstacles() { return obstacles; } };
+  return { addCover, removeCover, breakIt, clearBand, get HALF() { return HALF; }, WATER, generate, build, height, slow, onRoad, pathX, roadSpot, rayObstacles, rayGround, rayWorld, rayShell, rayTrees, pierce, pushOut, blocked, freeSpot, crush, get stage() { return stage; }, get obstacles() { return obstacles; } };
 })();

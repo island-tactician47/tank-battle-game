@@ -317,13 +317,17 @@ TK.siege = (function () {
   function finish(B, info, guest) {
     const st = K.state(), win = B.state === 'win', fixed = !!(info && info.fixed), before = fixed ? info.gauge : st.gauge, level = guest ? info.gauge : before,      // 通信のゲストは、戦った難易度（部屋主の達人ゲージ）で数える
       waves = B.mission.wave;
+    let lower;                                     // 上がり幅を減らしたときの部屋の難易度
     const mine = B.tanks.filter(t => t.team === 0 && t.crew);
     const kills = mine.reduce((n, t) => n + (t.kills || 0), 0);
     const dealt = mine.reduce((n, t) => n + (t.dealt || 0), 0);      // 勲章の撃破の分は与ダメージ（敵1両を削り切って1）
     const gain = B.reason === 'idle' ? 0 : Math.round((win ? 10 + level / 10 + dealt / 2 : 5 + waves * 3 + dealt / 4) * MEDAL_RATE);    // 当てずに終わったら0
     st.medals += gain;
     if (!fixed) {
-      st.gauge = Math.max(0, Math.min(GAUGE.max, before + (win ? GAUGE.win : -GAUGE.lose)));
+      // 自分より低い難易度の部屋で勝ったゲストは、差に応じて上がり幅を減らす（差0で満額、差100以上で1）
+      const up = guest ? Math.max(1, Math.round(GAUGE.win * (1 - Math.max(0, before - level) / 100))) : GAUGE.win;
+      if (win && up < GAUGE.win) lower = level;
+      st.gauge = Math.max(0, Math.min(GAUGE.max, before + (win ? up : -GAUGE.lose)));
       if (!guest) st.siegeOpen = false;
       if (win) st.siegeWon = Math.max(won(), level);
     }
@@ -342,7 +346,7 @@ TK.siege = (function () {
     }
     K.save();
     const gift = win && !fixed && claim();
-    return { gift, win, kills, dealt, waves, gain, medals: st.medals, fixed, before, gauge: st.gauge, crew };
+    return { lower, gift, win, kills, dealt, waves, gain, medals: st.medals, fixed, before, gauge: st.gauge, crew };
   }
 
   // 改造に使った勲章の合計と、売ったときに戻る数（半分・端数は切り捨て）
