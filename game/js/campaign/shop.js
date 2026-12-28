@@ -9,14 +9,13 @@ TK.SHOP = (function () {
   const TABS = [['jp', '日本'], ['us', 'アメリカ'], ['su', 'ソ連'], ['de', 'ドイツ'], ['uk', 'イギリス'], ['fr', 'フランス'], ['etc', 'その他']];
   // [役割, 車両の id（型違いを空白で区切る）]
   const CARDS = {
-    jp: [['均衡', 'chiha'], ['機動', 'hago'], ['均衡', 'type89'], ['機動', 'type94 teke'], ['均衡', 'chinu chito'], ['均衡', 't61'], ['均衡', 't74'], ['均衡', 't90jp'], ['均衡', 't10']],
-    us: [['機動', 'm3stuart'], ['機動', 'm24'], ['均衡', 'm4 m4a3e8'], ['駆逐', 'm10 m36'], ['駆逐', 'm18'], ['装甲', 'm26'], ['均衡', 'm48 m60'], ['均衡', 'm1a1 m1a2'], ['火力', 'm3a2'], ['駆逐', 'm901']],
-    su: [['機動', 'bt5 bt7'], ['均衡', 't26'], ['装甲', 't70'], ['均衡', 't34_76 t34'], ['駆逐', 'su76'], ['駆逐', 'su100'], ['火力', 'su152'], ['装甲', 'kv1'], ['装甲', 't35'], ['火力', 'tsar'], ['装甲', 'obj279'], ['火力', 'kv2'], ['装甲', 'is2 is3'],
-      ['均衡', 't54 t55'], ['均衡', 't62'], ['火力', 'bmp1'], ['防御', 'zsu234'], ['均衡', 't72'], ['装甲', 't64 t80'], ['均衡', 't90 t90m'], ['駆逐', 'brdm_at']],
-    de: [['均衡', 'pz3'], ['均衡', 'pz4h'], ['駆逐', 'stug3 hetzer'], ['駆逐', 'nashorn'], ['火力', 'panther'], ['駆逐', 'jagdpanther'], ['装甲', 'tiger tiger2'], ['装甲', 'maus'], ['機動', 'kugel'], ['機動', 'leo1'], ['均衡', 'leo2a4 leo2']],
-    uk: [['装甲', 'churchill'], ['機動', 'cromwell comet'], ['火力', 'firefly'], ['均衡', 'centurion shot'], ['装甲', 'chieftain'], ['装甲', 'chally1 cr2']],
-    fr: [['均衡', 's35'], ['機動', 'amx13'], ['機動', 'amx30'], ['均衡', 'leclerc']],
-    etc: [['均衡', 'k2'], ['均衡', 'ariete'], ['均衡', 'type96 ztz99'], ['装甲', 'merkava4']]
+    jp: [['均衡', 'chiha'], ['機動', 'hago'], ['均衡', 'type89'], ['機動', 'type94 teke'], ['均衡', 'chinu chito'], ['均衡', 'chiri'], ['駆逐', 'hori'], ['均衡', 't61'], ['均衡', 't74'], ['均衡', 't90jp'], ['均衡', 't10']],
+    us: [['機動', 'm3stuart'], ['機動', 'm24'], ['均衡', 'm4 m4a3e8'], ['駆逐', 'm10 m36'], ['駆逐', 'm18'], ['装甲', 'm6a1'], ['装甲', 'm26 spershing'], ['駆逐', 't95'], ['均衡', 'm46'], ['装甲', 't29 t30'], ['均衡', 'm48 m60'], ['均衡', 'm1a1 m1a2'], ['均衡', 'abramsx'], ['機動', 'booker'], ['火力', 'm3a2'], ['駆逐', 'm901']],
+    su: [['機動', 'bt5 bt7'], ['均衡', 't26'], ['装甲', 't70'], ['均衡', 't34_76 t34'], ['均衡', 't44'], ['駆逐', 'su76'], ['駆逐', 'su100'], ['火力', 'su152'], ['装甲', 'kv1'], ['装甲', 't35'], ['装甲', 'smk'], ['火力', 'tsar'], ['装甲', 'obj279'], ['火力', 'kv2'], ['装甲', 'is2 is3'], ['装甲', 'is7'], ['駆逐', 'it1'], ['均衡', 't54 t55'], ['均衡', 't62'], ['火力', 'bmp1'], ['防御', 'zsu234'], ['均衡', 't72'], ['装甲', 't64 t80'], ['均衡', 't90 t90m'], ['駆逐', 'brdm_at']],
+    de: [['均衡', 'pz3'], ['均衡', 'pz4h'], ['駆逐', 'stug3 hetzer'], ['駆逐', 'nashorn'], ['火力', 'panther'], ['駆逐', 'jagdpanther'], ['駆逐', 'dicker'], ['装甲', 'tiger tiger2'], ['装甲', 'maus'], ['装甲', 'e100'], ['装甲', 'lowe'], ['機動', 'kugel'], ['機動', 'leo1'], ['均衡', 'leo2a4 leo2'], ['均衡', 'leo2a7'], ['火力', 'kf51']],
+    uk: [['均衡', 'bobsemple'], ['装甲', 'churchill'], ['火力', 'crocodile'], ['火力', 'avre'], ['駆逐', 'tortoise'], ['機動', 'cromwell comet'], ['火力', 'firefly'], ['均衡', 'centurion shot'], ['装甲', 'chieftain'], ['装甲', 'chally1 cr2'], ['装甲', 'tog2']],
+    fr: [['装甲', 'char2c'], ['均衡', 's35'], ['機動', 'amx13'], ['装甲', 'arl44'], ['火力', 'amx50'], ['機動', 'amx30'], ['均衡', 'leclerc']],
+    etc: [['均衡', 'k2'], ['均衡', 'ariete'], ['均衡', 'type96 ztz99'], ['装甲', 'merkava4'], ['均衡', 'sentinel'], ['均衡', 'osorio'], ['機動', 'cv90105'], ['均衡', 'pl01'], ['均衡', 'm2020']]
   };
   // 自走砲・ロケット砲（tier の外の別の欄）
   const ARTY = { us: ['himars'], su: ['smerch', 'tos1a'], de: ['wespe', 'grille'], fr: ['caesar'], etc: ['k9'] };
@@ -26,7 +25,8 @@ TK.SHOP = (function () {
     wespe: 9000, grille: 1500, caesar: 80000, k9: 100000, himars: 120000, tos1a: 120000, smerch: 140000,   // 自走砲・ロケット砲・自走歩兵砲
     s2s1: 0, m12: 0, m110: 0, plz05: 0, krab: 0, calliope: 0, uragan: 0, tornado: 0, panzerwerfer: 0,
     zsu234: 650, m3a2: 9000, bmp1: 4850,                                                                  // 対空・歩兵戦闘車
-    m901: 0, brdm_at: 0, centauro: 0                                                                      // ミサイル車・装輪車
+    m901: 0, brdm_at: 0, centauro: 0,                                                                     // ミサイル車・装輪車
+    bmpt: 0, progvev: 0, it1: 0                                                                           // 機関砲とミサイル・地雷処理車・ミサイル戦車
   };
   // 車庫の車両を売るときの金額。売れなければ null。md: 勲章で交換した車両
   function sellPay(g) {
@@ -35,11 +35,12 @@ TK.SHOP = (function () {
     return v ? Math.round(v * D.SELL / 10) * 10 : null;
   }
   // 式のままだとゆがむ値段
-  const FIXED = { type94: 400, grille: 1500, t35: 2000, tsar: 3000, kugel: 500, obj279: 120000 };      // T-35: 式は副砲塔を数えないので安すぎる
+  const FIXED = { type94: 400, grille: 1500, t35: 2000, tsar: 3000, kugel: 500, obj279: 120000, t30: 15000, crocodile: 9500, smk: 3500 };      // T-35: 式は副砲塔を数えないので安すぎる。T30 の爆風とクロコダイルの火炎も式に入らない
 
   // 機関砲は1発が小さいのに装填が速く、式の装填の項が大きく出るので、1発の威力の割合を掛けて数え直す
   function power(t) {
     if (t.arty) return D.power(t);
+    if (t.clip) t = Object.assign({}, t, { reload: (t.reload + (t.clip.n - 1) * t.clip.gap) / t.clip.n, clip: null });      // 弾倉式は、撃ち切るまでの平均の装填で数える
     const p = D.power(t), k = t.fixDmg ? Math.min(1, t.dmg / Math.round(22 + t.cal * 0.22)) : 1;
     return p - 60 / t.reload * 60 * (1 - k);
   }
@@ -82,11 +83,12 @@ TK.SHOP = (function () {
   // tier（0〜7）: 戦車と駆逐戦車は資金の店と同じ戦力の境目。ほかは戦車の境目を使わず、兵種の中で時代を先・戦力を後に分ける
   //  （大戦 I〜III、冷戦 IV〜VI、現代 VII〜VIII）。list は勲章ショップに並ぶ車両の全部
   const SPAN = { ww2: [0, 3], cold: [3, 3], modern: [6, 2] };
+  const TIER_AS = { progvev: 't54' };      // 武器が戦力の式に入らないので、土台の戦車と同じ tier にする
   function medalTiers(list) {
     const out = {};
     for (const [kind] of KINDS) for (const [era, [from, n]] of Object.entries(SPAN)) {
       const group = list.filter(t => kindOf(t.id) === kind && t.era === era).sort((a, b) => power(a) - power(b));
-      group.forEach((t, i) => { out[t.id] = kind === 'tank' || kind === 'td' ? tier(t.id) : from + Math.floor(i * n / group.length); });
+      group.forEach((t, i) => { out[t.id] = kind === 'tank' || kind === 'td' ? tier(TIER_AS[t.id] || t.id) : from + Math.floor(i * n / group.length); });
     }
     return out;
   }

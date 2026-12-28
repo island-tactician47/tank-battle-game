@@ -100,10 +100,11 @@ TK.netUI = (function () {
       h += chips('fill', [[1, 'AIの仲間も出撃する'], [0, '人だけで戦う']], st.fill ? 1 : 0, true);
       h += '<p class="dim">ゲストはあなたの隊の仲間の席に座ります。勝ち負けはいつもと同じで、報酬と記録は全員がそれぞれ受け取ります（まだ開いていない面も、勝てばクリアになります）。同じパソコンのウィンドウ同士のときは、保存が共通なので部屋主の分だけです。</p>';
       h += '<h4>対戦する</h4>' + chips('kind', VS, st.kind, true);
-    } else h += '<p class="dim">' + (vs ? '部屋主が対戦（' + (st.kind === 'vs-team' ? 'チーム戦' : 'バトルロイヤル') + '）を選んでいます。' : '部屋主がモードを選んで出撃すると、自動で始まります。戦車はここで選んでおいてください。') + '</p>';
+    } else h += '<p class="dim">' + (vs ? '部屋主が対戦（' + (st.kind === 'vs-team' ? 'チーム戦' : 'バトルロイヤル') + '・勲章強化' + (st.mods ? 'あり' : 'なし') + '）を選んでいます。' : '部屋主がモードを選んで出撃すると、自動で始まります。戦車はここで選んでおいてください。') + '</p>';
     if (vs && host) {
       h += '<h4>ステージ</h4>' + chips('stage', Object.entries(TK.STAGES).filter(([, v]) => !v.hidden).map(([k, v]) => [k, v.name]), st.stage, host);
       h += '<h4>' + (st.kind === 'vs-team' ? '1チームの数' : '全部の数') + '</h4>' + chips('size', SIZES[st.kind], st.size, host);
+      h += '<h4>勲章強化</h4>' + chips('mods', [[0, 'なし'], [1, 'あり（自分の車庫の強化を使う）']], st.mods ? 1 : 0, host);
       h += '<h4>AIの強さ</h4>' + chips('diff', [['easy', 'やさしい'], ['normal', 'ふつう'], ['hard', 'むずかしい']], st.difficulty, host);
       h += '<p class="dim">「' + (st.fill ? 'AIの仲間も出撃する' : '人だけで戦う') + '」の設定は、対戦では人の足りない枠を AI 戦車で埋めるかどうかになります。</p>';
     }
@@ -165,6 +166,7 @@ TK.netUI = (function () {
     if (act === 'size') N.setSetup({ size: +v });
     if (act === 'diff') N.setSetup({ difficulty: v });
     if (act === 'fill') N.setSetup({ fill: v === '1' });
+    if (act === 'mods') N.setSetup({ mods: v === '1' });
     if (act === 'team') { const p = S.players.find(x => x.peer === el.dataset.peer); if (p) (S.role === 'host' ? N.setTeam(p.peer, p.team ? 0 : 1) : N.pick({ team: p.team ? 0 : 1 })); }
     if (act === 'start') { const why = N.start(); if (why) note = why; }
     draw();

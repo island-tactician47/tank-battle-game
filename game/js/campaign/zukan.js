@@ -9,7 +9,7 @@ TK.zukan = (function () {
   const ALIAS = { musashi_e: 'musashi' };                           // 敵の超重戦車を倒しても、同じ車両として数える
   const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
   let seen = null, nat = '', sel = '';
-  const listed = id => { const t = TK.byId[id]; return !!t && !NEVER.includes(id) && !SPECIAL.includes(t.foe); };
+  const listed = id => { const t = TK.byId[id]; return !!t && !t.wip && !NEVER.includes(id) && !SPECIAL.includes(t.foe); };
   const ids = () => Object.keys(TK.byId).filter(listed);
 
   // seen[id] = [手に入れた(0/1), 撃破した数, クリアした面にいた(1)]

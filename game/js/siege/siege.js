@@ -14,13 +14,14 @@ TK.siege = (function () {
   const REF = ['pt76', 't34', 'comet', 'tiger2', 'm60', 't72', 'leo2', 'k2'];      // tier I〜VIII の目標
   function catchRank(id) {
     const t = TK.byId[id];
-    if (!t || t.arty || t.proto || (t.subs && t.subs.manual) || t.rapid || id === 'maus' || id === 'railgun' || TK.HE.table[id] || !['tank', 'td'].includes(TK.SHOP.kindOf(id))) return -1;
+    if (!t || t.arty || t.proto || (t.subs && t.subs.manual) || t.rapid || t.jet || id === 'maus' || id === 'railgun' || TK.HE.table[id] || !['tank', 'td'].includes(TK.SHOP.kindOf(id))) return -1;
     return TK.SHOP.tierOf(id);
   }
   function raise(s, key, ref) {
     if (key === 'power') return ref.pen > s.pen ? { pen: ref.pen } : null;
     if (key === 'armor') return ref.hp > s.hp ? { hp: ref.hp } : null;
-    if (key === 'reload') { const r = s.dmg * ref.reload / ref.dmg; return r < s.reload - 0.05 ? { reload: r } : null; }   // 秒数ではなく毎分の威力をそろえる（大口径を速くしすぎない）
+    if (key === 'reload') { if (s.clip) return null;      // 弾倉式の長い装填は、1発ずつの車両と比べない
+      const r = s.dmg * ref.reload / ref.dmg; return r < s.reload - 0.05 ? { reload: r } : null; }   // 秒数ではなく毎分の威力をそろえる（大口径を速くしすぎない）
     const k = ref.kmh / s.kmh;
     return k > 1 ? { kmh: ref.kmh, speed: s.speed * k, speedRoad: s.speedRoad * k, turn: Math.max(s.turn, ref.turn), turnAcc: Math.max(s.turnAcc, ref.turnAcc) } : null;
   }

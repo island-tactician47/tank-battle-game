@@ -148,7 +148,7 @@ TK.campaignUI = (function () {
     if (!a) rows += row('貫徹', t.pen, direct ? t.pen - mine.pen : null);
     if (t.atgm) rows += row('射程', t.atgm.min + '〜' + Math.min(t.atgm.max, t.atgm.speed * 10) + 'm', null);
     rows += row('耐久', t.hp, t.hp - mine.hp) + row('正面装甲', front(t), front(t) - front(mine)) + row('側面装甲', side(t), side(t) - side(mine)) + row('速さ', t.kmh, t.kmh - mine.kmh);
-    const note = [t.atgm ? '誘導ミサイル: 停車して撃ち、当たるまで照準を合わせ続ける。' + t.atgm.min + 'm より近いと不発' : '', a ? '曲射: 照準した地点へ撃ちます。仲間は乗れません' : t.id === 'grille' ? '直射の自走砲（曲射はしません）' : '', t.arc ? '砲が振れるのは左' + t.arc[0] + '°・右' + t.arc[1] + '°（外は車体ごと向く）' : ''].filter(Boolean).join('。');
+    const note = [t.flameAlt ? '75mm砲と火炎放射器。切り替えは弾のボタンか Q キー。火炎は' + t.flameAlt.range + 'mまで、装甲に関係なく効き、当たった相手は少しの間燃える。壁の向こうには届かない' : '', t.jet ? '砲は無い。撃つと前へ' + t.jet.range + 'mのジェット噴射。地雷・ゴリアテ・パンジャンドラムを吹き飛ばすが、戦車にはほとんど効かない' : '', t.msl ? '機関砲と誘導ミサイル' + t.msl.n + '発（使い切り）。切り替えは弾のボタンか Q キー。ミサイルは停車して撃ち、当たるまで照準を合わせ続ける' : '', t.atgm ? '誘導ミサイル: 停車して撃ち、当たるまで照準を合わせ続ける。' + t.atgm.min + 'm より近いと不発' : '', a ? '曲射: 照準した地点へ撃ちます。仲間は乗れません' : t.id === 'grille' ? '直射の自走砲（曲射はしません）' : '', t.arc ? '砲が振れるのは左' + t.arc[0] + '°・右' + t.arc[1] + '°（外は車体ごと向く）' : ''].filter(Boolean).join('。');
     return '<div class="sSide">' + (o && o.shadow ? TK.camo.shadow(t.id, 'big') : TK.camo.img(t.id, 'big', o && o.camo)) + '<b>' + t.name + '</b><small>' + TK.NATIONS[t.nation] + '・' + t.year + '年・今の ' + short(mine.id) + ' との差</small>' +
       '<table>' + rows + '</table>' + (note ? '<small>' + note + '</small>' : '') +
       foot + '</div>';

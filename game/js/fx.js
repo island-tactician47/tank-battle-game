@@ -94,6 +94,38 @@ TK.fx = (function () {
     for (let i = 0; i < r * 2; i++) puff(pos.clone().add(V(R(r * 0.6), R(1) + 0.8, R(r * 0.6))), i % 3 ? 0xe8661a : 0xffb040, r * 0.5, 0.3 + Math.random() * 0.25, V(R(4), 2 + R(3), R(4)), { add: true, opacity: 0.8 });
     for (let i = 0; i < r * 3; i++) puff(pos.clone().add(V(R(r), 0.6, R(r))), i % 2 ? 0x8a7a5c : 0x2b2723, r * 0.45, 1.2 + Math.random(), V(R(r * 2), 1.5 + Math.random() * 3, R(r * 2)), { opacity: 0.65, grow: 2 });
   }
+  // 火炎放射: 噴射口から先端まで、太くなる炎の帯
+  function flame(from, to) {
+    const d = to.clone().sub(from), len = d.length();
+    d.normalize();
+    for (let i = 0; i < 18; i++) {
+      const k = (i + Math.random()) / 18, p = from.clone().addScaledVector(d, k * len);
+      p.y += k * 0.6 + R(0.6 + k * 1.5);
+      const v = V(d.x * 12 + R(4), 1.5 + R(2), d.z * 12 + R(4)), size = 0.9 + k * 3.2;
+      puff(p, i % 3 ? 0xe8540f : 0xff9a20, size, 0.3 + Math.random() * 0.2, v, { opacity: 0.85, grow: 0.8 });
+      if (i % 2) puff(p, 0xffd860, size * 0.6, 0.25, v.clone(), { add: true, grow: 0.8 });
+    }
+    puff(to.clone(), 0x241c16, 2, 1.4, V(R(1), 2.5, R(1)), { opacity: 0.45, grow: 2.2 });
+    light(from.clone().addScaledVector(d, 6), 2);
+  }
+  // ジェット噴射: 噴射口の青白い炎と、前へ吹き飛ぶ砂ぼこり
+  function jet(from, to) {
+    const d = to.clone().sub(from), len = d.length();
+    d.normalize();
+    for (let i = 0; i < 14; i++) puff(from.clone().addScaledVector(d, i * 0.3), i < 6 ? 0x9fd0ff : 0xffb060, 1.2, 0.18, V(d.x * 30 + R(3), R(2), d.z * 30 + R(3)), { add: true, grow: 3 });
+    for (let i = 0; i < 40; i++) {
+      const k = Math.random(), p = from.clone().addScaledVector(d, k * len);
+      p.y = TK.world.height(p.x, p.z) + 0.6;
+      puff(p, i % 4 ? 0xbcae92 : 0xe4ddd0, 1.5 + k * 2.5, 0.9 + Math.random() * 0.8, V(d.x * 16 + R(8), 2 + Math.random() * 4, d.z * 16 + R(8)), { opacity: 0.55, grow: 2.2 });
+    }
+    light(from.clone(), 4);
+  }
+  // 燃えている車両の炎と黒煙
+  function burning(pos) {
+    const p = pos.clone().add(V(R(3), 1.6 + Math.random(), R(3)));
+    puff(p, 0xe8540f, 2.4, 0.45, V(R(1), 3, R(1)), { opacity: 0.9, grow: 0.6 }); puff(p.clone(), 0xffd050, 1.2, 0.3, V(R(1), 3, R(1)), { add: true });
+    if (Math.random() < 0.3) puff(pos.clone().add(V(R(1), 2.4, R(1))), 0x1e1a17, 1.4, 1.6, V(R(1), 3, R(1)), { opacity: 0.5, grow: 2 });
+  }
   function smoke(pos) { puff(pos.clone().add(V(R(1), 0, R(1))), 0x2b2723, 1.5, 3, V(R(0.8), 2.2 + Math.random(), R(0.8)), { opacity: 0.6, grow: 2.4 }); }
   function dust(pos, color) { puff(pos, color, 1.0, 0.9, V(R(1), 0.7, R(1)), { opacity: 0.35, grow: 2.5 }); }
 
@@ -132,7 +164,7 @@ TK.fx = (function () {
     for (const s of shells) {
       let m = tracers.get(s);
       const emg = s.from && s.from.spec && s.from.spec.emg;
-      if (s.from && s.from.spec && s.from.spec.atgm) {
+      if (s.atgm || s.guide || s.from && s.from.spec && s.from.spec.atgm && !s.from.stash) {
         if (!m) { m = missile(s); tracers.set(s, m); scene.add(m); }
         m.position.copy(s.pos); m.lookAt(s.pos.clone().add(s.vel)); trail(m, s);
         continue;
@@ -159,7 +191,7 @@ TK.fx = (function () {
     for (const o of scars) { scene.remove(o); o.geometry.dispose(); }
     scars.length = 0; if (flash) flash.intensity = 0;
   }
-  return { init, muzzle, emg, impact, explode, burst, smoke, dust, update, clear, puff, count: () => parts.length };
+  return { init, flame, jet, burning, muzzle, emg, impact, explode, burst, smoke, dust, update, clear, puff, count: () => parts.length };
 })();
 
 TK.audio = (function () {
@@ -195,6 +227,8 @@ TK.audio = (function () {
   // 画面を一度さわるまで音は出せないので、最初の操作でメニューの曲を始める
   for (const e of ['pointerdown', 'touchend', 'keydown']) window.addEventListener(e, unlock, true);
   let mgAt = 0;
+  function flame(vol) { if (!ctx || ctx.currentTime - flameAt < 0.2) return; flameAt = ctx.currentTime; burst(0.3 * vol, 500, 0.3, 'lowpass'); }
+  let flameAt = 0;
   function mg(vol) { if (!ctx || ctx.currentTime - mgAt < 0.07) return; mgAt = ctx.currentTime; burst(0.28 * vol, 1500, 0.06, 'bandpass'); }
   function burst(vol, freq, dur, type) {
     if (!ctx || muted || vol < 0.02) return;
@@ -207,7 +241,7 @@ TK.audio = (function () {
   let rotorAt = 0;
   function rotor(vol) { if (!ctx || ctx.currentTime - rotorAt < 0.09) return; rotorAt = ctx.currentTime; burst(0.55 * vol, 190, 0.075); }
   return {
-    unlock, mg, rotor,
+    unlock, mg, flame, rotor,
     cannon: v => { burst(v * 0.9, 700, 0.55); burst(v * 0.6, 160, 1.3); },
     boom: v => { burst(v, 420, 1.6); burst(v * 0.7, 90, 2.0); },
     // 敵の大きな砲の腹に響く発射音

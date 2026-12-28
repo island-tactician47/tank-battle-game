@@ -93,7 +93,7 @@ TK.stock = (function () {
 
   // ------------------------------------------------ 勲章ショップ（資金では買えない・売れない。値段は時代と強さで3段）
   const COST = { ww2: [20, 30, 45], cold: [35, 50, 70], modern: [50, 70, 90] };
-  //  自走砲とロケット砲は、人が撃つと史実の威力になるぶん高くする（本人の指定 2026-12-28）。強さは史実の威力で数え、自走砲とロケット砲を別々に3段に分ける
+  //  自走砲とロケット砲は、人が撃つと史実の威力になるぶん高くする。強さは史実の威力で数え、自走砲とロケット砲を別々に3段に分ける
   const ARTY_COST = { ww2: [80, 120, 180], cold: [150, 250, 400], modern: [250, 400, 600] };
   const artyPower = t => { const a = t.arty, d = TK.ARTY_HIST.dmg(a), n = a.n ? a.n * Math.min(1, Math.pow(a.hr / a.spread, 2)) : 1; return d * n * (a.hr / 7) * (1 + 60 / t.reload); };
   let prices = null;
@@ -116,7 +116,9 @@ TK.stock = (function () {
         const arty = every.filter(t => t.arty && !!t.arty.n === rocket).sort((a, b) => artyPower(a) - artyPower(b));
         arty.forEach((t, i) => { prices[t.id] = ARTY_COST[era][Math.floor(i * 3 / arty.length)]; });
       }
-      for (const id of ['gepard', 'type87aa']) if (prices[id]) prices[id] = 90;      // 貫徹の高い対空車両は連射が強いので高くする（本人の指定 2026-12-28）
+      for (const id of ['gepard', 'type87aa']) if (prices[id]) prices[id] = 90;      // 貫徹の高い対空車両は連射が強いので高くする
+      if (prices.progvev) prices.progvev = 35;
+      if (prices.bmpt) prices.bmpt = 100;      // 武器を2つ持つので、ほかの戦闘車両より高くする
     }
     return prices;
   }

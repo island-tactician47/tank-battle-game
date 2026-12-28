@@ -19,6 +19,7 @@ TK.STAGES = {
   stavelot: { name: 'スタヴローの町と川', hidden: 1, sky: 0x9aa3a9, fog: [120, 520], sun: 0xd8dade, low: 0x454a32, high: 0x626246, rock: 0x6c675c, amp: 0, rocks: 0, trees: 0, leaf: 0x2c3b26, leaf2: 0x5a4a38, ground: 'mud', grass: 1300, dense: 1, dead: 1 },
   // 史実モードの固定地図（history/maps/）。起伏は地図のデータが作る
   nomonhan: { name: 'ハルハ河東岸の草原と砂丘', hidden: 1, sky: 0xa9c4da, fog: [180, 700], sun: 0xfff0d0, low: 0x6e6c3c, high: 0xa8945e, rock: 0x7d6c4c, amp: 3, rocks: 0, trees: 0, leaf: 0x5a6432, leaf2: 0x6a7438, ground: 'grass', grass: 1800 },
+  stalingrad: { name: '包囲の外の雪原', hidden: 1, sky: 0xb4c0ca, fog: [130, 560], sun: 0xe6ecf6, low: 0xc9d1da, high: 0xeef1f5, rock: 0x6f737a, amp: 1, rocks: 0, trees: 0, leaf: 0x34493c, ground: 'snow', snowy: 1, grass: 0 },
   kursk: { name: 'プロホロフカの麦畑と高地', hidden: 1, sky: 0x96a6b4, fog: [150, 600], sun: 0xeee6d2, low: 0x55602e, high: 0x8d8248, rock: 0x6c675c, amp: 4, rocks: 0, trees: 0, leaf: 0x3a5224, leaf2: 0x4c6230, ground: 'grass', grass: 2200 },
   normandy: { name: 'ノルマンディーの生け垣の畑', hidden: 1, sky: 0x9fabb3, fog: [130, 520], sun: 0xe4e2d8, low: 0x3f5428, high: 0x657238, rock: 0x6c675c, amp: 2, rocks: 0, trees: 0, leaf: 0x35502a, leaf2: 0x4a6430, ground: 'mud', grass: 1700 },
   golan: { name: 'ゴラン高原の岩の谷', hidden: 1, sky: 0xb4c6d8, fog: [220, 800], sun: 0xfff0d2, low: 0x6a5c40, high: 0x9a8a64, rock: 0x4c463e, amp: 5, rocks: 0, trees: 0, leaf: 0x586034, leaf2: 0x68703c, ground: 'dirt', grass: 700 },

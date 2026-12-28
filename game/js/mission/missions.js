@@ -366,6 +366,18 @@ TK.missions = (function () {
     }
   }
 
+  // 仲間がやられたら、残りの割合のままラーテの最大耐久を下げる（大和と同じ）。添字は生き残りの両数
+  const RATTE_HP = [0, 0.4, 0.6, 0.8, 1];
+  function scaleBoss(t) {
+    const n = B.tanks.filter(c => c.team === 0 && !c.dead && !c.gone).length + B.downed();   // 復活を待つ戦車は、やられたことにしない
+    if (!n) return;
+    if (M.crewN == null) { M.crewN = 4; M.bossHp = t.spec.hp; }              // 最初から4両未満なら、そのぶん下がった耐久で始まる
+    if (n >= M.crewN) return;
+    M.crewN = n;
+    const max = Math.min(t.spec.hp, Math.round(M.bossHp * (RATTE_HP[n] || 1)));
+    t.hp = t.hp / t.spec.hp * max; t.spec = Object.assign({}, t.spec, { hp: max, baseHp: t.spec.baseHp || M.bossHp }); t.scaled = true;   // 弾かれた弾の削りは元の耐久で数える
+  }
+
   function update(dt) {
     if (M.kind === 'bridge' || M.kind === 'field') { if (B.state === 'fight') TK.scenario.update(dt); return; }
     if (M.kind === 'dora') { M.t += dt; TK.dora.update(dt); return; }
@@ -373,6 +385,7 @@ TK.missions = (function () {
     if (!M || B.state !== 'fight') return;
     M.t += dt;
     const lead = B.lead;
+    if (M.kind === 'ratte' && !M.flag.dead) scaleBoss(M.flag);
     if (M.kind === 'defend') {
       if (M.wave < DEF.waves.length && M.t > DEF.waves[M.wave]) {
         const ids = M.later[M.wave - 1]; M.wave++;

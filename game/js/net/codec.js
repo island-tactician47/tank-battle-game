@@ -12,12 +12,13 @@ TK.net.codec = (function () {
   // ------------------------------------------------ 入力
   function readInput(inp) {
     const a = inp.aim;
-    return [r2(inp.throttle), r2(inp.steer), r2(a.x), r2(a.y), r2(a.z), inp.fire ? 1 : 0];
+    return [r2(inp.throttle), r2(inp.steer), r2(a.x), r2(a.y), r2(a.z), inp.fire ? 1 : 0, inp.he ? 1 : 0];
   }
   // 撃つは「次に撃てるとき1回撃つ」にする（送る間隔より短い押下も取りこぼさない）
   function writeInput(inp, f) {
     inp.throttle = f[0]; inp.steer = f[1]; inp.aim.set(f[2], f[3], f[4]);
     if (f[5]) inp.fire = true;
+    inp.he = f[6] === 1;
   }
 
   // ------------------------------------------------ 戦場の写し
@@ -26,7 +27,7 @@ TK.net.codec = (function () {
   function tankRow(t) {
     const p = t.pos, q = t.quat;
     return [t.nid, r2(p.x), r2(p.y), r2(p.z), r3(q.x), r3(q.y), r3(q.z), r3(q.w), r3(t.heading), r3(t.ty), r3(t.pitch), r2(t.v),
-      Math.round(t.hp), (t.dead ? 1 : 0) | (t.turretOff ? 2 : 0) | (t.gone ? 4 : 0) | (t.hidden ? 8 : 0) | (t.cut === 'L' ? 16 : t.cut === 'R' ? 32 : 0), r2(t.reload), r2(t.recoil), r2(t.trackL || 0), r2(t.trackR || 0), t.kills || 0, r2(t.off || 0), r3(t.yaw || 0)].concat(t.subs ? [[].concat(...t.subs.map(m => [r3(m.ty), r3(m.pitch || 0), r2(m.reload)])), r2(t.mainReload || 0)] : []);
+      Math.round(t.hp), (t.dead ? 1 : 0) | (t.turretOff ? 2 : 0) | (t.gone ? 4 : 0) | (t.hidden ? 8 : 0) | (t.cut === 'L' ? 16 : t.cut === 'R' ? 32 : 0) | (t.useMsl ? 64 : 0) | ((t.mslLeft || 0) << 7) | (t.burning ? 2048 : 0), r2(t.reload), r2(t.recoil), r2(t.trackL || 0), r2(t.trackR || 0), t.kills || 0, r2(t.off || 0), r3(t.yaw || 0)].concat(t.subs ? [[].concat(...t.subs.map(m => [r3(m.ty), r3(m.pitch || 0), r2(m.reload)])), r2(t.mainReload || 0)] : []).concat(t.spec.clip ? [t.clip] : []);      // 弾倉式は弾倉の残り（発数）を最後に足す
   }
   // obs0 は戦いの始めの遮蔽物の一覧（ホストとゲストで同じ並び）。壊れたものの番号を送る
   function take(B, obs0, extra) {
@@ -41,7 +42,7 @@ TK.net.codec = (function () {
     obs0.forEach((o, i) => { if (o.broken) broken.push(i); });
     return Object.assign({
       tk: B.tanks.map(tankRow),
-      sh: B.shells.map(s => [idOf(s), r2(s.pos.x), r2(s.pos.y), r2(s.pos.z), r2(s.vel.x), r2(s.vel.y), r2(s.vel.z), s.from ? s.from.nid : 0, s.guide ? 1 : s.rocket ? 2 : 0]),
+      sh: B.shells.map(s => [idOf(s), r2(s.pos.x), r2(s.pos.y), r2(s.pos.z), r2(s.vel.x), r2(s.vel.y), r2(s.vel.z), s.from ? s.from.nid : 0, s.guide ? 1 : s.rocket ? 2 : s.atgm ? 3 : 0]),      // 3: 誘導の切れたミサイル（煙と音を続ける）
       ar: B.arty.map(a => [idOf(a), r2(a.x), r2(a.z), r3(a.t), a.dur, r2(a.sx), r2(a.sy), r2(a.sz), a.salvo ? idOf(a.salvo) : 0, a.r || 0]),
       br: broken, st
     }, extra);
@@ -68,7 +69,7 @@ TK.net.codec = (function () {
     return o;
   }
   // 新しく出てきた戦車（増援など）。ゲストは同じ番号で同じ戦車を作る
-  const spawnRow = t => ({ nid: t.nid, id: t.id, team: t.rt != null ? t.rt : t.team, x: r2(t.pos.x), z: r2(t.pos.z), h: r3(t.heading), crew: t.crew || null, camo: t.camo || null, flag: t.flag || 0, leader: t.leader || 0, convoy: !!t.convoy, old: t.old || 0, mx: t.convoy && t.team === 1 || t.escortBoss ? t.spec.hp : 0 });
+  const spawnRow = t => ({ nid: t.nid, id: t.id, team: t.rt != null ? t.rt : t.team, x: r2(t.pos.x), z: r2(t.pos.z), h: r3(t.heading), crew: t.crew || null, camo: t.camo || null, flag: t.flag || 0, leader: t.leader || 0, convoy: !!t.convoy, old: t.old || 0, mx: t.convoy && t.team === 1 || t.escortBoss || t.scaled ? t.spec.hp : 0 });
 
   return { readInput, writeInput, take, enc: v => enc(v, 0), dec, spawnRow };
 })();

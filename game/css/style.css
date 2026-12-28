@@ -57,6 +57,9 @@ body.scoped #vignette{display:block}
 #scope{position:fixed;right:calc(26px + env(safe-area-inset-right));bottom:calc(34px + min(108px,27vh) + env(safe-area-inset-bottom));width:min(104px,26vh);touch-action:none;font-size:13px}
 body.dead #stick,body.dead #fire,body.dead #scope{display:none}
 #scope.on{background:#3c6a35}
+#ammo{position:fixed;right:calc(34px + min(104px,26vh) + env(safe-area-inset-right));bottom:calc(34px + min(108px,27vh) + env(safe-area-inset-bottom));width:min(104px,26vh);touch-action:none;font-size:13px}
+#ammo.on{background:#8a5a1e}
+body.dead #ammo{display:none}
 
 #menu{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;pointer-events:none}
 .sheet{pointer-events:auto;width:min(540px,66%);max-height:100%;overflow-y:auto;touch-action:pan-y;padding:calc(12px + env(safe-area-inset-top)) 14px calc(80px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left));background:linear-gradient(90deg,rgba(10,14,10,.9) 70%,rgba(10,14,10,.55))}

@@ -7,7 +7,7 @@ TK.net = TK.net || {};
 TK.net.session = (function () {
   const L = TK.net.link, C = TK.net.codec, V3 = THREE.Vector3;
   const SNAP_SEC = 0.05, INPUT_SEC = 1 / 30, LOST_SEC = 3, HOST_LOST_SEC = 6, MAX_PLAYERS = 8;
-  const RELAY = ['spawn', 'remove', 'fire', 'impact', 'hit', 'kill', 'wave', 'cleared', 'objective', 'artyFire', 'artyBoom', 'atgm', 'burst', 'subFire', 'blast', 'ram', 'shipHit', 'shipMg', 'sunk', 'revive'];
+  const RELAY = ['spawn', 'remove', 'fire', 'impact', 'hit', 'kill', 'wave', 'cleared', 'objective', 'artyFire', 'artyBoom', 'atgm', 'burst', 'flame', 'jet', 'subFire', 'blast', 'ram', 'shipHit', 'shipMg', 'sunk', 'revive'];
   const S = { role: null, room: '', link: null, me: '', host: '', players: [], setup: null, inGame: false, opt: null, on: {} };
   const tell = (name, a) => { if (S.on[name]) S.on[name](a); };
   let helloTimer = 0;
@@ -252,6 +252,7 @@ TK.net.session = (function () {
   }
   function drop(t) {
     if (!t) return;
+    if (t.dead && t.team === 1) B.cleared = (B.cleared || 0) + 1;   // 片付けた敵の残骸も、結果の撃破数に入れる
     B.tanks.splice(B.tanks.indexOf(t), 1); byNid.delete(t.nid);
     if (B.on.remove) B.on.remove(t);
   }
@@ -276,8 +277,11 @@ TK.net.session = (function () {
     for (const r of m.tk) {
       const t = tankOf(r[0]); if (!t) continue;
       t.hp = r[12]; t.dead = !!(r[13] & 1); t.turretOff = !!(r[13] & 2); t.gone = !!(r[13] & 4); t.hidden = !!(r[13] & 8); t.cut = r[13] & 16 ? 'L' : r[13] & 32 ? 'R' : null;
+      t.burning = !!(r[13] & 2048);
+      if (t.stash) { TK.combat.setWeapon(t, !!(r[13] & 64)); if (t.mslLeft !== undefined) t.mslLeft = (r[13] >> 7) & 7; }      // 使っている武器と、ミサイルの残り
       t.reload = r[14]; t.recoil = r[15]; t.kills = r[18];
       if (t.subs && r[21]) { t.subs.forEach((m, i) => { m.ty = r[21][i * 3]; m.pitch = r[21][i * 3 + 1]; m.reload = r[21][i * 3 + 2]; }); t.mainReload = r[22]; }      // 副砲の向きと装填
+      if (t.spec.clip) { t.clip = r[t.subs ? 23 : 21]; t.reloadMax = t.clip > 0 ? t.spec.clip.gap : t.spec.reload; }      // 弾倉式の残りの発数（装填の輪は弾倉の中なら短い間隔で描く）
       if (t === B.player && !t.dead && m.ack && m.ack[S.me]) { serverMine = { r, ack: m.ack[S.me] }; continue; }
       t.v = r[11]; t.trackL = r[16]; t.trackR = r[17]; t.off = r[19];
       (t.hist || (t.hist = [])).push({ at: clock, r });
@@ -292,7 +296,7 @@ TK.net.session = (function () {
     for (const s of m.sh) {
       let o = shells.get(s[0]);
       if (!o) { o = { pos: new V3(), vel: new V3(), from: tankOf(s[7]) || null }; shells.set(s[0], o); }
-      o.pos.set(s[1], s[2], s[3]); o.vel.set(s[4], s[5], s[6]); o.guide = s[8] === 1; o.rocket = s[8] === 2; live.add(s[0]);
+      o.pos.set(s[1], s[2], s[3]); o.vel.set(s[4], s[5], s[6]); o.guide = s[8] === 1; o.rocket = s[8] === 2; o.atgm = s[8] === 3; live.add(s[0]);
     }
     for (const k of shells.keys()) if (!live.has(k)) shells.delete(k);
     B.shells = Array.from(shells.values());

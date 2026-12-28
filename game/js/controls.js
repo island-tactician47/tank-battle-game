@@ -2,7 +2,7 @@
 window.TK = window.TK || {};
 
 TK.controls = (function () {
-  const state = { x: 0, y: 0, look: { x: 0, y: 0 }, fire: false, mouseFire: false, tap: false, scope: false };
+  const state = { x: 0, y: 0, look: { x: 0, y: 0 }, fire: false, mouseFire: false, tap: false, scope: false, he: false };
   const keys = {};
   const roles = new Map();     // pointerId → {role, x, y}
   let stickEl, knobEl, layer, base = null;
@@ -105,6 +105,7 @@ TK.controls = (function () {
     });
     fireEl.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && e.button !== 0) return; begin(e, 'fire'); state.fire = true; state.tap = true; fireEl.classList.add('on'); });
     scopeEl.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); state.scope = !state.scope; scopeEl.classList.toggle('on', state.scope); });
+    document.getElementById('ammo').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); state.he = !state.he; });
 
     addEventListener('pointermove', e => {
       const p = roles.get(e.pointerId);
@@ -138,6 +139,7 @@ TK.controls = (function () {
       if (k === 'escape' && !locked() && hooks.canLock()) hooks.onLockLost();   // 固定できていないときも Esc で一時停止
       if (k === ' ') { if (!e.repeat) state.tap = true; state.fire = true; e.preventDefault(); TK.audio.unlock(); }
       if ((k === 'shift' || k === 'r') && !e.repeat) { state.scope = !state.scope; scopeEl.classList.toggle('on', state.scope); }
+      if (k === 'q' && !e.repeat && !document.getElementById('ammo').hidden) state.he = !state.he;
       if (k.startsWith('arrow')) e.preventDefault();
     });
     addEventListener('keyup', e => { if (typing(e)) return; keys[e.key.toLowerCase()] = false; if (e.key === ' ') { state.fire = false; e.preventDefault(); } });

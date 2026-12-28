@@ -63,19 +63,47 @@ TK.scenario = (function () {
       const R = D.breach;                                          // 一度でも線を越えた敵は数え続ける
       if (R && t.team === 1 && !t.dead && !t.spec.fixed && (t.pos[R.axis || 'z'] - R.at) * R.dir > 0) t.broke = true;
     }
+    const P = D.pursue;
+    if (P) {
+      // 百両を超えるので、撃破した敵の残骸は少したつと片付ける（B.tanks には残るので、撃破数は変わらない）
+      for (const t of B.tanks.slice()) if (t.dead && !t.gone && t.team === 1 && (t.goneT = (t.goneT || 0) + dt) > 12) { t.gone = true; api.emit('remove', t); }
+      if (M.t > P.after && (M.next -= dt) <= 0) { M.next = P.every; pursuers(P); }
+    }
     if (p.barrage) { M.shell -= dt; if (M.shell <= 0) { M.shell = p.barrage.every; shellFire(p.barrage); } }
     if (M.phase < D.phases.length) {
-      if (p.clear !== undefined && M.phaseT > 8 && live().length <= p.clear || p.time && M.phaseT > p.time) {
+      if (p.clear !== undefined && M.phaseT > 8 && live().filter(t => !p.line || t.unit && t.unit.line === p.line).length <= p.clear || p.time && M.phaseT > p.time) {
         const q = D.phases[M.phase];
         if (q.wave) for (const u of D.foes) if (u.wave === q.wave) spawn(u, 1);
         if (q.wave) for (const u of D.friends) if (u.wave === q.wave) M.friends.push(spawn(u, 0));
         M.shell = (q.barrage || {}).after || 8;
+        if (q.heal) for (const c of B.tanks) if (c.team === 0 && !c.dead) c.hp = Math.min(c.spec.hp, c.hp + Math.round(c.spec.hp * q.heal));
         next(M.phase + 1, q.text);
       }
     }
     const S = D.survive, lead = B.lead;                          // 守り切る面: 円の中にいた時間を数える
     if (S && B.heroes().some(h => Math.hypot(h.pos.x - S.x, h.pos.z - S.z) < S.r)) M.held += dt;
     M.ringOn = !!(phaseNow().goto || S);
+  }
+  // 追手: 隊長車の後ろと横に出して、近い相手を追わせる
+  function pursuers(P) {
+    // 隊長車がやられていれば、生きている人か仲間のまわりに出す
+    const crew = B.tanks.filter(t => t.team === 0 && !t.dead), lead = B.lead.dead ? crew[0] : B.lead;
+    if (!lead) return;
+    const lim = TK.hmap.data.half - 12, clamp = v => Math.max(-lim, Math.min(lim, v));
+    const room = Math.min(P.n, P.total - M.chasers, P.cap - live().filter(t => t.unit && t.unit.chase).length);
+    for (let i = 0; i < room; i++) {
+      const way = M.chasers % 3;                                  // 0 と 1 は後ろ、2 は横から
+      let x, z, ok = false;
+      for (let k = 0; k < 12 && !ok; k++) {
+        x = way < 2 ? clamp(lead.pos.x + (api.rand() - 0.5) * 260) : (api.rand() < 0.5 ? -lim : lim);
+        z = way < 2 ? clamp(lead.pos.z - 120 - api.rand() * 50) : clamp(lead.pos.z - 40 + api.rand() * 90);
+        ok = !crew.some(o => Math.hypot(x - o.pos.x, z - o.pos.z) < 90) && !TK.world.blocked(x, z, 5) && !B.tanks.some(o => !o.gone && Math.hypot(o.pos.x - x, o.pos.z - z) < 9);
+      }
+      if (!ok) break;                                            // 空いた所が無ければ、次の回に出す
+      spawn({ id: P.ids[M.chasers % P.ids.length], x, z, h: Math.atan2(lead.pos.x - x, lead.pos.z - z), role: 'advance', hunt: true, chase: true, unit: '追手' }, 1);
+      M.chasers++;
+    }
+    if (room > 0 && M.chasers <= P.n) api.emit('objective', '後ろから追手が来た！　立ち止まるな');
   }
   // 突破した敵の数（breach={axis:'x'|'z', at, dir, n}: at の線を dir の向きに越えた敵が、合わせて n 両で負け）
   const breached = () => B.tanks.filter(t => t.broke).length;
@@ -107,6 +135,11 @@ TK.scenario = (function () {
     let o = null, bd = 1e9;
     for (const q of live()) { if (q.dorm) continue; const d = t.pos.distanceTo(q.pos); if (d < bd) { bd = d; o = q; } }
     if (p.goto && live().length <= (p.goto.left || 0)) return set(p.goto.x, p.goto.z);
+    if (p.line) {                                                // 脱出の面: いまの封鎖線の、近い敵へ詰める
+      let q = null, qd = 1e9;
+      for (const e of live()) if (e.unit && e.unit.line === p.line) { const d = t.pos.distanceTo(e.pos); if (d < qd) { qd = d; q = e; } }
+      if (q) { const k = Math.max(0, (qd - (B.canSee(t, q) ? 70 : 14)) / qd); return set(t.pos.x + (q.pos.x - t.pos.x) * k, t.pos.z + (q.pos.z - t.pos.z) * k); }
+    }
     const S = TK.hmap.data.survive;                              // 守り切る面: まず陣地に入り、そこで迎え撃つ
     if (S) return Math.hypot(t.pos.x - S.x, t.pos.z - S.z) > S.r * 0.6 ? set(S.x, S.z) : set(t.pos.x, t.pos.z);
     const see = o && B.canSee(t, o);
@@ -125,7 +158,7 @@ TK.scenario = (function () {
     B = b; api = a; M = m; SK = opt && opt.history && opt.history.skill || null;
     const D = TK.hmap.data;
     B.sight = D.sight || null;
-    Object.assign(M, { phase: 1, phaseT: 0, plant: 0, fuse: 0, after: 0, held: 0, shell: 6, night: false, limit: D.limit || LIMIT, trucks: [] });
+    Object.assign(M, { chasers: 0, next: 0, phase: 1, phaseT: 0, plant: 0, fuse: 0, after: 0, held: 0, shell: 6, night: false, limit: D.limit || LIMIT, trucks: [] });
     if (D.phases) Object.assign(M, { name: D.kindName, goal: D.goal, shell: (D.phases[0].barrage || {}).after || 8, ringAt: D.survive || (D.phases.find(p => p.goto) || {}).goto || null, ringOn: false });
     const crew = [B.lead].concat(B.tanks.filter(t => t.team === 0 && t.slot));
     const last = D.crew[D.crew.length - 1];

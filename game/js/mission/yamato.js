@@ -41,7 +41,7 @@ TK.landship = (function () {
     soft('bridge', '艦橋', -6, 10, k(10), k(46), 6);
     soft('funnel', '煙突', -34, -16, k(10), k(28), 5);
     // 主砲塔（位置は ship.js の TK.YAMATO）。壊せないが、盾になる
-    [[50, 8.333], [27.5, 11.8], [-62.5, 9.1]].forEach(([x, y], i) => add('main' + i, '主砲塔', 'main', box(k(x - 9.6), k(x + 9.6), k(y - 2), k(y + 4.4), -k(9.4), k(9.4)), 0, 600, { turret: i, mult: 1 }));
+    [[50, 8.333], [27.5, 11.8], [-62.5, 9.1]].forEach(([x, y], i) => add('main' + i, '主砲塔', 'main', box(k(x - 9.6), k(x + 9.6), k(y - 2), k(y + 4.4), -k(9.4), k(9.4)), 0, 600, { turret: i, mult: 0.4 }));
     // 副砲（15.5cm）と高角砲（12.7cm）。壊すと撃たなくなる
     add('secF', '前部副砲', 'sec', box(k(8), k(18), k(13), k(20), -k(6), k(6)), 140, 100, { gun: [k(15), k(17.5), 0], w: SEC, mult: 0.4 });
     add('secA', '後部副砲', 'sec', box(k(-48), k(-38), k(9), k(16), -k(6), k(6)), 140, 100, { gun: [k(-43), k(13.5), 0], w: SEC, mult: 0.4 });
@@ -315,7 +315,7 @@ TK.landship = (function () {
   const reachOk = from => gap(from.pos) <= REACH;
 
   function applyHit(shell, h, point) {
-    const from = shell.from, s = shell.sec || from.spec, q = h.part;
+    const from = shell.from, s = shell.alt || shell.sec || from.spec, q = h.part;
     if (from.team !== 0 || D.dead) { api.emit('impact', point, 'armor'); return; }
     if (q.kind === 'track' && q.dead) { api.emit('impact', point, 'bounce'); api.emit('shipHit', from, { part: q, kind: 'bounce', dmg: 0, broke: false, gone: true }); return; }
     const ratio = s.pen * (0.85 + api.rand() * 0.3) / q.armor;
@@ -342,7 +342,7 @@ TK.landship = (function () {
       if (!far && damagePart(q, Math.round(s.dmg * 0.5 * (1 - 0.4 * d / s.r)))) broke = q;
     }
     if (!near) return;
-    const dmg = far ? 0 : Math.round(s.dmg * 0.5 * (1 - 0.4 * best / s.r) * near.mult);
+    const dmg = far ? 0 : Math.round(s.dmg * 0.5 * (1 - 0.4 * best / s.r) * (near.turret != null ? 1 : near.mult));   // 主砲塔に落ちた爆風は1倍のまま（曲射の効きは変えない）
     damageShip(s.from, dmg, broke || near, far ? 'bounce' : 'pen', !!broke, far);
   }
   // 壊せる部位（履帯・副砲・高角砲）。壊れたときは true

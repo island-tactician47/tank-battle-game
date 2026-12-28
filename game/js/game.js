@@ -113,7 +113,7 @@ TK.game = (function () {
       if (kind === 'ground' || kind === 'water' || kind === 'dud') A.thud(vol(p)); else A.clang(vol(p));
     };
     // 対戦車ミサイルが撃てない・不発の理由（本人にだけ出す）
-    B.on.atgm = (t, why) => { if (t.isPlayer) say(why === 'move' ? '停車してから撃つ' : '近すぎて不発（最短射程 ' + t.spec.atgm.min + 'm）', 'bounce'); };
+    B.on.atgm = (t, why) => { if (t.isPlayer) say(why === 'move' ? '停車してから撃つ' : '近すぎて不発（最短射程 ' + (t.spec.atgm || TK.byId[t.id].msl.atgm).min + 'm）', 'bounce'); };
     B.on.shipHit = (from, r) => {
       if (!from.isPlayer) return;
       say(r.gone ? '壊れた履帯（効かない）' : (r.far ? '遠すぎて効かない' : { pen: '命中！', partial: '浅い', bounce: '弾かれた' }[r.kind]) + ' ' + r.part.name + (r.dmg ? ' −' + r.dmg : ''), r.kind);
@@ -142,6 +142,8 @@ TK.game = (function () {
       }
     };
     // 大口径榴弾の炸裂（口径に合わせて大きく。予告の印は出さない）
+    B.on.flame = (t, from, to) => { FX.flame(from, to); A.flame(t.isPlayer ? 0.8 : vol(from)); };
+    B.on.jet = (t, from, to) => { FX.jet(from, to); const v = t.isPlayer ? 1 : vol(from); A.boom(v * 0.7); if (t.isPlayer) shake = Math.max(shake, 0.25); };
     B.on.burst = (from, p, r) => {
       FX.burst(p, r);
       const v = Math.max(0.3, vol(p));
@@ -208,8 +210,8 @@ TK.game = (function () {
   }
   function paintBar(v, t) {
     const b = v.bar, hp = Math.max(0, Math.ceil(t.hp));
-    if (b.userData.hp === hp) return;
-    b.userData.hp = hp;
+    if (b.userData.hp === hp && b.userData.max === t.spec.hp) return;   // 最大値が後から届くことがある（通信ゲストのラーテ）
+    b.userData.hp = hp; b.userData.max = t.spec.hp;
     const tex = b.material.map, g = tex.image.getContext('2d'), r = Math.min(1, hp / t.spec.hp);
     g.clearRect(0, 0, 128, 14);
     g.fillStyle = 'rgba(0,0,0,.7)'; g.fillRect(0, 0, 128, 14);
@@ -295,7 +297,7 @@ TK.game = (function () {
     if (net) camp = net.reward ? opt : null;              // 通信プレイ: 報酬はホストだけ（net/ui.js が決める）
     else if (opt && (opt.campaign || opt.history || opt.siege)) camp = opt; else if (opt) { camp = null; sel.allies = sel.foes = null; Object.assign(sel, opt); }
     campDone = false;
-    A.unlock(); C.reset(); camera.clearViewOffset(); C.state.scope = false; $('scope').classList.remove('on');
+    A.unlock(); C.reset(); camera.clearViewOffset(); C.state.scope = false; $('scope').classList.remove('on'); C.state.he = false;
     $('feed').innerHTML = ''; $('msg').className = ''; $('banner').classList.remove('show'); nextTip = '';
     if (net) { B.start(opt); TK.net.session.began(opt); if (camp && camp.siege && !isGuest()) TK.siege.begin(camp.siege); }   // 種は全員で同じ
     else if (camp && camp.siege) { B.start(camp); TK.siege.begin(camp.siege); }
@@ -504,8 +506,10 @@ TK.game = (function () {
       const d = C.drive();
       p.input.throttle = d.y; p.input.steer = d.x;
       p.input.aim.copy(aimPoint(p));
-      if ((C.state.fire || C.state.mouseFire || C.state.tap) && (p.reload <= 0 || p.spec.rapid)) p.input.fire = true;
+      if ((C.state.fire || C.state.mouseFire || C.state.tap) && (p.reload <= 0 || p.spec.rapid || p.spec.flame)) p.input.fire = true;
       C.state.tap = false;
+      if (p.stash && p.mslLeft !== undefined && !(p.mslLeft > 0) && !B.shells.some(s => s.from === p && s.guide)) C.state.he = false;      // ミサイルを撃ち切ったら、最後の1発が当たった後に機関砲に戻る
+      p.input.he = C.state.he && (!!p.stash || TK.HE.canSwitch(p));
     }
     B.update(dt);
     aimRing();
@@ -615,17 +619,23 @@ TK.game = (function () {
     const load = 1 - p.reload / p.reloadMax;
     $('fire').style.setProperty('--load', (load * 360) + 'deg');
     $('fire').classList.toggle('ready', p.reload <= 0);
+    // 弾の切り替え（撃ち分けられる車両だけ）
+    const am = $('ammo'), can = TK.HE.canSwitch(p);
+    am.hidden = !can && !p.stash; am.textContent = p.stash ? (p.mslLeft === undefined ? (C.state.he ? '火炎' : '75mm砲') : C.state.he ? 'ミサイル ' + p.mslLeft : '機関砲') : can && C.state.he ? '榴弾' : TK.HE.mainName(p); am.classList.toggle('on', (can || !!p.stash) && C.state.he);
     // 多砲塔: 砲ごとの印（撃てる・装填中・その向きには撃てない）
     const guns = !p.dead && !topAiming() && B.guns(p), gd = $('guns');
     gd.hidden = !guns;
     if (guns) gd.innerHTML = guns.map((x, i) => '<i class="' + (!x.bear ? 'no' : x.reload <= 0 && x.aligned ? 'on' : '') + '">' + Math.floor(i ? p.spec.subs.cal : p.spec.cal) + '</i>').join('');
-    const msl = p.spec.atgm, flying = msl && B.shells.some(s => s.from === p && s.guide), moving = msl && Math.abs(p.v) > 0.5;
+    // 弾倉式（AMX-50）: 弾倉に残っている発数を同じ場所に出す
+    const clip = !guns && !p.dead && B.clipLeft(p);
+    if (clip != null && clip !== false) { gd.hidden = false; gd.innerHTML = '<i class="' + (clip ? 'on' : '') + '">弾倉 ' + clip + '/' + p.spec.clip.n + '</i>'; }
+    const msl = p.spec.atgm, flying = (msl || p.stash) && B.shells.some(s => s.from === p && s.guide), moving = (msl || flying) && Math.abs(p.v) > 0.5;      // 持ち替えても、誘導中は知らせる
     $('fireText').textContent = flying ? '誘導中' : p.reload > 0 ? p.reload.toFixed(1) : moving ? '停車' : '発射';
     // 砲が今向いている先
     const g = $('gunmark');
     if (!p.dead && !topAiming()) {
-      const m = B.muzzlePoint(p), d = Math.max(8, m.pos.distanceTo(p.input.aim)), tm = d / p.spec.shell;
-      const end = m.pos.clone().addScaledVector(m.dir, d); if (!msl) end.y -= 4.9 * tm * tm;
+      const m = B.muzzlePoint(p), d = Math.max(8, m.pos.distanceTo(p.input.aim)), tm = d / p.spec.shell / (p.spec.fixShell ? Math.max(0.5, Math.hypot(m.dir.x, m.dir.z)) : 1);      // 臼砲は山なりなので、水平の距離で数える
+      const end = m.pos.clone().addScaledVector(m.dir, tm * p.spec.shell); if (!msl) end.y -= 4.9 * tm * tm;
       end.project(camera);
       g.style.display = end.z < 1 ? 'block' : 'none';
       g.style.left = (end.x * 0.5 + 0.5) * innerWidth + 'px';
@@ -692,11 +702,12 @@ TK.game = (function () {
         const dx = c.x - B.player.pos.x, dz = c.z - B.player.pos.z, d = Math.hypot(dx, dz);
         A.whistle(a.dur - a.t, 1 - d / 90, d < 1 ? 0 : -Math.sin(Math.atan2(dx, dz) - cam.yaw));
       }
+      for (const t of B.tanks) if (t.burning && !t.dead && !t.gone && Math.random() < dt * 14) FX.burning(t.pos);
       FX.update(dt, B.shells);
       // ミサイルの飛ぶ音: 自分の戦車からの距離で大きさ、向きで左右
       if ((hissT -= dt) <= 0 && B.player) {
         hissT = 0.2;
-        for (const s of B.shells) if (s.from && s.from.spec.atgm) {
+        for (const s of B.shells) if (s.atgm || s.guide || s.from && s.from.spec.atgm && !s.from.stash) {
           const dx = s.pos.x - B.player.pos.x, dz = s.pos.z - B.player.pos.z, d = Math.hypot(dx, dz);
           A.hiss(1 - d / 220, d < 1 ? 0 : -Math.sin(Math.atan2(dx, dz) - cam.yaw));
         }

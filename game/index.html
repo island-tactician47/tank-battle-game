@@ -40,6 +40,7 @@
   <div id="stick"><span class="u">前進</span><span class="d">後退</span><span class="l">左</span><span class="r">右</span><i id="knob"></i></div>
   <div id="orders" hidden><button data-o="follow" class="on">続け<small>1</small></button><button data-o="hold">待て<small>2</small></button><button data-o="charge">突撃<small>3</small></button></div>
   <button id="scope">照準鏡</button>
+  <button id="ammo" hidden>徹甲弾</button>
   <button id="fire"><span id="fireText">発射</span></button>
 </div>
 
@@ -49,7 +50,7 @@
   <div class="sheet">
     <h1>戦車戦</h1>
     <div class="row" id="rowMode"><label>モード</label><div id="mMode"></div></div>
-    <p class="how">左下のスティックで移動、画面をなぞって照準、右下の発射ボタンか画面の2回たたきで発射。照準の印は、狙いが定まって装填が済むと緑になる。PCは WASDで移動、マウスを動かして照準、左クリックかスペースで発射、Shiftかマウスホイールで照準鏡、Escでカーソルを戻して一時停止。</p>
+    <p class="how">左下のスティックで移動、画面をなぞって照準、右下の発射ボタンか画面の2回たたきで発射。照準の印は、狙いが定まって装填が済むと緑になる。PCは WASDで移動、マウスを動かして照準、左クリックかスペースで発射、Shiftかマウスホイールで照準鏡、Qで徹甲弾と榴弾の切り替え（撃ち分けられる車両だけ）、Escでカーソルを戻して一時停止。</p>
   </div>
   <button id="profBtn" onclick="TK.game.profile(true)">戦歴</button>
   <button id="go" onclick="TK.game.go()">キャンペーンへ</button>
@@ -175,9 +176,43 @@
 <script src="js/specs/obj279.js"></script>
 <script src="js/specs/tsar.js"></script>
 <script src="js/specs/kugel.js"></script>
+<script src="js/specs/chiri.js"></script>
+<script src="js/specs/hori.js"></script>
+<script src="js/specs/dicker.js"></script>
+<script src="js/specs/lowe.js"></script>
+<script src="js/specs/spershing.js"></script>
+<script src="js/specs/t44.js"></script>
+<script src="js/specs/tog2.js"></script>
+<script src="js/specs/sentinel.js"></script>
+<script src="js/specs/t29.js"></script>
+<script src="js/specs/t30.js"></script>
+<script src="js/specs/m46.js"></script>
+<script src="js/specs/arl44.js"></script>
+<script src="js/specs/is7.js"></script>
+<script src="js/specs/osorio.js"></script>
+<script src="js/specs/leo2a7.js"></script>
+<script src="js/specs/abramsx.js"></script>
+<script src="js/specs/booker.js"></script>
+<script src="js/specs/cv90105.js"></script>
+<script src="js/specs/pl01.js"></script>
+<script src="js/specs/m2020.js"></script>
+<script src="js/specs/m6a1.js"></script>
+<script src="js/specs/smk.js"></script>
+<script src="js/specs/it1.js"></script>
+<script src="js/specs/amx50.js"></script>
 <script src="js/specs/leo1.js"></script>
 <script src="js/specs/leo2.js"></script>
 <script src="js/specs/churchill.js"></script>
+<script src="js/specs/t95.js"></script>
+<script src="js/specs/tortoise.js"></script>
+<script src="js/specs/e100.js"></script>
+<script src="js/specs/char2c.js"></script>
+<script src="js/specs/kf51.js"></script>
+<script src="js/specs/bobsemple.js"></script>
+<script src="js/specs/avre.js"></script>
+<script src="js/specs/bmpt.js"></script>
+<script src="js/specs/crocodile.js"></script>
+<script src="js/specs/progvev.js"></script>
 <script src="js/specs/centurion.js"></script>
 <script src="js/specs/chieftain.js"></script>
 <script src="js/specs/cr2.js"></script>
@@ -274,6 +309,7 @@
 <script src="js/history/maps/golan.js"></script>
 <script src="js/history/maps/gulf.js"></script>
 <script src="js/history/maps/sides.js"></script>
+<script src="js/history/maps/stalingrad.js"></script>
 <script src="js/history/map.js"></script>
 <script src="js/history/map_view.js"></script>
 <script src="js/history/scenario.js"></script>

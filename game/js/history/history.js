@@ -17,6 +17,7 @@ TK.history = (function () {
   const skillOf = g => { const k = GRADES[g] || GRADES.regular; return { aim: k.aim / 1.25, reload: k.reload, react: k.react / 0.9, smart: !!k.smart }; };
   const GIFT = 'railgun';                       // 全部の面をクリアすると車庫にもらえる車両
   const medalsFor = i => 15 + 4 * i;            // 初めてクリアした面の勲章（迎撃戦と同じ勲章）。後ろの面ほど多い
+  const againFor = i => Math.floor(medalsFor(i) / 2);   // 2回目からのクリアは、毎回この半分
   let st = null;
   function load() {
     try { st = JSON.parse(localStorage.getItem(KEY)) || null; } catch (e) { st = null; }
@@ -33,6 +34,7 @@ TK.history = (function () {
   function replace(next) { st = normal(next); return save(); }       // 引き継ぎコードの読み込み
   const state = () => st || load();
 
+  const main = () => TK.HISTORY.filter(x => !x.sequel);      // 全面クリアの数と報酬に入れる面（続編は入れない）
   const won = id => ((state().rec[id] || {}).wins || 0) > 0;
   // 開いている面: 1面目、前の面に勝った、またはその面に勝ったことがある
   const unlocked = i => !!TK.HISTORY[i] && (i === 0 || won(TK.HISTORY[i - 1].id) || won(TK.HISTORY[i].id));
@@ -52,7 +54,7 @@ TK.history = (function () {
       mode: 'team', stage: h.stage, difficulty: 'normal', tank, size: 1 + h.allies.length, mission: h.mission, map: h.map,
       
       roster: { playerMod: g ? g.mod : undefined, playerCamo: g ? g.camo : undefined, allies: h.allies.map((id, k) => { const c = line && line[k + 1].g; return { id: c ? c.id : id, mod: c ? c.mod : undefined, camo: c ? c.camo : undefined, crew: 'h' + k, level: 3, skill: sk }; }), foes: h.foes.slice() },
-      history: { battle: i, skill: [sk, skillOf(h.crewSkill[1])] }, seed: Math.floor(Math.random() * 1e9) + 1
+      history: { battle: i, chip: !!h.sequel, skill: [sk, skillOf(h.crewSkill[1])] }, seed: Math.floor(Math.random() * 1e9) + 1
     };
   }
   // 戦いのあと: 記録を残して、報酬を配り、結果の表示に使う値を返す
@@ -63,19 +65,19 @@ TK.history = (function () {
     const sec = Math.round(B.time), first = win && !r.wins;
     const next = TK.HISTORY[i + 1], opened = first && !!next && !won(next.id);
     if (win) { r.wins++; if (!r.best || sec < r.best) r.best = sec; }
-    let medals = 0, gift = false;
+    let medals = 0, again = false, gift = false;
     if (win) {
       const c = TK.campaign.state();
-      if (!s.paid[h.id]) { medals = medalsFor(i); c.medals += medals; s.paid[h.id] = 1; }
-      if (!s.gift && TK.HISTORY.every(x => s.paid[x.id])) { c.garage.push({ uid: 'g' + c.next++, id: GIFT }); s.gift = 1; gift = true; }
+      again = !!s.paid[h.id]; medals = again ? againFor(i) : medalsFor(i); c.medals += medals; s.paid[h.id] = 1;
+      if (!s.gift && main().every(x => s.paid[x.id])) { c.garage.push({ uid: 'g' + c.next++, id: GIFT }); s.gift = 1; gift = true; }
       if (medals || gift) TK.campaign.save();
     }
     save();
     const mine = B.tanks.filter(t => t.team === 0 && t.crew);
-    return { win, first, opened: opened ? i + 2 : 0, medals, gift, sec, best: r.best, kills: B.tanks.filter(t => t.team === 1 && t.dead).length, foes: h.foes.length,
-      myKills: (mine.find(t => t.isPlayer) || {}).kills || 0, lost: mine.filter(t => t.dead).length, all: TK.HISTORY.every(x => won(x.id)) };
+    return { win, first, opened: opened ? i + 2 : 0, medals, again, gift, sec, best: r.best, kills: B.tanks.filter(t => t.team === 1 && t.dead).length + (B.cleared || 0), foes: h.foes.length,
+      myKills: (mine.find(t => t.isPlayer) || {}).kills || 0, lost: mine.filter(t => t.dead).length, all: !h.sequel && main().every(x => won(x.id)) };
   }
   // 記録を消しても、選んだ戦車と受け取った報酬は残す
   function reset() { const s = state(); st = { rec: {}, tank: s.tank, paid: s.paid, gift: s.gift }; save(); }
-  return { KEY, GRADES, GIFT, skillOf, medalsFor, load, save, replace, state, won, unlocked, nextStage, battleOpt, finish, reset };
+  return { KEY, GRADES, GIFT, main, skillOf, medalsFor, againFor, load, save, replace, state, won, unlocked, nextStage, battleOpt, finish, reset };
 })();
