@@ -36,9 +36,18 @@ TK.siegeUI = (function () {
     return '<div class="card xchg"><b>交換所</b><small>資金 ' + S.RATE.toLocaleString() + ' 円 → 勲章 1 枚（戻せません）　資金 ' + money.toLocaleString() + ' 円・勲章 ' + S.medals() + ' 枚</small><div class="sNat">' +
       [[1, '1枚'], [10, '10枚'], [can, '全部（' + can + '枚）']].map(([n, l]) => '<button data-act="xchg" data-v="' + n + '"' + (can < Math.max(1, n) ? ' disabled' : '') + '>' + l + '</button>').join('') + '</div></div>';
   }
+  // 達人ゲージ → 勲章。押し間違えないように、もう一度確かめる
+  let lowering = false;
+  function lowerBox() {
+    const can = S.gauge() >= S.DOWN, m = S.downGain();
+    return '<button class="uReset" data-act="down" data-v="ask"' + (can ? '' : ' disabled') + '>達人ゲージを ' + S.DOWN + ' 下げて勲章 ' + m + ' 枚に換える</button>' +
+      (lowering && can ? '<div class="uAsk"><div><p>達人ゲージ <b>' + S.gauge() + ' → ' + (S.gauge() - S.DOWN) + '</b></p><p>勲章 <b>+' + m + '</b></p>' +
+        '<div class="row"><button data-act="down" data-v="keep">やめる</button><button class="danger" data-act="down" data-v="yes">換える</button></div></div></div>' : '');
+  }
   function sortie() {
     return '<p class="mGoal">' + TK.missions.KINDS.siege.goal + '</p>' +
       '<p class="dim">勝つとゲージが上がり、敵の数と質が増えて、もらえる勲章も増えます。負けたり途中で抜けたりすると少し下がります。敵の時代はゲージで決まり（自分の戦車は関係ありません）、上がるほど新しく強い戦車が混じります。</p>' +
+      lowerBox() +
       '<h4>出撃する隊（' + (1 + K.team().length) + '両）</h4>' + TK.campaignUI.seats(K.state()) +
       '<h4>戦場</h4><div class="sNat">' + S.PLACES.map(([k, l]) => '<button data-act="where" data-v="' + k + '"' + (S.place() === k ? ' class="on"' : '') + '>' + l + '</button>').join('') + '</div>' +
       '<p class="dim">駅前の地図は 出典: <a href="https://maps.gsi.go.jp/development/vt.html" target="_blank" rel="noopener" style="color:inherit">国土地理院ベクトルタイル</a> を加工して作成</p>' +
@@ -192,10 +201,12 @@ TK.siegeUI = (function () {
   function act(a, v, el) {
     let r = true;
     let top = -1;                                     // 描いた後に合わせる縦の位置
+    const was = lowering; lowering = false;
     if (a === 'tab') { tab = v; tuneReset(); TK.teamUI.reset(); }
     else if (TK.teamUI.ACTS.includes(a)) { const x = TK.teamUI.act(a, v, $('siege')); r = x.r; top = x.top; }
     else if (a === 'open' || a === 'back' || a === 'mod') { const x = tuneAct(a, v, $('siege')); r = x.r; top = x.top; }
     else if (a === 'xchg') r = S.exchange(+v);
+    else if (a === 'down') { top = $('siege').scrollTop; if (v === 'ask') lowering = true; else if (v === 'yes' && was) r = S.lower(); }
     else if (a === 'kind') kind = v;
     else if (a === 'pick') msel = v;
     else if (a === 'nat') nat = v;

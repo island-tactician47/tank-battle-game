@@ -92,6 +92,14 @@ TK.siege = (function () {
     if (k < 1) return '資金が足りません（勲章1枚に ' + RATE.toLocaleString() + ' 円）';
     st.money -= k * RATE; st.medals += k; K.save(); return true;
   }
+  // 達人ゲージを下げて勲章に換える。もらえるのは、今の難易度で1回勝った分ほど（下げた分を取り戻すのは4〜5回の勝ち）
+  const DOWN = 50, downGain = () => Math.round((10 + gauge() / 10) * MEDAL_RATE);
+  function lower() {
+    const st = K.state();
+    if (st.gauge < DOWN) return '達人ゲージが ' + DOWN + ' 未満です';
+    const m = downGain(); st.gauge -= DOWN; st.medals += m; K.save();
+    return '達人ゲージを ' + DOWN + ' 下げて、勲章 ' + m + ' 枚に換えました';
+  }
   const tier = g => Math.min(TIER_NAME.length - 1, Math.floor(g / 50));
 
   // 交換できるのは、持っている車両のいちばん高い tier まで（レールガン車は数えない）
@@ -359,6 +367,6 @@ TK.siege = (function () {
     if (!g || !spent(g)) return 'リセットする強化がありません';
     st.medals += resetBack(g); delete g.mod; K.save(); return true;
   }
-  return { PLACES, place, RATE, exchange, exchangeOpen, BOSS, bossStats, claim, catchBase, LEVELS, won, ammoMax, spent, refund, resetBack, resetMods, needs, released, GAUGE, UPGRADES, BREAK_AT, pct, LEVEL_LIMIT, maxOf, move, costOf, priceOf, STAGES, COMPS, TIER_NAME, limited, medalShop, price, gauge, medals, tier, tierCap, trade, level, upgrade, makeWaves, mixAt, settle, battleOpt, begin, finish };
+  return { DOWN, downGain, lower, PLACES, place, RATE, exchange, exchangeOpen, BOSS, bossStats, claim, catchBase, LEVELS, won, ammoMax, spent, refund, resetBack, resetMods, needs, released, GAUGE, UPGRADES, BREAK_AT, pct, LEVEL_LIMIT, maxOf, move, costOf, priceOf, STAGES, COMPS, TIER_NAME, limited, medalShop, price, gauge, medals, tier, tierCap, trade, level, upgrade, makeWaves, mixAt, settle, battleOpt, begin, finish };
 })();
 

@@ -184,8 +184,8 @@ TK.missions = (function () {
     // 迎撃戦は spawnAt（combat.js）と同じ探し方。ほかの任務は、狙った場所からずらしすぎない
     const siege = M.kind === 'siege', r = siege ? Math.max(4, t.radius) : 4, lead = B.lead;
     const taken = (a, b) => B.tanks.some(o => o !== t && Math.hypot(o.pos.x - a, o.pos.z - b) < 8) || siege && t.team === 1 && !!lead && Math.hypot(lead.pos.x - a, lead.pos.z - b) < 100;
-    const road = siege && t.team === 1 && !t.convoy && !t.spec.fly && !t.spec.fixed && !t.spec.rail && !t.spec.scale && W.roadSpot(x, z, r, (a, b) => !taken(a, b));
-    if (road) [px, pz] = road;
+    const road = siege && t.team === 1 && !t.convoy && !t.spec.fly && !t.spec.rail && !t.spec.scale && W.roadSpot(x, z, r, (a, b) => !taken(a, b) && (!t.spec.fixed || !lead || Math.hypot(lead.pos.x - a, lead.pos.z - b) < 170));
+    if (road) { [px, pz] = road; if (t.spec.fixed && lead) heading = Math.atan2(lead.pos.x - px, lead.pos.z - pz); }
     for (let i = 0; i < (siege ? 120 : 40) && (W.blocked(px, pz, r) || taken(px, pz)); i++) { const k = siege ? 1 + Math.max(0, i - 10) / 30 : 1; px = x + (rand() - 0.5) * 30 * k; pz = z + (rand() - 0.5) * 20 * k; }
     if (siege && (W.blocked(px, pz, r) || taken(px, pz))) [px, pz] = W.freeSpot(px, pz, r, (a, b) => !taken(a, b));
     t.pos.set(px, W.height(px, pz), pz); t.heading = heading; t.v = 0;
