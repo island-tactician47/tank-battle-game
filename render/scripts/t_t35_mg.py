@@ -6,6 +6,7 @@ C, CD = 0x4d5a36, 0x3f4a2e
 ORIGINS = {"hull": (0, 0, 0), "turret": (0, 0, 0), "gun": (0, 0.34, 0), "barrel": (0, 0.34, 0)}
 META = {"deck": 0, "th": 0.55, "tz": 0, "gunY": 0.34, "gunZ": 0, "box": [[-0.42, 0, -0.42], [0.42, 0.55, 0.42]], "muzzle": 0.9}
 FAR_ONLY = True
+FULL_FAR = True        # 近くで見るので、遠景の形を作らず細かい形のまま載せる
 
 
 def build():

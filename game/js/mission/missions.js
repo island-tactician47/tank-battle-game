@@ -19,6 +19,7 @@ TK.missions = (function () {
     yamato: { name: '陸上戦艦', goal: '15分以内に陸上大和を倒せ' },
     dora: { name: '列車砲', goal: '10分以内に、谷の奥の80cm列車砲ドーラを撃ち壊す（遠くからは抜けない。壁の陰を伝って近づけ。砲の基部が弱い）' },
     siege: { name: '迎撃戦', goal: '3波の敵を凌ぎ切る（1波75秒。敵が多い波は出きってから30秒。全滅させると次の波が早く来る。自分がやられたら負け）' },
+    ratte: { name: 'ラーテ撃破', goal: '12分以内に、戦場の奥にいるラーテを撃破する' },
     flagship: { name: '旗艦撃破', goal: '12分以内に、戦場の奥にいる敵の旗艦（大きい目印）を撃破する' },
     capture: { name: '占領', goal: '12分以内に3か所の拠点を占領する（敵を追い出して、自分が5秒とどまる）' },
     field: { name: '史実の戦い', goal: '' },                     // 中身は地図（history/maps/）の phases
@@ -145,7 +146,7 @@ TK.missions = (function () {
   function convoyFled() {
     const w = M.waves[M.wave];
     if (!w) return;
-    const list = w.ids.filter(id => { const s = TK.byId[id]; return !s.arty && !s.fixed && !s.rail && !s.fly && s.foe !== 'boss'; });
+    const list = w.ids.filter(id => { const s = TK.byId[id]; return !s.arty && !s.fixed && !s.rail && !s.fly && !s.boomer && s.foe !== 'boss'; });
     const more = list.length ? Array.from({ length: Math.ceil(w.ids.length * CONVOY.more) }, () => list[Math.floor(api.rand() * list.length)]) : [];
     M.waves[M.wave] = Object.assign({}, w, { ids: w.ids.concat(more), name: w.name + '（敵が2割増し）' });
     api.emit('objective', '輸送部隊に逃げ切られた　次の波の敵が2割増える');
@@ -172,7 +173,7 @@ TK.missions = (function () {
   const HORDE = { waves: 3, next: [0, 100, 220], heal: 0.25 };                // 大群: この秒数か、残り2両以下で次の波
   // 放置対策の「当てたか」は、隊長車か、人が操作する味方（通信プレイのゲスト）の命中で数える
   const byPlayer = h => !!h && (h === B.lead || h.human && h.team === 0);
-  const LIMIT = { horde: 600, sweep: 900, battery: 900, fortress: 900, destroy: 600, escort: 420, recon: 300, withdraw: 240, flagship: 720, capture: 720 };          // これを過ぎたら負け（放置では勝てない）
+  const LIMIT = { horde: 600, sweep: 900, battery: 900, fortress: 900, destroy: 600, escort: 420, recon: 300, withdraw: 240, flagship: 720, capture: 720, ratte: 720 };          // これを過ぎたら負け（放置では勝てない）
   let B = null, api = null, M = null;
 
   // 空いている場所を探して置き直す（spawnAt と同じ考え方）
@@ -198,7 +199,7 @@ TK.missions = (function () {
   const inZone = (t, z) => !t.dead && Math.hypot(t.pos.x - z.x, t.pos.z - z.z) < z.r;
   // 道沿いの x（草原・森は土の道、ほかはゆるい曲線）
   const routeX = z => TK.world.pathX(z);
-  const halfFor = kind => kind === 'sweep' ? SWEEP.half : kind === 'battery' ? BATTERY.half : kind === 'fortress' ? FORT.half : kind === 'flagship' || kind === 'capture' ? BIG : kind === 'dora' ? 240 : kind === 'yamato' ? 400 : 200;
+  const halfFor = kind => kind === 'sweep' ? SWEEP.half : kind === 'battery' ? BATTERY.half : kind === 'fortress' ? FORT.half : kind === 'flagship' || kind === 'capture' ? BIG : kind === 'ratte' ? 300 : kind === 'dora' ? 240 : kind === 'yamato' ? 400 : 200;
   // この面で出る敵の数（base は面の顔ぶれの数。stage はキャンペーンの面の番号、史実モードは undefined）
   function enemyCount(kind, stage, base) {
     if (stage === undefined) return base;                        // 史実モードは史実の顔ぶれのまま
@@ -227,7 +228,15 @@ TK.missions = (function () {
     const ids = opt.roster.foes, want = enemyCount(kind, opt.campaign && opt.campaign.stage, ids.length);
     const base = ids.slice(1).filter(id => !TK.byId[id].foe), more = base.length ? base : ids.slice(0, 1);   // 増やすのは普通の戦車だけ
     for (let i = ids.length; i < want; i++) api.spawnAt(more[(i - ids.length) % more.length], 1, (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 14, 175, Math.PI);
-    if (kind === 'flagship' || kind === 'capture') {
+    if (kind === 'ratte') {
+      // 自分たちは南から、ラーテは北の奥。護衛の戦車はラーテの前に並ぶ
+      crew.forEach((t, i) => place(t, (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 14, -170 - (t === lead ? 0 : 10), 0));
+      const all = foes(), boss = all[0];
+      place(boss, 0, 150, Math.PI);
+      all.slice(1).forEach((t, i) => place(t, (i % 2 ? 1 : -1) * (24 + 16 * (i >> 1)), 110, Math.PI));
+      for (const t of all) t.input.aim.set(t.pos.x, t.pos.y + 2, t.pos.z - 100);
+      boss.flag = true; M.flag = boss;
+    } else if (kind === 'flagship' || kind === 'capture') {
       // 自分たちは南の端から
       const s = at(START_AT);
       crew.forEach((t, i) => place(t, s.x + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 14, s.z - (t === lead ? 0 : 10), 0));
@@ -504,6 +513,7 @@ TK.missions = (function () {
       case 'horde':
         if (allDead && M.wave >= HORDE.waves) return M.fought || foes().some(t => byPlayer(t.lastHitBy)) ? { state: 'win' } : { state: 'lose', reason: 'idle' };
         return M.t > M.limit ? { state: 'lose', reason: 'late' } : null;
+      case 'ratte':
       case 'flagship':
         if (M.flag.dead) return { state: 'win' };
         return M.t > M.limit ? { state: 'lose', reason: 'late' } : null;
@@ -549,6 +559,7 @@ TK.missions = (function () {
         const live = foes().filter(t => !t.dead);
         return '掃討　残り ' + clock(M.limit - M.t) + '　敵 ' + live.length + ' 両' + (M.items.length ? '　回復アイテム（緑の＋）を拾える' : '');
       }
+      case 'ratte': return 'ラーテ撃破　残り ' + clock(M.limit - M.t) + '　耐久 ' + Math.ceil(100 * M.flag.hp / M.flag.spec.hp) + '%';
       case 'flagship': return '旗艦撃破　残り ' + clock(M.limit - M.t) + '　旗艦まで ' + (lead ? Math.round(lead.pos.distanceTo(M.flag.pos)) : 0) + 'm';
       case 'capture': return '占領　残り ' + clock(M.limit - M.t) + '　' + M.points.filter(p => p.done).length + '/3' + (M.points.some(p => p.hold > 0 && !p.done) ? '　占領中…' : '　黄色の円の敵を追い出してとどまれ');
       case 'withdraw': return M.t < WD_OPEN ? '撤退戦　撤収の合図まで ' + clock(WD_OPEN - M.t) + '　敵を食い止めろ' : '撤退戦　残り ' + clock(M.limit - M.t) + '　南の味方陣地（緑の円）へ戻れ';
@@ -588,7 +599,7 @@ TK.missions = (function () {
     if (M.kind === 'bridge' || M.kind === 'field') { TK.scenario.botGoal(t); ai.free = true; return; }
     if (M.kind === 'defend') set(M.zone.x + (t.ai.side * 8), M.zone.z + 6);
     else if (M.kind === 'recon') { const p = M.points.find(q => !q.done); if (p) set(p.x, p.z); }
-    else if (M.kind === 'capture' || M.kind === 'flagship') {
+    else if (M.kind === 'capture' || M.kind === 'flagship' || M.kind === 'ratte') {
       // 占領は次の拠点へ。旗艦撃破は近い固まりから順に片づけて、奥の旗艦へ
       const near = (list) => list.sort((a, b) => t.pos.distanceTo(a.pos) - t.pos.distanceTo(b.pos))[0];
       if (M.kind === 'capture') { const p = M.points.find(q => !q.done); if (p) set(p.x, p.z); }

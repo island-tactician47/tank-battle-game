@@ -136,7 +136,7 @@ TK.game = (function () {
       if (t.isPlayer && !r.ram) {
         const f0 = salvoHit.from, same = !!f0 && (f0 === from || !f0.nid && !from.nid && f0.spec.name === from.spec.name) && B.time - salvoHit.at < 2;               // 斉射の連続した被弾は合計で出す
         salvoHit = { from, at: B.time, dmg: (same ? salvoHit.dmg : 0) + r.dmg };
-        say((t === from ? '自分の爆風に巻き込まれた −' : from.spec.name + (from.spec.blast || r.own ? 'に巻き込まれた −' : (r.arty ? ' の砲撃' : ' の弾') + 'を受けた −')) + salvoHit.dmg, 'pen');   // 何にやられたかを必ず出す
+        say((t === from ? '自分の爆風に巻き込まれた −' : from.spec.name + (from.spec.boomer ? 'の爆発を受けた −' : from.spec.blast || r.own ? 'に巻き込まれた −' : (r.arty ? ' の砲撃' : ' の弾') + 'を受けた −')) + salvoHit.dmg, 'pen');   // 何にやられたかを必ず出す
         hurtTimer = 1.2;
         hurtAng = Math.atan2(from.pos.x - t.pos.x, from.pos.z - t.pos.z);
       }
@@ -168,7 +168,7 @@ TK.game = (function () {
       }
       // 図鑑: 自分の側が倒した車両。サンドボックス（好きな車両を並べられる）は数えない
       if (B.player && from.team === B.player.team && t.team !== from.team && !(net ? net.from === 'sandbox' : !camp && sel.foes)) TK.zukan.kill(t.id);
-      feed((from.isPlayer && t.team !== from.team ? '★ ' : '') + from.spec.name + ' → ' + t.spec.name + ' 撃破', t.team === 0 ? 'bad' : 'good');
+      feed((from.isPlayer && t.team !== from.team ? '★ ' : '') + t === from && t.spec.boomer ? t.spec.name + ' が爆発' : from.spec.name + ' → ' + t.spec.name + ' 撃破', t.team === 0 ? 'bad' : 'good');
     };
     B.on.wave = (n, count) => banner(B.mission ? '敵の増援 ' + count + ' 両が北から来る！' : '第' + n + 'ウェーブ　敵 ' + count + ' 両', 2.4);
     B.on.blast = p => {                                              // 橋の爆破
@@ -563,8 +563,17 @@ TK.game = (function () {
       if (t.spec.fly) {                               // ヘリ: ローターを回す（落ちたら止まる）
         if (!t.dead) { v.turret.rotation.y -= dt * 17; if (t.id === 'ka52') v.gun.rotation.y += dt * 17; else v.gun.rotation.x += dt * 24; }
         if (emitDust && t.hp < t.spec.hp * 0.5 && Math.random() < 0.6) FX.smoke(t.pos.clone().setY(t.pos.y + v.p.deck * 0.6));
+      } else if (t.spec.foe === 'panjan') {            // 車輪は進んだぶん回る（通信のゲストでも回るように、位置の動きから）
+        if (v.last) v.turret.rotation.x += Math.min(1, v.last.distanceTo(t.pos) / 1.5);
+        (v.last || (v.last = new V3())).copy(t.pos);
+        if (emitDust && !t.dead && Math.random() < 0.7) FX.smoke(t.pos.clone().setY(t.pos.y + 1.5));
       } else if (!t.dead) {
         if (v.tread) roll(v, t);                      // 近くの車両だけ履帯を回す
+        if (v.wheels) {                               // 大きな車輪は進んだぶん回る（下がると逆）
+          const last = v.last || (v.last = t.pos.clone()), d = (t.pos.x - last.x) * Math.sin(t.heading) + (t.pos.z - last.z) * Math.cos(t.heading);
+          for (const w of v.wheels) w.rotation.x += Math.max(-1, Math.min(1, d / t.spec.spin.r));
+          last.copy(t.pos);
+        }
         TK.models.lay(v, t.ty, t.pitch, TK.models.fixedHouse(t.id));
         if (v.subs && t.subs) t.subs.forEach((m, i) => { v.subs[i].turret.rotation.y = m.ty; v.subs[i].gun.rotation.x = -(m.pitch || 0); });
         v.barrel.position.z = -t.recoil * t.recoil * 0.45;
@@ -609,7 +618,7 @@ TK.game = (function () {
     // 多砲塔: 砲ごとの印（撃てる・装填中・その向きには撃てない）
     const guns = !p.dead && !topAiming() && B.guns(p), gd = $('guns');
     gd.hidden = !guns;
-    if (guns) gd.innerHTML = guns.map((x, i) => '<i class="' + (!x.bear ? 'no' : x.reload <= 0 && x.aligned ? 'on' : '') + '">' + (i ? '45' : '76') + '</i>').join('');
+    if (guns) gd.innerHTML = guns.map((x, i) => '<i class="' + (!x.bear ? 'no' : x.reload <= 0 && x.aligned ? 'on' : '') + '">' + Math.floor(i ? p.spec.subs.cal : p.spec.cal) + '</i>').join('');
     const msl = p.spec.atgm, flying = msl && B.shells.some(s => s.from === p && s.guide), moving = msl && Math.abs(p.v) > 0.5;
     $('fireText').textContent = flying ? '誘導中' : p.reload > 0 ? p.reload.toFixed(1) : moving ? '停車' : '発射';
     // 砲が今向いている先

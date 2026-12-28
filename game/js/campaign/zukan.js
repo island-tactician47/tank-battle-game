@@ -4,7 +4,7 @@ window.TK = window.TK || {};
 
 TK.zukan = (function () {
   const KEY = 'tankZukan';
-  const SPECIAL = ['fort', 'train', 'dora', 'aa', 'boss', 'heli'];          // 要塞砲・列車などは車両ではないので載せない
+  const SPECIAL = ['fort', 'train', 'dora', 'aa', 'boss', 'heli', 'panjan', 'goliath'];          // 要塞砲・列車などは車両ではないので載せない
   const NEVER = ['truck', 'm3half'];                              // 任務のトラックと、どの戦いにも出ない車両
   const ALIAS = { musashi_e: 'musashi' };                           // 敵の超重戦車を倒しても、同じ車両として数える
   const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -51,7 +51,7 @@ TK.zukan = (function () {
   const natOf = id => TK.SHOP.natOf(id);
   const price = id => TK.siege.price(id);
   const how = id => TK.SHOP.card(id) ? '資金の店で買うか、撃破する' : price(id) !== undefined ? '勲章ショップで交換するか、撃破する'
-    : id === 'railgun' ? '史実モードの全クリア報酬' : id === 't35' ? 'キャンペーンを全部クリアする' : id === 'musashi' ? '迎撃戦の達人ゲージ400で勝つ' : '戦いで撃破する';
+    : id === 'railgun' ? '史実モードの全クリア報酬' : id === 'oi' ? 'キャンペーンを全部クリアする' : id === 'musashi' ? '迎撃戦の達人ゲージ400で勝つ' : '戦いで撃破する';
   function detail(id) {
     const t = TK.byId[id], SH = TK.SHOP, tier = SH.tierOf(id), rank = tier < 0 ? '' : '・tier ' + SH.ROMAN[tier];
     const nation = TK.NATIONS[t.nation] || 'その他';

@@ -257,8 +257,6 @@ TK.net.session = (function () {
   }
   function applySnap(m) {
     if (m.sp) {
-      const have = new Set(m.sp.map(a => a.nid));
-      for (const t of B.tanks.slice()) if (!have.has(t.nid)) drop(t);
       m.sp.forEach(add);
     }
     for (const [name, a, b, c] of m.ev) {
@@ -270,6 +268,10 @@ TK.net.session = (function () {
       else if (name === 'remove') drop(tankOf(a && a.$t));
       else if (name === 'blast') { TK.hmap.demolish(); if (B.on.blast) B.on.blast(C.dec(a, tankOf)); }      // 落ちた橋は当たり判定も同じに
       else if (B.on[name]) B.on[name](C.dec(a, tankOf), C.dec(b, tankOf), C.dec(c, tankOf));
+    }
+    if (m.sp) {                                               // 消えた車両は、出来事（爆発して撃破など）を知らせた後で消す
+      const have = new Set(m.sp.map(a => a.nid));
+      for (const t of B.tanks.slice()) if (!have.has(t.nid)) drop(t);
     }
     for (const r of m.tk) {
       const t = tankOf(r[0]); if (!t) continue;

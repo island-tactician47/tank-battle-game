@@ -521,6 +521,20 @@ TK.landship = (function () {
   const plane = new THREE.Plane(new V3(0, 1, 0), 0);
   function unclip() { for (const m of clipped) { m.clippingPlanes = null; m.needsUpdate = true; } clipped = []; }
 
+  // 船底の板: 喫水線より下を描かないので、下から覗くと中が透ける。喫水線の輪郭（形を輪切りにして測った値。実寸 m の [x, 半幅]）で塞ぐ
+  const KEEL = [[124, 0], [120, 0.4], [112, 1.9], [104, 3.7], [96, 5.4], [80, 9.1], [64, 12.8], [48, 16.1], [32, 17.5], [8, 18.5], [-16, 18.6], [-64, 18.2], [-80, 16.4], [-104, 13.6], [-112, 11.2], [-128, 6.1], [-131, 0]];
+  function keel() {
+    const c = document.createElement('canvas'); c.width = c.height = 256;
+    const g = c.getContext('2d'); g.fillStyle = '#5a241c'; g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 1400; i++) { g.fillStyle = 'rgba(' + (i % 2 ? '20,10,8' : '150,80,55') + ',' + (0.04 + (i * 37 % 10) / 100) + ')'; g.fillRect(i * 97 % 256, i * 53 % 256, 2 + i % 9, 2 + i % 5); }
+    g.strokeStyle = 'rgba(10,5,4,0.6)'; g.lineWidth = 2;
+    for (let r = 0; r < 4; r++) { g.strokeRect(0, r * 64, 256, 64); for (let x = (r % 2) * 48; x < 256; x += 96) g.strokeRect(x, r * 64, 1, 64); }      // 鋼板の継ぎ目
+    const tex = new THREE.CanvasTexture(c); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(0.07, 0.07); tex.encoding = THREE.sRGBEncoding;   // 1枚で約14m
+    const pts = KEEL.concat(KEEL.slice(1, -1).reverse().map(p => [p[0], -p[1]])).map(p => new THREE.Vector2(k(p[0]), k(p[1])));
+    const m = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(pts)).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9, side: THREE.DoubleSide }));
+    m.position.y = 0.45; m.receiveShadow = true; return m;
+  }
+
   function view(scene, b, renderer) {
     const d = b.yamato;
     if (shown !== d) {
@@ -532,6 +546,7 @@ TK.landship = (function () {
       const hull = new THREE.Group(); group.add(hull);
       ship = TK.ship.create(TK.YAMATO); ship.root.scale.setScalar(S); hull.add(ship.root);
       rig = TK.chassis.build(d, S, TH); hull.add(rig.g); rig.hull = hull;
+      hull.add(keel());
       walls = TK.dora.walls(group, d.covers);
     }
     if (!d) return;

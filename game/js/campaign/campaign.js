@@ -8,7 +8,7 @@ TK.campaign = (function () {
 
   // ---- 保存と読み込み
   function fresh() {
-    const st = { v: 2, money: D.START.money, merit: 0, cleared: 0, next: 1, garage: [], crew: [], player: null, stats: { battles: 0, wins: 0, kills: 0 }, medals: 0, gauge: 0, siegeOpen: false, siegeWon: 0, n42: 1 };
+    const st = { v: 2, money: D.START.money, merit: 0, cleared: 0, next: 1, garage: [], crew: [], player: null, stats: { battles: 0, wins: 0, kills: 0 }, medals: 0, gauge: 0, siegeOpen: false, siegeWon: 0, n42: 1, n44: 1 };
     st.player = add(st, D.START.tank).uid;
     return st;
   }
@@ -31,13 +31,15 @@ TK.campaign = (function () {
     }
     // 40面までだったときの「全クリア」は、陸上大和に勝ったという意味。新しい40面（砲兵陣地）から遊べるようにする
     if (!s.n42) { s.n42 = 1; if (s.cleared === 40) s.cleared = 39; save(); }
+    // 31面にラーテの面を差し込んだので、そこより先まで進んでいた人は1つずらす
+    if (!s.n44) { s.n44 = 1; if (s.cleared >= 31) s.cleared++; save(); }
     if (s.medals === undefined) { s.medals = 0; s.gauge = 0; s.siegeOpen = false; }   // 迎撃戦を足す前の保存
     if (s.siegeWon === undefined) { s.siegeWon = Math.max(0, s.gauge - 12); save(); }      // 記録を始める前の分は、今のゲージから（勝ち1回で+12）
     return s;
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(s)); return true; } catch (e) { return false; /* 保存できない環境では、そのまま続ける */ } }
   function replace(next) { s = next; return save(); }        // 引き継ぎコードの読み込み
-  const REWARD = 't35';                                     // キャンペーンを全部クリアすると車庫にもらえる車両
+  const REWARD = 'oi';                                      // キャンペーンを全部クリアすると車庫にもらえる車両
   function claim() {
     const st = state();
     if (st.cleared < D.STAGES.length || st.garage.some(g => g.id === REWARD)) return false;

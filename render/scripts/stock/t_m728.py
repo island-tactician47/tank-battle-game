@@ -2,6 +2,7 @@
 # 車体の前にドーザー刃、砲塔の両脇に後ろへ倒したA字クレーン、砲塔の後ろにウインチを付ける）。刃やクレーンの寸法は推定
 from tanklib import *
 from tanklib import node
+import _dress as Z
 import math
 import _derive as D
 import t_m60 as B
@@ -15,6 +16,15 @@ META = dict(B.META, muzzle=2.3)
 
 def build():
     B.build()
+    node("turret")
+    Z.tarp(0.0, 1.0, -1.35, 1.5, 0.14, "x")
+    for s in (1, -1):
+        Z.jerry(s * 1.05, 0.18, -1.55)
+        Z.crate(s * 0.62, 0.42, -1.75, 0.5, 0.26, 0.4, C)
+    node("hull")
+    for s in (1, -1):
+        Z.tarp(s * 1.66, 1.6, 0.4, 1.2)
+        Z.links(s * 1.5, 1.55, -1.9, 4, s)
     D.cut("barrel", lambda *a: True)
     node("barrel")
     cyl((0, 0, 0.6), (0, 0, 2.2), 0.19, C, r1=0.17, seg=22)

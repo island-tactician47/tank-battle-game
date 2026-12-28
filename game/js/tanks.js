@@ -42,13 +42,30 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
   Object.assign(list[list.length - 1], { proto: true, crusher: true, down: [6, 3, 1.5], baseHp: 500, fixDmg: 260, fixReload: 30,
     subs: Object.assign({ dmg: 45, pen: 260, cal: 155, reload: 4, rico: 80 }, SUBS) });
 
-  // 多砲塔重戦車。キャンペーンを全部クリアした報酬だけ（proto）。subs.manual: 撃つたびに装填の済んだ砲から1門ずつ撃つ
+  // 多砲塔重戦車。T-35 は店で売る車両（敵の顔ぶれと抽選には入れない）。subs.manual: 撃つたびに装填の済んだ砲から1門ずつ撃つ
   //  mounts は [x, y, z, 射界の中心(度), 左右の振れ幅(度), 形]。右が -x。前右と後左が45mm砲、前左と後右は機銃塔（飾り）
   T('t35', 'su', 'ww2', 1935, 'T-35 多砲塔重戦車', 9.72, 3.2, 3.43, 30, 1.3, 14,
     { n: 8, wr: 0.24, rr: 4, tt: 'cast', ts: [2.0, 2.2, 0.8], tz: 0, color: 0x4d5a36 });
-  Object.assign(list[list.length - 1], { proto: true, subs: { manual: true, mg: 't35_mg', gun: 0.34, muzzle: 1.9, mounts: [
-    [-0.65, 1.75, 2.15, -65, 95, 't35_45'], [0.65, 1.75, -2.25, 115, 95, 't35_45'],
-    [0.72, 1.75, 3.2, 60, 100, 't35_mg'], [-0.72, 1.75, -3.25, -120, 100, 't35_mg']] } });
+  Object.assign(list[list.length - 1], { shopOnly: true, subs: { manual: true, mg: 't35_mg', gun: 0.34, muzzle: 1.9, mounts: [
+    [-0.42, 1.75, 2.15, -60, 84, 't35_45'], [0.42, 1.75, -2.25, 121, 85, 't35_45'],
+    [0.6, 1.75, 3.2, 60, 100, 't35_mg'], [-0.6, 1.75, -3.25, -120, 100, 't35_mg']] } });
+  // 変わり種。どれも店で買うだけ（敵の顔ぶれには入らない）
+  T('obj279', 'su', 'cold', 1959, 'オブイェークト279', 10.24, 3.4, 2.64, 55, 5.4, 20,
+    { n: 6, wr: 0.34, rr: 3, tt: 'cast', ts: [2.3, 2.6, 0.8], tz: 0.2, color: 0x4a5530 });
+  Object.assign(list[list.length - 1], { shopOnly: true });
+  T('tsar', 'su', 'ww2', 1915, 'ツァーリ・タンク', 17.8, 12, 9, 17, 2.8, 30,
+    { n: 2, wr: 0.5, rr: 0, tt: 'round', ts: [2.5, 2.5, 1.9], tz: 4.4, color: 0x9a8a60 });
+  Object.assign(list[list.length - 1], { shopOnly: true, onWheels: true, crusher: true,
+    spin: { model: 'tsar_wheel', r: 4.5, at: [[3.9, 4.5, 4.4], [-3.9, 4.5, 4.4]] },      // 大きな車輪は別の形で、進んだぶん回す
+    subs: { manual: true, hidden: true, gun: 0, muzzle: 2.6, mounts: [[5.4, 4.6, 5.0, 45, 75, 'side'], [-5.4, 4.6, 5.0, -45, 75, 'side']] } });
+  T('kugel', 'de', 'ww2', 1944, 'クーゲルパンツァー', 2.2, 1.7, 1.7, 35, 0.6, 30,
+    { n: 1, wr: 0.8, rr: 0, tt: 'casemate', ts: [0.5, 0.5, 0.3], tz: 0, color: 0x56595c });
+  Object.assign(list[list.length - 1], { shopOnly: true, onWheels: true, casemate: true, rapid: { reload: 0.1, dmg: 3 } });
+  // オイ車: キャンペーンを全部クリアした報酬だけ（proto）。前に47mm砲塔2つ、後ろに銃塔
+  T('oi', 'jp', 'ww2', 1943, 'オイ車 超重戦車', 10.12, 4.84, 3.63, 29, 2.9, 12,
+    { n: 8, wr: 0.3, rr: 4, tt: 'cast', ts: [2.4, 2.5, 1.0], tz: 0.2, color: IJA, camo: JWW });
+  Object.assign(list[list.length - 1], { proto: true, subs: { manual: true, mg: 'oi_mg', gun: 0.34, muzzle: 1.6, mounts: [
+    [-0.82, 1.95, 2.75, -25, 85, 'oi_47'], [0.82, 1.95, 2.75, 25, 85, 'oi_47'], [0, 1.95, -3.75, 180, 100, 'oi_mg']] } });
 
   T('m4', 'us', 'ww2', 1942, 'M4A3 シャーマン', 5.9, 2.62, 2.74, 42, 2.8, 30,
     { n: 6, wr: 0.27, rr: 3, bogie: 1, tt: 'cast', ts: [2.2, 1.85, 0.82], tz: 0.25, high: 1, star: 1, color: USG });
@@ -329,6 +346,12 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
     fixHp: 4000, fixDmg: 160, fixReload: 22, subs: Object.assign({ dmg: 30, pen: 220, cal: 155, reload: 6, rico: 80 }, SUBS) });
   TK.SPECS.musashi_e = TK.SPECS.musashi;
 
+  // キャンペーン31面の親玉: ラーテ。副砲は3門（車体前面の砲と後ろの左右の砲塔。形は車体に含むので hidden。前面の砲は正面の左右60度だけ）。oldArty: 自走砲・ロケットは、史実の威力ではなく元の威力で受ける
+  list.push({ id: 'ratte', foe: 'boss', nation: 'de', era: 'modern', year: 1942, name: 'P.1000 ラーテ', L: 35, W: 14, H: 11, kmh: 16, gunL: 7, trav: 8,
+    m: { n: 4, wr: 0.9, rr: 2, tt: 'wedge', ts: [12.5, 9.2, 3.0], tz: 5.5, color: 0xb49a62 }, crusher: true, down: [4, 3, 1], baseHp: 500, noBlow: true, oldArty: true,
+    fixHp: 3000, fixDmg: 180, fixReload: 11, fixRange: 340, fixTrav: 14,
+    subs: { model: 'musashi_sec', mounts: [[0, 4.9, 16.5, 0, 60], [5.2, 8.1, -14.6, 1], [-5.2, 8.1, -14.6, -1]], range: 170, shell: 260, gun: 0, muzzle: 3.0, hidden: true, dmg: 30, pen: 200, cal: 128, reload: 6, rico: 80 } });
+
   // ゲーム内の性能は実車の諸元（js/specs/<id>.js）から作る。式はゲームとしての調整
   const FACES = ['front', 'side', 'rear', 'top'];
   // 斉射の合計は「管の数×弾頭の重さ」の立方根（基準 M270 の 312）、装填は実車の再装填時間の立方根（基準 M270 の 18秒）。1発の威力を返す
@@ -395,7 +418,7 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
     } else if (t.foe === 'fort' || t.foe === 'aa' || t.foe === 'dora') {
       Object.assign(t, t.fix);
       t.fixed = true; t.speed = t.speedRoad = t.accel = t.turn = 0; t.range = 300;
-    } else if (t.foe === 'heli') {
+    } else if (t.foe === 'heli' || t.boomer) {
       Object.assign(t, t.fix); t.range = 160;
     } else if (t.foe === 'train') {
       Object.assign(t, t.fix);
@@ -403,15 +426,23 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
     }
     if (t.arty) TK.ARTY_HIST.set(t);
     if (t.foe === 'boss') t.hp = t.fixHp;
+    if (t.fixRange) t.range = t.fixRange;
+    if (t.fixTrav) t.trav = t.fixTrav;
     if (t.fixHp && t.hist) t.hp = t.fixHp;                          // 史実モードだけの軽い車両と砲
     if (t.fixDmg) t.dmg = t.fixDmg;
     if (t.fixReload) t.reload = t.fixReload;
     if (t.fixed && t.hist) { t.speed = t.speedRoad = t.accel = t.turn = 0; t.range = 300; }
   }
+  // 単色でのっぺりして見えた車両の迷彩。ソ連は控えめの2色、米は4色迷彩ふう、西ドイツは NATO の3色
+  const SCAMO = [0x5c4c30, 0x38402a], USCAMO = [0x6a4a30, 0x948258];
+  for (const [ids, camo] of [['t35 s2b1 s2a3 s2s4 zu23', SCAMO], ['m728 m60a2 m551 m163', USCAMO], ['gepard', NCAMO], ['type87aa', JCAMO]])
+    for (const t of list) if (ids.split(' ').includes(t.id)) t.m.camo = camo;
   TK.TANKS = list.filter(t => !t.hist && !t.foe && !t.shopOnly);
   TK.FOE_TANKS = list.filter(t => t.foe);
   TK.byId = Object.fromEntries(list.map(t => [t.id, t]));
-  // T-35 の副砲塔の 45mm 20K は、BT-5 の砲と同じ数値
-  const k20 = TK.byId.bt5;
-  Object.assign(TK.byId.t35.subs, { dmg: k20.dmg, pen: k20.pen, cal: k20.cal, rico: k20.rico, reload: k20.reload, shell: k20.shell });
+  // 副砲塔の砲は同じ砲を積む車両と同じ数値（T-35 の 45mm は BT-5、オイ車の 47mm は新砲塔チハ）
+  for (const [id, from] of [['t35', 'bt5'], ['oi', 'chiha_kai'], ['tsar', 'bt5']]) {
+    const k = TK.byId[from];
+    Object.assign(TK.byId[id].subs, { dmg: k.dmg, pen: k.pen, cal: k.cal, rico: k.rico, reload: k.reload, shell: k.shell });
+  }
 })();

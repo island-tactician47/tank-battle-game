@@ -44,7 +44,7 @@ TK.stock = (function () {
   let lone = null;
   function orphans() {
     if (lone) return lone;
-    const bases = TK.TANKS.concat(TK.FOE_TANKS).filter(swappable);
+    const bases = TK.TANKS.concat(TK.FOE_TANKS).filter(b => swappable(b) && b.id !== 'oi');
     //  重駆逐戦車の2両は、戦力の近い元はあるが迎撃戦の波にその元が出ないので、名指しで入れる
     const UNSEEN = ['elefant', 'jagdtiger'];
     return lone = pool().filter(c => c.stock && (UNSEEN.includes(c.id) || !bases.some(b => b.era === c.era && kind(b) === kind(c) && Math.abs(strength(c) / strength(b) - 1) <= WIDTH)));
@@ -93,6 +93,9 @@ TK.stock = (function () {
 
   // ------------------------------------------------ 勲章ショップ（資金では買えない・売れない。値段は時代と強さで3段）
   const COST = { ww2: [20, 30, 45], cold: [35, 50, 70], modern: [50, 70, 90] };
+  //  自走砲とロケット砲は、人が撃つと史実の威力になるぶん高くする（本人の指定 2026-12-28）。強さは史実の威力で数え、自走砲とロケット砲を別々に3段に分ける
+  const ARTY_COST = { ww2: [80, 120, 180], cold: [150, 250, 400], modern: [250, 400, 600] };
+  const artyPower = t => { const a = t.arty, d = TK.ARTY_HIST.dmg(a), n = a.n ? a.n * Math.min(1, Math.pow(a.hr / a.spread, 2)) : 1; return d * n * (a.hr / 7) * (1 + 60 / t.reload); };
   let prices = null;
   function table() {
     if (prices) return prices;
@@ -102,14 +105,18 @@ TK.stock = (function () {
       const list = D.medal.filter(id => !LATE.includes(id)).map(id => TK.byId[id]).concat(TK.FOE_TANKS.filter(t => t.foe === 'spg')).filter(t => t.era === era);
       //  資金の店から移した車両と後から足した車両（LATE）は、下の段分けに当てはめるだけ（前からある勲章の値段を動かさない）
       const moved = Object.keys(TK.SHOP.TO_MEDAL).concat(LATE).map(id => TK.byId[id]).filter(t => t.era === era);
-      for (const arty of [false, true]) {      // 戦車と、自走砲・ロケット砲を、それぞれ戦力の順に3段に分ける
-        const group = list.filter(t => !!t.arty === arty).sort((a, b) => TK.SHOP.power(a) - TK.SHOP.power(b));
-        group.forEach((t, i) => { prices[t.id] = COST[era][Math.floor(i * 3 / group.length)]; });
-        for (const t of moved.filter(t => !!t.arty === arty)) {
-          const below = group.filter(o => TK.SHOP.power(o) < TK.SHOP.power(t)).length;
-          prices[t.id] = COST[era][Math.min(2, Math.floor(below * 3 / group.length))];
-        }
+      const group = list.filter(t => !t.arty).sort((a, b) => TK.SHOP.power(a) - TK.SHOP.power(b));
+      group.forEach((t, i) => { prices[t.id] = COST[era][Math.floor(i * 3 / group.length)]; });
+      for (const t of moved.filter(t => !t.arty)) {
+        const below = group.filter(o => TK.SHOP.power(o) < TK.SHOP.power(t)).length;
+        prices[t.id] = COST[era][Math.min(2, Math.floor(below * 3 / group.length))];
       }
+      const every = [...new Set(list.concat(moved, LATE.map(id => TK.byId[id]).filter(t => t.era === era)))];
+      for (const rocket of [false, true]) {
+        const arty = every.filter(t => t.arty && !!t.arty.n === rocket).sort((a, b) => artyPower(a) - artyPower(b));
+        arty.forEach((t, i) => { prices[t.id] = ARTY_COST[era][Math.floor(i * 3 / arty.length)]; });
+      }
+      for (const id of ['gepard', 'type87aa']) if (prices[id]) prices[id] = 90;      // 貫徹の高い対空車両は連射が強いので高くする（本人の指定 2026-12-28）
     }
     return prices;
   }

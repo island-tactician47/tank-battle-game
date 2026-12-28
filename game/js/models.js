@@ -537,8 +537,13 @@ TK.models = (function () {
     // ヘリ: turret の節がメインローター、gun の節がテールローター（メインローターと一緒には回さない）
     if (TK.byId[id].fly) { root.add(g); g.position.set(0, p.deck + p.gunY, p.tz + p.gunZ); }
     const subs = addSubs(id, root, meshes);
+    const sp = TK.byId[id].spin, wheels = sp && TK.FAR && TK.FAR[sp.model] ? sp.at.map(([x, y, z]) => {      // 大きな車輪（ツァーリ）。game.js が回す
+      const def = TK.FAR[sp.model], geo = subGeo[sp.model] || (subGeo[sp.model] = decodeAll(def.far, def.meta)), w = new THREE.Mesh(geo.hull, p.mat);
+      w.position.set(x, y, z); w.castShadow = true; meshes.push(w); root.add(w); return w;
+    }) : null;
+    if (tr) filler(h, src.hull);      // 車体の子にする（照準鏡で自分の車体を隠すとき、一緒に隠れるように）
     for (const m of meshes) { m.castShadow = true; m.receiveShadow = true; }
-    return { id, root, turret: tur, gun: g, barrel, meshes, subs, p, detailed: false, tread: tr, hullMat: tr ? hm : null };
+    return { id, root, turret: tur, gun: g, barrel, meshes, subs, wheels, p, detailed: false, tread: tr, hullMat: tr ? hm : null };
   }
   // 買った迷彩（campaign/camo.js）を、この1両だけに塗る（同じ車種の敵には塗らない）
   function paint(v, camo) {
@@ -549,11 +554,40 @@ TK.models = (function () {
     v.meshes.forEach((x, i) => { x.material = i ? mat : hm; });
     v.hullMat = v.tread ? hm : null; v.paintMat = mat;
   }
+  // 履帯の車両は、左右の履帯の内側に、履帯の輪の形の暗い板を張る。無いと転輪の間から向こう側が透ける
+  const fillMat = new THREE.MeshBasicMaterial({ color: 0x0d0c0a, side: THREE.DoubleSide });
+  function filler(body, hull) {
+    const f = hull.userData.filler !== undefined ? hull.userData.filler : (hull.userData.filler = fillerGeo(hull));
+    if (f) for (const x of f.xs) { const m = new THREE.Mesh(f.geo, fillMat); m.position.x = x; body.add(m); }
+  }
+  // 履帯の部分（tread の印がある頂点）を真横から見た外周（凸包）を、少し内側に縮めた形。xs は左右の履帯の内側の位置
+  function fillerGeo(g) {
+    const pos = g.attributes.position, tread = g.attributes.tread;
+    if (!tread) return null;
+    const pts = [];
+    let left = 1e9, right = 1e9, cy = 0, cz = 0;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      if (!tread.getX(i)) continue;
+      if (x > 0) right = Math.min(right, x); else left = Math.min(left, -x);
+      pts.push([pos.getZ(i), pos.getY(i)]);
+    }
+    if (pts.length < 3) return null;
+    pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    const half = list => { const h = []; for (const p of list) { while (h.length > 1 && cross(h[h.length - 2], h[h.length - 1], p) <= 0) h.pop(); h.push(p); } h.pop(); return h; };
+    const ring = half(pts).concat(half(pts.slice().reverse()));
+    for (const [z, y] of ring) { cz += z / ring.length; cy += y / ring.length; }
+    const shape = new THREE.Shape(ring.map(([z, y]) => new THREE.Vector2(z - Math.sign(z - cz) * 0.05, y - Math.sign(y - cy) * 0.05)));
+    const geo = new THREE.ShapeGeometry(shape).rotateY(-Math.PI / 2);        // 形の x が、車両の前後（z）になる
+    return { geo, xs: [right, -left].filter(x => Math.abs(x) < 20 && Math.abs(x) > 0.1) };
+  }
+
   // 副砲（spec.subs）: TK.FAR の副砲の形を台座の位置に載せる。近景への差し替えは本体の4つだけ
   const subGeo = {};                                        // 形の名前ごと
   function addSubs(id, root, meshes) {
     const s = TK.byId[id].subs;
-    if (!s || !TK.FAR || s.mounts.some(m => !TK.FAR[m[5] || s.model])) return null;
+    if (!s || s.hidden || !TK.FAR || s.mounts.some(m => !TK.FAR[m[5] || s.model])) return null;
     const mat = material(TK.byId[id].m);
     return s.mounts.map(mount => {
       const [x, y, z, c] = mount, name = mount[5] || s.model;

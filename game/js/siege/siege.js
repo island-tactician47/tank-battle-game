@@ -14,7 +14,7 @@ TK.siege = (function () {
   const REF = ['pt76', 't34', 'comet', 'tiger2', 'm60', 't72', 'leo2', 'k2'];      // tier I〜VIII の目標
   function catchRank(id) {
     const t = TK.byId[id];
-    if (!t || t.arty || t.proto || id === 'maus' || id === 'railgun' || TK.HE.table[id] || !['tank', 'td'].includes(TK.SHOP.kindOf(id))) return -1;
+    if (!t || t.arty || t.proto || (t.subs && t.subs.manual) || t.rapid || id === 'maus' || id === 'railgun' || TK.HE.table[id] || !['tank', 'td'].includes(TK.SHOP.kindOf(id))) return -1;
     return TK.SHOP.tierOf(id);
   }
   function raise(s, key, ref) {
@@ -147,6 +147,8 @@ TK.siege = (function () {
     //  ヘリと対空砲は、冷戦の戦車が出始めたら（段階1＝ゲージ50から）。ヘリは建物の高い駅前には出さない
     heli: { name: 'ヘリの襲撃', tier: 1, keep: true, ok: s => s !== 'takasaki' && s !== 'isesaki' },
     flak: { name: '対空砲の弾幕', tier: 1, keep: true },
+    panjan: { name: 'パンジャンドラムの突撃', tier: 1, keep: true },
+    goliath: { name: 'ゴリアテの群れ', tier: 0, keep: true },
     old: { name: '旧式の大群', tier: 0, keep: true, ok: (s, g) => 1 - mixAt(g)[0] > OLD_MIN_SHARE + 1e-9 }
   };
   const isTrain = k => k === 'train' || k === 'ironline';
@@ -184,14 +186,14 @@ TK.siege = (function () {
     // 旧式の大群の時代: 主に出る時代（冷戦か現代の多い方）の1つ前
     const mix = mixAt(g), oldEra = mix[2] > mix[1] ? 'cold' : 'ww2';
     const total = Math.round(countOf(g));                    // 出撃する両数に関係なく、4両の隊を前提にした数
-    let trains = 0, convoys = 0, helis = 0, flaks = 0;
+    let trains = 0, convoys = 0, helis = 0, flaks = 0, pans = 0, golis = 0;
     return [0, 1, 2].map(w => {
       // 装輪車・自走砲・要塞砲・列車は、波ごとに時代を1つ引く
       const era = drawEra(g, rand), sfx = { ww2: '', cold: '_c', modern: '_m' }[era];
       const foes = f => TK.FOE_TANKS.filter(t => t.foe === f && t.era === era);
       const n = Math.max(1, Math.floor(total / 3) + (w >= 3 - total % 3 ? 1 : 0));   // 余りは後の波へ
       // 列車は1戦に1本（2波目から）。輸送部隊は1戦に1回で、1波目か2波目。巨大要塞砲は3波目だけ
-      const can = pool(tier(g), stage, g).filter(k => (!isTrain(k) || (!trains && w > 0)) && (k !== 'convoy' || (!convoys && w < 2)) && (k !== 'heli' || !helis) && (k !== 'flak' || !flaks) && (k !== 'giant' && k !== 'boss' || w === 2));
+      const can = pool(tier(g), stage, g).filter(k => (!isTrain(k) || (!trains && w > 0)) && (k !== 'convoy' || (!convoys && w < 2)) && (k !== 'heli' || !helis) && (k !== 'flak' || !flaks) && (k !== 'panjan' || !pans) && (k !== 'goliath' || !golis) && (k !== 'giant' && k !== 'boss' || w === 2));
       const drawn = pick(can.length ? can : ['tank']), kind = fixed && w === 2 && FIXED_BOSS[g] || drawn;
       const ids = [];
       let guards = 0;
@@ -200,6 +202,18 @@ TK.siege = (function () {
         helis++;
         for (let i = g < 150 ? 1 : g < 250 ? 2 : 3; i > 0; i--) ids.push(pick(['mi24', 'ah1', 'ah64', 'ka52']));
         while (ids.length < Math.max(n, 4)) ids.push(tank());
+      } else if (kind === 'panjan') {
+        // パンジャンドラムは難易度が上がるほど多い（ゲージ50で3、400で10）。残りは通常の戦車
+        pans++;
+        for (let i = Math.min(10, 3 + Math.max(0, Math.floor((g - 50) / 50))); i > 0; i--) ids.push('panjan');
+        const rest = Math.max(n, 4);
+        for (let i = 0; i < rest - 1; i++) ids.push(tank());
+      } else if (kind === 'goliath') {
+        // ゴリアテは難易度が上がるほど多い（ゲージ0で4、360で10）。残りは通常の戦車
+        golis++;
+        for (let i = Math.min(10, 4 + Math.floor(g / 60)); i > 0; i--) ids.push('goliath');
+        const rest = Math.max(n, 4);
+        for (let i = 0; i < rest - 1; i++) ids.push(tank());
       } else if (kind === 'flak') {
         // 対空砲は2〜4門。残りは通常の戦車
         flaks++;

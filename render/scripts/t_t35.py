@@ -2,6 +2,7 @@
 # 実寸: 車体長 9.72、幅 3.2、高さ 3.43
 from tanklib import *
 from tanklib import node
+import _dress as Z
 import math
 import _gen as G
 import _c_small as S
@@ -18,7 +19,7 @@ def build():
     side_prism([(4.86, 1.15), (3.9, 1.75), (-4.3, 1.75), (-4.86, 1.4), (-4.86, 1.15)], -1.08, 1.08, C, bevel=0.025)
     # 主砲塔の台座
     side_prism([(1.35, 1.7), (1.15, DECK), (-1.25, DECK), (-1.45, 1.7)], -1.02, 1.02, C, bevel=0.03)
-    box((0, 1.82, 4.05), (0.5, 0.06, 0.03), BLACK, False, rot=(-0.55, 0, 0), bevel=0)
+    box((0, 1.51, 4.305), (0.5, 0.06, 0.03), BLACK, False, rot=(-1.01, 0, 0), bevel=0)
     for s in (1, -1):
         # 側面の装甲板と履帯覆い
         side_prism([(-4.1, 0.42), (-3.9, 1.12), (3.9, 1.12), (4.1, 0.42)], s * 1.52, s * 1.57, C, bevel=0.012)
@@ -39,6 +40,14 @@ def build():
             cyl((x - 0.14, 1.1, z), (x + 0.14, 1.1, z), 0.1, RUBBER, False, seg=12)
         cyl((s * 0.62, 1.93, -3.55), (s * 0.62, 1.93, -4.3), 0.17, CD, seg=14, bevel=0.02)
         lamp(s * 1.15, 1.66, 4.35, 0.1)
+        Z.rivet_row(s * 1.575, 1.05, -3.7, 3.7, 30, s, CD)
+        Z.rivet_row(s * 1.575, 0.5, -3.7, 3.7, 30, s, CD)
+        Z.rivet_row(s * 1.08, 1.62, -3.9, 3.6, 26, s, CD)
+        Z.rivet_row(s * 1.02, 2.28, -1.0, 0.9, 8, s, CD)
+        Z.tarp(s * 1.34, 1.92, -0.5, 1.2)
+        Z.links(s * 1.08, 1.5, 1.1, 3, s)
+        Z.crate(s * 1.34, 1.54, 2.55, 0.4, 0.22, 0.55, C)
+        Z.handle(s * 1.02, 2.05, -0.7, s, 0.6)
         box((s * 1.34, 1.68, 0.2), (0.44, 0.28, 1.6), C, bevel=0.025)
         box((s * 1.34, 1.66, -1.6), (0.44, 0.24, 1.0), C, bevel=0.025)
     for i in range(12):

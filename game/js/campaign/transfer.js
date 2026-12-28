@@ -14,7 +14,7 @@ TK.transfer = (function () {
       w: c.crew.map(x => [+x.uid.slice(1), x.xp, x.tank ? at(x.tank) : -1, x.kills, x.battles]),
       s: [c.stats.battles, c.stats.wins, c.stats.kills],
       mm: c.garage.map((g, i) => g.md ? i : -1).filter(i => i >= 0),      // 勲章で交換した車両の番号
-      md: c.medals, cm: c.camos || [], gc: c.garage.map((g, i) => g.camo ? [i, g.camo] : null).filter(Boolean), ga: c.gauge, sw: c.siegeWon, n42: 1, mo: c.garage.map((g, i) => [i].concat(Object.keys(TK.siege.UPGRADES).map(k => (g.mod && g.mod[k]) || 0))).filter(x => x.slice(1).some(v => v)),
+      md: c.medals, cm: c.camos || [], gc: c.garage.map((g, i) => g.camo ? [i, g.camo] : null).filter(Boolean), ga: c.gauge, sw: c.siegeWon, n42: 1, n44: 1, mo: c.garage.map((g, i) => [i].concat(Object.keys(TK.siege.UPGRADES).map(k => (g.mod && g.mod[k]) || 0))).filter(x => x.slice(1).some(v => v)),
       h: TK.HISTORY.filter(b => rec[b.id]).map(b => [b.id, rec[b.id].tries, rec[b.id].wins, rec[b.id].best]),
       // 史実モード: 選んだ自分の戦車（車庫の何番目か。無ければ -1）、勲章を受け取った面、全面クリアの車両を受け取ったか
       ht: at(TK.history.state().tank), hp: TK.HISTORY.filter(b => TK.history.state().paid[b.id]).map(b => b.id), hg: TK.history.state().gift ? 1 : 0, zk: TK.zukan.dump(), pf: TK.profile.dump()
@@ -35,7 +35,7 @@ TK.transfer = (function () {
     try {
       const d = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
       const garage = list(d.g, 999).map((id, i) => Object.prototype.hasOwnProperty.call(D.PRICE, id) || TK.siege.price(id) !== undefined ? { uid: 'g' + (i + 1), id } : bad());
-      const n = garage.length, me = int(d.me, n - 1), cleared = !d.n42 && d.c === 40 ? 39 : int(d.c, D.STAGES.length), taken = new Set([me]);
+      const n = garage.length, me = int(d.me, n - 1), was = !d.n42 && d.c === 40 ? 39 : int(d.c, D.STAGES.length), cleared = !d.n44 && was >= 31 ? was + 1 : was, taken = new Set([me]);
       // 仲間はクリアした面の数で決まる
       const crew = D.CREW.map((m, k) => ({ uid: 'c' + (k + 1), name: m.name, xp: 0, tank: null, kills: 0, battles: 0, after: m.after })).filter(x => cleared >= x.after);
       for (const x of crew) delete x.after;
@@ -45,7 +45,7 @@ TK.transfer = (function () {
         if (int(tank, n - 1, -1) >= 0) { if (taken.has(tank)) bad(); taken.add(tank); x.tank = garage[tank].uid; }
       }
       const [battles, wins, total] = list(d.s, 3);
-      const campaign = { v: 2, money: int(d.m), merit: int(d.p), cleared, next: n + 1, garage, crew, n42: 1, player: garage[me].uid, stats: { battles: int(battles), wins: int(wins), kills: int(total) } };
+      const campaign = { v: 2, money: int(d.m), merit: int(d.p), cleared, next: n + 1, garage, crew, n42: 1, n44: 1, player: garage[me].uid, stats: { battles: int(battles), wins: int(wins), kills: int(total) } };
       campaign.medals = int(d.md || 0); campaign.gauge = int(d.ga || 0, TK.siege.GAUGE.max); campaign.siegeOpen = false;
       campaign.siegeWon = int(d.sw === undefined ? Math.max(0, campaign.gauge - 12) : d.sw, TK.siege.GAUGE.max);
       for (const i of list(d.mm || [], 999)) garage[int(i, n - 1)].md = 1;

@@ -85,7 +85,8 @@ TK.foes = (function () {
         if (t.dead || t.team === s.from.team) continue;
         const d = Math.hypot(t.pos.x - s.x, t.pos.z - s.z);
         if (t.spec.fly) { if (s.hist && d <= s.r) B.shootDown(t, s.from); continue; }      // 人の撃った曲射は、真上の空中で炸裂してヘリを落とす
-        if (d <= s.r) damage(t, s.from, s.hist ? TK.ARTY_HIST.at(s.dmg, d, s.r, t.spec.ton) : s.dmg * (1 - 0.4 * d / s.r));
+        if (t.spec.oldArty && s.hist) { if (d <= s.hist.r + t.radius * 0.5) damage(t, s.from, s.hist.dmg); }      // ラーテは元の威力で受ける（車体が大きいので半径の半分を足す）
+        else if (d <= s.r) damage(t, s.from, s.hist ? TK.ARTY_HIST.at(s.dmg, d, s.r, t.spec.ton) : s.dmg * (1 - 0.4 * d / s.r));
       }
       if (B.yamato && s.from.team === 0) TK.landship.splash(s.hist ? Object.assign({}, s, s.hist) : s);      // 40面: 自走砲は大和の部位も削る
       emit('artyBoom', s);

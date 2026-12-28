@@ -43,7 +43,7 @@ TK.combat = (function () {
     if (spec.subs && spec.subs.manual) {       // 多砲塔: mounts は [x, y, z, 射界の中心(度), 左右の振れ幅(度), 形]
       t.subs = spec.subs.mounts.map(([x, y, z, c, h, model]) => ({ x, y, z, c: c * DEG, h: h * DEG, mg: model === spec.subs.mg, ty: Math.abs(c) > 90 ? Math.PI : 0, pitch: 0, reload: 1, max: 1 }));
       Object.assign(t, { mainReload: 1, mainMax: 1, gap: 0 });
-    } else if (spec.subs) t.subs = spec.subs.mounts.map(([x, y, z, side]) => ({ x, y, z, side, ty: 0, reload: 2 }));
+    } else if (spec.subs) t.subs = spec.subs.mounts.map(([x, y, z, side, arc]) => ({ x, y, z, side, arc, ty: 0, reload: 2 }));
     orient(t);
     t.input.aim = muzzlePoint(t).pos.clone().addScaledVector(new V3(Math.sin(heading), 0, Math.cos(heading)), 100);
     B.tanks.push(t);
@@ -67,7 +67,7 @@ TK.combat = (function () {
 
   // 与えたダメージを「敵の何両分か」で撃った側に足す（キャンペーンの撃破報酬）。残りの耐久より多い分は数えない
   function credit(t, from, dmg) {
-    if (from && !t.dead && t.team !== from.team) from.dealt = (from.dealt || 0) + Math.max(0, Math.min(dmg, t.hp)) / t.spec.hp;
+    if (from && !t.dead && t.team !== from.team) from.dealt = (from.dealt || 0) + Math.max(0, Math.min(dmg, t.hp)) / t.spec.hp * (t.spec.boomer ? 0.2 : 1);      // 数の多い爆薬車は小さく数える（勲章が稼げすぎないように）
   }
   // ---- 残機と復活（通信の協力だけ）
   const REVIVE_SEC = 5;
@@ -363,6 +363,7 @@ TK.combat = (function () {
         const tm = d / sp.shell; at.y += 0.5 * G * tm * tm;
         const local = at.clone().sub(pivot).applyQuaternion(inv), yaw = Math.atan2(local.x, local.z), pitch = Math.atan2(local.y, Math.hypot(local.x, local.z));
         if (yaw * m.side < -10 * DEG || yaw * m.side > 150 * DEG || pitch < -12 * DEG || pitch > 25 * DEG) continue;
+        if (m.arc && Math.abs(yaw) > m.arc * DEG) continue;           // 前面の固定の砲は正面だけ
         if (W.rayWorld(pivot, new V3(o.pos.x, o.pos.y + o.p.deck, o.pos.z)) < 0.96) continue;          // 建物や丘の陰
         best = o; near = d; want = yaw; up = pitch; goal = at;
       }
@@ -960,6 +961,7 @@ TK.combat = (function () {
   }
 
   // 通信プレイ中は net/session.js が間に入る（ホストは入力を流し込んでから計算、ゲストは届いた写しを描くだけ）
+  const PJ = { damage, kill: (t, from) => killed(t, from, false), orient: t => orient(t), remove: t => { t.gone = true; emit('remove', t); } };
   function update(dt) { if (B.net) B.net.update(dt, step); else step(dt); }
   function step(dt) {
     if (B.state === 'idle') return;
@@ -970,6 +972,10 @@ TK.combat = (function () {
       if (t.spec.fly) {                                       // ヘリは飛ぶ動きと撃ち方が別（enemy/heli.js）
         if (t.dead) TK.heli.fall(t, dt);
         else if (!t.dorm) TK.heli.ai(t, dt, B, rand, emit);
+        continue;
+      }
+      if (t.spec.boomer) {                                    // 突っ込んで爆発する敵（パンジャン・ゴリアテ）は動きが別（enemy/panjan.js）
+        if (!t.dorm) TK.panjan.ai(t, dt, B, rand, emit, PJ);
         continue;
       }
       if (t.dead) continue;

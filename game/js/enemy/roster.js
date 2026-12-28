@@ -144,6 +144,14 @@ TK.FOE_ROSTER = (function () {
       spec: { ton: 9, gun: { name: '機関銃とロケット弾', cal: 12, pen: 20, v0: 800, rof: 600 }, move: { off: 200, hp: 2000, trav: 4 }, armor: thinSkin(10), est: [] },
       fix: { hp: 40, dmg: 1, reload: 9 } });
   }
+  list.push({ id: 'panjan', foe: 'panjan', boomer: true, stock: true, noBlow: true, unarmed: true, nation: 'uk', era: 'cold', year: 1944, name: 'パンジャンドラム', L: 3.0, W: 2.4, H: 3.0, kmh: 70, gunL: 0.2, trav: 1,
+    m: { n: 4, wr: 0.3, rr: 0, tt: 'square', ts: [1.4, 1.6, 0.8], tz: 0, color: 0x6a665c },
+    spec: { ton: 1.8, gun: { name: '爆薬', cal: 12, pen: 1, v0: 100, rof: 1 }, move: { off: 70, hp: 100, trav: 1 }, armor: thinSkin(5), est: [] },
+    fix: { hp: 25, dmg: 1, reload: 99 } });
+  list.push({ id: 'goliath', foe: 'goliath', boomer: true, stock: true, noBlow: true, unarmed: true, nation: 'de', era: 'ww2', year: 1942, name: 'ゴリアテ', L: 2.1, W: 1.3, H: 0.8, kmh: 22, gunL: 0.2, trav: 1,
+    m: { n: 4, wr: 0.2, rr: 0, tt: 'square', ts: [0.5, 0.6, 0.2], tz: 0, color: 0xb09458 },
+    spec: { ton: 0.4, gun: { name: '爆薬', cal: 12, pen: 1, v0: 100, rof: 1 }, move: { off: 20, hp: 25, trav: 1 }, armor: thinSkin(5), est: [] },
+    fix: { hp: 30, dmg: 1, reload: 99 } });
   list.push({ id: 'zu23', foe: 'aa', stock: true, barrage: true, noBlow: true, nation: 'su', era: 'cold', year: 1960, name: 'ZU-23-2 対空機関砲', L: 3.0, W: 2.4, H: 1.9, kmh: 1, gunL: 2.0, trav: 60,
     m: { n: 4, wr: 0.3, rr: 0, tt: 'square', ts: [1.4, 1.6, 0.8], tz: 0, color: 0x5d6340 },
     spec: { ton: 1, gun: { name: '23mm 2連装機関砲', cal: 23, pen: 25, v0: 970, rof: 800 }, move: { off: 1, hp: 1, trav: 6 }, armor: thinSkin(8), est: [] },
