@@ -146,5 +146,53 @@ TK.squad = (function () {
       t.input.steer = Math.max(-1, Math.min(1, t.input.steer + Math.sin(B.time * 2.4 + t.slot) * 0.6));
   }
 
-  return { start, order, ai, ORDERS };
+  // 自走砲・ロケット砲に乗った仲間: 隊長の後ろから撃つ。敵が近づいたら下がる。撃つのは enemy/foes.js の launch
+  function arty(t, dt) {
+    const a = t.ai, A = t.spec.arty, lead = B.lead, rand = api.rand, W = TK.world;
+    a.think -= dt;
+    if (lead && (a.think <= 0 || (a.target && a.target.dead))) {
+      a.think = (0.7 + rand() * 0.6) * (t.skill ? t.skill.react : 1);
+      const lt = leadTarget(lead), blast = A.r + (A.spread || 0), near = (o, p, r) => Math.hypot(o.pos.x - p.x, o.pos.z - p.z) < r;
+      let best = null, top = 0, threat = null, td = 1e9;
+      const max = t.id === 's2b1' && A.max === 450 ? 320 : A.max;      // オカは AI では320まで（enemy/foes.js）
+      for (const o of B.tanks) {
+        if (o.dead || o.gone || o.team === 0 || o.hidden || o.dorm || o.spec.fly || o.spec.weak) continue;      // 眠っている敵は起こさない
+        const d = t.pos.distanceTo(o.pos);
+        if (d < td) { td = d; threat = o; }
+        if (d < A.min || d > max) continue;
+        // 固まっている敵・隊長の狙う敵・敵の自走砲・弱った敵を先に。味方のそばと、味方の弾が向かっている所は後回し
+        let sc = 1 + B.tanks.filter(e => e !== o && !e.dead && e.team !== 0 && near(e, o.pos, blast)).length;
+        if (o === lt) sc *= 2;
+        if (o.spec.arty) sc *= 1.5;
+        if (o.hp / o.spec.hp < 0.4) sc *= 1.3;
+        if (B.tanks.some(f => !f.dead && f.team === 0 && near(f, o.pos, blast))) sc *= 0.25;
+        if (B.arty.some(s => s.from !== t && s.from.team === 0 && Math.hypot(s.x - o.pos.x, s.z - o.pos.z) < blast)) sc *= 0.6;
+        sc *= (0.9 + rand() * 0.2) / (1 + d / 600);
+        if (sc > top) { top = sc; best = o; }
+      }
+      a.target = best;
+      const h = lead.heading, safe = Math.min(Math.max(A.min + 20, 90), max * 0.6);
+      let g;
+      if (threat && td < safe) {                 // 近づかれたら離れる（「待て」でも）
+        const to = Math.atan2(t.pos.x - threat.pos.x, t.pos.z - threat.pos.z);
+        g = t.pos.clone().add(fwd(to).multiplyScalar(40));
+      } else if (B.order === 'hold' && t.hold) g = t.hold.clone();
+      else if (B.order === 'charge' && threat) g = td > max * 0.8 ? threat.pos.clone() : t.pos.clone();      // 届く所まで前へ出る
+      else {
+        g = lead.pos.clone().add(fwd(h).multiplyScalar(-45)).add(right(h).multiplyScalar(((t.slot || 2) - 2) * 18));
+        g.add(fwd(h).multiplyScalar(Math.max(0, lead.v) * 1.5));
+      }
+      g.x = Math.max(-W.HALF + 8, Math.min(W.HALF - 8, g.x)); g.z = Math.max(-W.HALF + 8, Math.min(W.HALF - 8, g.z));
+      a.goal.copy(g);
+      const o = best || threat;
+      a.face = o ? Math.atan2(o.pos.x - t.pos.x, o.pos.z - t.pos.z) : h;
+      a.pace = 1; a.cover = null;
+    }
+    const ship = !a.target && B.yamato && TK.landship.artyMark(t);
+    if (ship) a.face = Math.atan2(ship.pos.x - t.pos.x, ship.pos.z - t.pos.z);      // 振れる角度の狭い車両も艦へ向く
+    api.steer(t, dt);
+    if (ship) t.input.aim.copy(ship.pos);
+  }
+
+  return { start, order, ai, arty, ORDERS };
 })();

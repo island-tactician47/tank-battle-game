@@ -143,7 +143,7 @@ TK.game = (function () {
     };
     // 大口径榴弾の炸裂（口径に合わせて大きく。予告の印は出さない）
     B.on.flame = (t, from, to) => { FX.flame(from, to); A.flame(t.isPlayer ? 0.8 : vol(from)); };
-    B.on.jet = (t, from, to) => { FX.jet(from, to); const v = t.isPlayer ? 1 : vol(from); A.boom(v * 0.7); if (t.isPlayer) shake = Math.max(shake, 0.25); };
+    B.on.jet = (t, from, to) => { FX.jet(from, to); const v = t.isPlayer ? 1 : vol(from); A.flame(v); A.rotor(v * 0.8); if (t.isPlayer) shake = Math.max(shake, 0.12); };
     B.on.burst = (from, p, r) => {
       FX.burst(p, r);
       const v = Math.max(0.3, vol(p));
@@ -156,7 +156,7 @@ TK.game = (function () {
       if (!(a.from && a.from.offMap)) TK.foeView.launch(FX, at);                  // 地図の外の砲は発砲炎を出さない
       A.heavy(Math.max(0.35, vol(at)));
     };
-    B.on.artyBoom = a => { TK.foeView.boom(FX, a); const v = Math.max(0.3, vol(TK.foeView.point(a))); if (a.salvo) A.thud(v); else A.boom(v); if (TK.foeView.big(a)) { A.boom(v); shake = Math.max(shake, 0.5 * v); } };
+    B.on.artyBoom = a => { if (a.nuke) return nukeBlast(a); TK.foeView.boom(FX, a); const v = Math.max(0.3, vol(TK.foeView.point(a))); if (a.salvo) A.thud(v); else A.boom(v); if (TK.foeView.big(a)) { A.boom(v); shake = Math.max(shake, 0.5 * v); } };
     B.on.kill = (t, from) => {
       FX.explode(t.pos.clone()); A.boom(t.isPlayer ? 1 : vol(t.pos));
       const v = views.get(t);
@@ -181,7 +181,8 @@ TK.game = (function () {
     B.on.mission = m => TK.missionView.attach(scene, m);              // 任務の円・旗（mission/mission_view.js）
     B.on.objective = text => banner(text, 2);
     B.on.cleared = () => banner('撃退！　修理して次へ', 2.4);
-    B.on.end = () => { endTimer = 2.2; };
+    B.on.end = () => { endTimer = B.yamato && B.yamato.dead ? 7 : 2.2; };      // 大和の撃破は、壊れていくのを見せてから結果へ
+    TK.landship.onBoom = (pos, big) => { A.boom(big ? Math.max(0.5, vol(pos)) : vol(pos) * 0.6); if (big) shake = Math.max(shake, 0.6); };
   }
   // 頭上の目印: 敵は全部赤の逆三角、味方は青。旗艦と部隊長は大きさだけ変える
   function marker(t) {
@@ -400,7 +401,7 @@ TK.game = (function () {
   const topAiming = () => !!(C.state.scope && B.player && !B.player.dead && B.player.spec.arty);
   // 初めて開くときは、届く中でいちばん近い敵の所から。いなければ向いている先の 250m
   function openTop(t) {
-    const a = t.spec.arty, far = o => Math.hypot(o.pos.x - t.pos.x, o.pos.z - t.pos.z);
+    const a = TK.foes.range(t), far = o => Math.hypot(o.pos.x - t.pos.x, o.pos.z - t.pos.z);
     const e = B.tanks.filter(o => o.team !== t.team && !o.dead && !o.gone && !o.hidden && far(o) >= a.min && far(o) <= a.max).sort((p, q) => far(p) - far(q))[0];
     const p = lastTop || (e ? e.pos : { x: t.pos.x + Math.sin(cam.yaw) * 250, z: t.pos.z + Math.cos(cam.yaw) * 250 });
     return { x: p.x, z: p.z, yaw: Math.atan2(p.x - t.pos.x, p.z - t.pos.z) };
@@ -410,7 +411,7 @@ TK.game = (function () {
     const m = 190 / Math.max(400, innerHeight), dx = C.state.look.x * m, dz = -C.state.look.y * m, s = Math.sin(top.yaw), c = Math.cos(top.yaw);
     C.state.look.x = C.state.look.y = 0;
     top.x += -c * dx + s * dz; top.z += s * dx + c * dz;
-    const d = Math.hypot(top.x - t.pos.x, top.z - t.pos.z) || 1, k = Math.max(t.spec.arty.min, Math.min(t.spec.arty.max, d)) / d;     // 届く距離に収める
+    const d = Math.hypot(top.x - t.pos.x, top.z - t.pos.z) || 1, k = Math.max(TK.foes.range(t).min, Math.min(t.spec.arty.max, d)) / d;     // 届く距離に収める
     top.x = t.pos.x + (top.x - t.pos.x) * k; top.z = t.pos.z + (top.z - t.pos.z) * k;
   }
   let hissT = 0;                           // ミサイルの飛ぶ音を鳴らす間隔
@@ -493,7 +494,8 @@ TK.game = (function () {
     }
     const a = TK.foes.aimAt(p);
     artyRing.visible = true; artyRing.position.set(a.x, W.height(a.x, a.z) + 0.4, a.z);
-    artyRing.scale.setScalar(p.spec.arty.hr + (p.spec.arty.spread || 0));   // 斉射はばらける広さまで
+    const nk = p.nukeLeft > 0 && p.input.he;
+    artyRing.scale.setScalar(nk ? TK.NUKE.r : p.spec.arty.hr + (p.spec.arty.spread || 0));   // 斉射はばらける広さまで
     artyRing.material.color.setHex((p.off || 0) > 0.2 ? 0xff5040 : 0x6fff8a);
   }
 
@@ -509,7 +511,8 @@ TK.game = (function () {
       if ((C.state.fire || C.state.mouseFire || C.state.tap) && (p.reload <= 0 || p.spec.rapid || p.spec.flame)) p.input.fire = true;
       C.state.tap = false;
       if (p.stash && p.mslLeft !== undefined && !(p.mslLeft > 0) && !B.shells.some(s => s.from === p && s.guide)) C.state.he = false;      // ミサイルを撃ち切ったら、最後の1発が当たった後に機関砲に戻る
-      p.input.he = C.state.he && (!!p.stash || TK.HE.canSwitch(p));
+      if (p.nukeLeft === 0) C.state.he = false;
+      p.input.he = C.state.he && (!!p.stash || p.nukeLeft > 0 || TK.HE.canSwitch(p));
     }
     B.update(dt);
     aimRing();
@@ -621,7 +624,8 @@ TK.game = (function () {
     $('fire').classList.toggle('ready', p.reload <= 0);
     // 弾の切り替え（撃ち分けられる車両だけ）
     const am = $('ammo'), can = TK.HE.canSwitch(p);
-    am.hidden = !can && !p.stash; am.textContent = p.stash ? (p.mslLeft === undefined ? (C.state.he ? '火炎' : '75mm砲') : C.state.he ? 'ミサイル ' + p.mslLeft : '機関砲') : can && C.state.he ? '榴弾' : TK.HE.mainName(p); am.classList.toggle('on', (can || !!p.stash) && C.state.he);
+    const nk = p.nukeLeft > 0;
+    am.hidden = !can && !p.stash && !nk; am.textContent = nk ? (C.state.he ? '核砲弾' : '榴弾') : p.stash ? (p.mslLeft === undefined ? (C.state.he ? '火炎' : '75mm砲') : C.state.he ? 'ミサイル ' + p.mslLeft : '機関砲') : can && C.state.he ? '榴弾' : TK.HE.mainName(p); am.classList.toggle('on', (can || !!p.stash || nk) && C.state.he);
     // 多砲塔: 砲ごとの印（撃てる・装填中・その向きには撃てない）
     const guns = !p.dead && !topAiming() && B.guns(p), gd = $('guns');
     gd.hidden = !guns;
@@ -658,7 +662,7 @@ TK.game = (function () {
     drawMini(p);
   }
   function drawMini(p) {
-    const c = mini.canvas, n = c.width, s = n / (W.HALF * 2);
+    const c = mini.canvas, n = c.width, s = n / (W.HALF * 2 * 1.42), edge = W.HALF * s;      // 丸い枠の中で回しても、戦場の四隅まで入る縮尺
     mini.clearRect(0, 0, n, n);
     mini.save();
     mini.translate(n / 2, n / 2); mini.rotate(cam.yaw);          // 見ている方向が上
@@ -666,10 +670,10 @@ TK.game = (function () {
     if (B.map) TK.hmapView.mini(mini, X, Y, s);
     mini.fillStyle = 'rgba(200,200,190,.45)';
     for (const o of W.obstacles) if (!o.ghost) mini.fillRect(X(o.x) - o.hx * s, Y(o.z) - o.hz * s, o.hx * 2 * s, o.hz * 2 * s);
-    mini.strokeStyle = 'rgba(255,255,255,.35)'; mini.strokeRect(-n / 2, -n / 2, n, n);
+    mini.strokeStyle = 'rgba(255,211,77,.9)'; mini.lineWidth = 2; mini.strokeRect(-edge, -edge, edge * 2, edge * 2); mini.lineWidth = 1;      // 戦場の端
     TK.missionMini.draw(mini, X, Y, s, cam.yaw);              // 任務の目標と範囲円（mission/mini_map.js）
     if (B.mission && B.mission.items) { mini.fillStyle = '#4dff6a'; for (const it of B.mission.items) { mini.fillRect(X(it.x) - 5, Y(it.z) - 1.5, 10, 3); mini.fillRect(X(it.x) - 1.5, Y(it.z) - 5, 3, 10); } }
-    if (B.train) { mini.strokeStyle = 'rgba(70,50,40,.9)'; mini.lineWidth = 2; mini.beginPath(); mini.moveTo(-n / 2, Y(B.train.z)); mini.lineTo(n / 2, Y(B.train.z)); mini.stroke(); mini.lineWidth = 1; }
+    if (B.train) { mini.strokeStyle = 'rgba(70,50,40,.9)'; mini.lineWidth = 2; mini.beginPath(); mini.moveTo(-edge, Y(B.train.z)); mini.lineTo(edge, Y(B.train.z)); mini.stroke(); mini.lineWidth = 1; }
     if (B.yamato) TK.landship.mini(mini, X, Y, s);
     for (const t of B.tanks) {
       if (t.dead || t.hidden) continue;
@@ -685,6 +689,22 @@ TK.game = (function () {
     mini.restore();
   }
 
+  // 核砲弾の炸裂: 画面が白く光り、火の玉ときのこ雲が上がり、遅れて轟音と揺れが来る
+  function nukeBlast(a) {
+    const at = new V3(a.x, W.height(a.x, a.z), a.z), rnd = k => (Math.random() - 0.5) * k;
+    const up = (y, r) => new V3(at.x + rnd(r), at.y + y, at.z + rnd(r));
+    const flash = document.createElement('div');
+    flash.style.cssText = 'position:fixed;inset:0;background:#fff;pointer-events:none;z-index:30;opacity:1;transition:opacity 2.2s ease-in';
+    document.body.appendChild(flash);
+    setTimeout(() => { flash.style.opacity = '0'; }, 180); setTimeout(() => flash.remove(), 2600);
+    FX.burst(at.clone(), 20);
+    for (let i = 0; i < 26; i++) FX.puff(up(10, 40), i % 3 ? 0xffa030 : 0xfff0c0, 36 + Math.random() * 20, 1 + Math.random(), new V3(rnd(12), 8 + Math.random() * 8, rnd(12)), { opacity: 0.95, grow: 1.5 });      // 火の玉
+    for (let i = 0; i < 40; i++) FX.puff(up(i * 2.6, 12), 0x6a5c4c, 17 + Math.random() * 8, 6 + Math.random() * 2, new V3(rnd(2), 3 + Math.random() * 2, rnd(2)), { opacity: 0.85, grow: 1.5 });                      // 柄
+    for (let i = 0; i < 60; i++) { const q = Math.random() * Math.PI * 2, d = Math.random() * 50; FX.puff(new V3(at.x + Math.cos(q) * d, at.y + 108 + rnd(22), at.z + Math.sin(q) * d), i % 4 ? 0x4a4038 : 0xd87828, 30 + Math.random() * 16, 6 + Math.random() * 2, new V3(Math.cos(q) * 5, 3, Math.sin(q) * 5), { opacity: 0.85, grow: 1.6 }); }   // 傘
+    for (let i = 0; i < 48; i++) { const q = i / 48 * Math.PI * 2; FX.puff(new V3(at.x + Math.cos(q) * 8, at.y + 2, at.z + Math.sin(q) * 8), 0xb8a888, 8, 2.2, new V3(Math.cos(q) * 30, 0.5, Math.sin(q) * 30), { opacity: 0.6, grow: 2 }); }   // 地を走る衝撃波
+    const wait = Math.min(1500, camera.position.distanceTo(at) / 340 * 1000);
+    setTimeout(() => { A.boom(1); shake = Math.max(shake, 1.6); setTimeout(() => A.boom(1), 250); setTimeout(() => A.boom(0.8), 600); }, wait);
+  }
   function frame(dt) {
     if (running && (!paused || net)) {                     // 通信プレイは一時停止しても戦いは続く
       acc = Math.min(acc + dt, 0.2);
@@ -749,6 +769,7 @@ TK.game = (function () {
       return battleSong;
     }
     if (!$('camp').hidden) return $('camp').classList.contains('inShop') ? 'shop' : 'menu';   // 起動して最初に出る画面はメインテーマ
+    if (!$('siege').hidden && $('siege').classList.contains('inShop')) return 'shop';
     return ['hist', 'siege', 'sandbox'].some(id => !$(id).hidden) ? 'base' : 'menu';
   }
   function showcase(dt) {

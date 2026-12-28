@@ -16,7 +16,7 @@ TK.teamUI = (function () {
     const s = K.state();
     return [{ key: 'player', label: '自分', g: K.tankOf(s.player) || s.garage[0] }].concat(D.CREW.map((m, k) => {
       const c = s.crew.find(c => c.name === m.name), g = c && c.tank ? K.tankOf(c.tank) : null;
-      return { key: c ? c.uid : null, label: m.name, lv: c ? K.level(c) : 0, after: m.after, g: g && !TK.byId[g.id].arty ? g : null, hist: stage === null ? null : TK.HISTORY[stage].allies[k] };
+      return { key: c ? c.uid : null, label: m.name, lv: c ? K.level(c) : 0, after: m.after, g, hist: stage === null ? null : TK.HISTORY[stage].allies[k] };
     }));
   }
   function slotCard(x, i, full) {
@@ -48,8 +48,8 @@ TK.teamUI = (function () {
       for (const g of list) {
         const mine = x.g && x.g.uid === g.uid, holder = K.holder(g.uid);
         const name = !holder || holder === x.key ? '' : holder === 'player' ? '自分' : (s.crew.find(c => c.uid === holder) || {}).name;
-        // ほかの人の車両は、押すと入れ替わる。選べないのは、仲間が自走砲に乗る場合と、自分の戦車がなくなる場合だけ
-        const why = mine ? '' : x.key !== 'player' && TK.byId[g.id].arty ? '仲間は乗れません' : holder === 'player' && x.key !== 'player' && !x.g ? '自分の戦車がなくなります' : '';
+        // ほかの人の車両は、押すと入れ替わる。選べないのは、自分の戦車がなくなる場合だけ
+        const why = mine ? '' : holder === 'player' && x.key !== 'player' && !x.g ? '自分の戦車がなくなります' : '';
         const note = mine ? '今の車両' : why || (name ? name + 'と入れ替え' : '');
         h += '<button class="sCard mCard' + (mine ? ' on' : '') + (why ? ' dimc' : '') + '" data-act="ride" data-v="' + g.uid + '"' + (why ? ' disabled' : '') + '>' + image(g.id, g.camo) + '<b>' + TK.byId[g.id].name + '</b><small>' + TK.siegeUI.parts.tunedStats(g) + '</small>' +
           '<span>' + TK.siegeUI.parts.levels(g) + '</span>' + (note ? '<i class="why">' + esc(note) + '</i>' : '') + '</button>';

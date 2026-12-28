@@ -278,6 +278,7 @@ TK.net.session = (function () {
       const t = tankOf(r[0]); if (!t) continue;
       t.hp = r[12]; t.dead = !!(r[13] & 1); t.turretOff = !!(r[13] & 2); t.gone = !!(r[13] & 4); t.hidden = !!(r[13] & 8); t.cut = r[13] & 16 ? 'L' : r[13] & 32 ? 'R' : null;
       t.burning = !!(r[13] & 2048);
+      if (r[13] & 4096) t.nukeLeft = 0;
       if (t.stash) { TK.combat.setWeapon(t, !!(r[13] & 64)); if (t.mslLeft !== undefined) t.mslLeft = (r[13] >> 7) & 7; }      // 使っている武器と、ミサイルの残り
       t.reload = r[14]; t.recoil = r[15]; t.kills = r[18];
       if (t.subs && r[21]) { t.subs.forEach((m, i) => { m.ty = r[21][i * 3]; m.pitch = r[21][i * 3 + 1]; m.reload = r[21][i * 3 + 2]; }); t.mainReload = r[22]; }      // 副砲の向きと装填

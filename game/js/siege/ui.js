@@ -80,12 +80,12 @@ TK.siegeUI = (function () {
       '<div class="shop"><div class="sList">' + cards + '</div>' + U.detail(t, mine, foot, { shadow: locked(t.id) }) + '</div>';
   }
   // 改造: カードの一覧 → カードを押すと、その車両の改造の操作画面。キャンペーンの画面の「改造」でも同じものを使う
-  let tuned = '', listTop = 0;                        // tuned: 開いている車両の uid、listTop: 一覧の縦の位置
+  let tuned = '', listTop = 0, asking = false;                        // tuned: 開いている車両の uid、listTop: 一覧の縦の位置
   const image = (id, cls, camo) => TK.camo.img(id, cls, camo);
   // 改造を反映した性能
   function tunedStats(g) {
     const t = TK.byId[g.id], m = TK.combat.modSpec(t, g.mod || {}), kmh = Math.round(t.kmh * (t.speedRoad ? m.speedRoad / t.speedRoad : 1));
-    const hit = m.arty ? '威力 ' + TK.ARTY_HIST.dmg(m.arty) + (m.arty.n ? '×' + m.arty.n : '') : '威力 ' + Math.round(m.dmg) + '・貫徹 ' + Math.round(m.pen) + '・正面 ' + Math.round(t.armor[3]);
+    const hit = m.arty ? (TK.NUKE.ids[t.id] ? '核砲弾を1出撃に1発・' : '') + '威力 ' + TK.ARTY_HIST.dmg(m.arty) + (m.arty.n ? '×' + m.arty.n : '') : '威力 ' + Math.round(m.dmg) + '・貫徹 ' + Math.round(m.pen) + '・正面 ' + Math.round(t.armor[3]);
     return hit + '・耐久 ' + m.hp + '・' + kmh + 'km/h・装填 ' + m.reload.toFixed(1) + '秒';
   }
   const levels = g => Object.entries(S.UPGRADES).map(([k, u]) => u.name + ' ' + S.level(g, k)).join('・');
@@ -148,14 +148,22 @@ TK.siegeUI = (function () {
       list += '<span class="uName">' + name + '</span>' + bar + '<span class="uVal">' + text(v) + '</span><span class="uDiff">' + diff + '</span>' + cell;
     });
     const steps = [1, 10].map(n => '<button data-act="mod" data-v="' + g.uid + ':step:' + n + '"' + (step === n ? ' class="on"' : '') + '>' + n + '段ずつ</button>').join('');
-    return '<button data-act="back">← 一覧へ戻る</button>' + source() + '<div class="card mTune">' + image(g.id, 'mImg', g.camo) + '<b>' + TK.byId[g.id].name + '</b><div class="sNat">' + steps + '</div><div class="uList">' + list + '</div></div>';
+    // リセット: 押すと確認の画面を重ねる。戻るのは7割だけだと大きく見せる
+    const used = S.spent(g), back = S.resetBack(g);
+    const reset = used ? '<button class="uReset" data-act="mod" data-v="' + g.uid + ':ask:0">強化をリセット（勲章の <b>7割</b> が戻る）</button>' : '';
+    const popup = used && asking ? '<div class="uAsk"><div><p>' + t.name + ' の強化をすべてリセットします</p><p>戻るのは <b>7割</b> だけ</p>' +
+      '<p>使った勲章 ' + used + ' → 戻る勲章 <b>' + back + '</b></p>' +
+      '<div class="row"><button data-act="mod" data-v="' + g.uid + ':keep:0">やめる</button><button class="danger" data-act="mod" data-v="' + g.uid + ':reset:0">7割を受け取ってリセット</button></div></div></div>' : '';
+    return '<button data-act="back">← 一覧へ戻る</button>' + source() + '<div class="card mTune">' + image(g.id, 'mImg', g.camo) + '<b>' + TK.byId[g.id].name + '</b>' + (TK.NUKE.ids[g.id] ? '<small>' + TK.NUKE.text + '</small>' : '') + '<div class="sNat">' + steps + '</div><div class="uList">' + list + '</div></div>' + reset + popup;
   }
-  const tuneReset = () => { tuned = ''; armed = ''; };
+  const tuneReset = () => { tuned = ''; armed = ''; asking = false; };
   // 一覧と操作画面のボタン。r: 失敗の文、top: 描いた後に合わせる縦の位置（-1 はそのまま）
   function tuneAct(a, v, box) {
-    if (a === 'open') { tuned = v; armed = ''; listTop = box.scrollTop; return { r: true, top: 0 }; }
-    if (a === 'back') { tuned = ''; armed = ''; return { r: true, top: listTop }; }
+    if (a === 'open') { asking = false; tuned = v; armed = ''; listTop = box.scrollTop; return { r: true, top: 0 }; }
+    if (a === 'back') { asking = false; tuned = ''; armed = ''; return { r: true, top: listTop }; }
     const [uid, key, n] = v.split(':');
+    if (key === 'ask' || key === 'keep') { asking = key === 'ask'; armed = ''; return { r: true, top: -1 }; }
+    if (key === 'reset') { asking = false; armed = ''; return { r: S.resetMods(uid), top: -1 }; }
     if (key === 'step') { step = +n; armed = ''; return { r: true, top: -1 }; }
     // カーソルを乗せられない端末では、1回目は差を出すだけ。同じボタンをもう一度押すと上げる
     if (!matchMedia('(hover:hover)').matches && armed !== key) { armed = key; return { r: true, top: -1 }; }

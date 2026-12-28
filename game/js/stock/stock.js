@@ -117,6 +117,7 @@ TK.stock = (function () {
         arty.forEach((t, i) => { prices[t.id] = ARTY_COST[era][Math.floor(i * 3 / arty.length)]; });
       }
       for (const id of ['gepard', 'type87aa']) if (prices[id]) prices[id] = 90;      // 貫徹の高い対空車両は連射が強いので高くする
+      if (prices.s2a3) prices.s2a3 = 180;
       if (prices.progvev) prices.progvev = 35;
       if (prices.bmpt) prices.bmpt = 100;      // 武器を2つ持つので、ほかの戦闘車両より高くする
     }

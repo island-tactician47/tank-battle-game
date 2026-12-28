@@ -51,7 +51,7 @@ TK.zukan = (function () {
   const natOf = id => TK.SHOP.natOf(id);
   const price = id => TK.siege.price(id);
   const how = id => TK.SHOP.card(id) ? '資金の店で買うか、撃破する' : price(id) !== undefined ? '勲章ショップで交換するか、撃破する'
-    : id === 'railgun' ? '史実モードの全クリア報酬' : id === 'oi' ? 'キャンペーンを全部クリアする' : id === 'musashi' ? '迎撃戦の達人ゲージ400で勝つ' : id === 'ratte_p' ? '史実モードの続編を全部クリアする' : '戦いで撃破する';
+    : id === 'railgun' ? '史実モードの前半を全部クリアする' : id === 'oi' ? 'キャンペーンを全部クリアする' : id === 'musashi' ? '迎撃戦の達人ゲージ400で勝つ' : id === 'ratte_p' ? '史実モードの後半（続編）を全部クリアする' : '戦いで撃破する';
   function detail(id) {
     const t = TK.byId[id], SH = TK.SHOP, tier = SH.tierOf(id), rank = tier < 0 ? '' : '・tier ' + SH.ROMAN[tier];
     const nation = TK.NATIONS[t.nation] || 'その他';
@@ -62,6 +62,7 @@ TK.zukan = (function () {
       row('装填(秒)', t.reload.toFixed(1)) + row('耐久', t.hp) + row('正面装甲', Math.round((ar[0] + ar[3]) / 2)) + row('側面装甲', Math.round((ar[1] + ar[4]) / 2)) +
       row('速さ', t.kmh + 'km/h') + row('重さ', t.ton + 't');
     return '<div class="sSide zk">' + img + '<b>' + t.name + '</b><small>' + nation + '・' + t.year + '年' + rank + '</small><table>' + rows + '</table>' +
+      (TK.NUKE.ids[t.id] ? '<small>' + TK.NUKE.text + '</small>' : '') +
       '<small>撃破 ' + r[1] + '両' + (r[0] ? '・手に入れた' : '') + (r[2] && !r[0] && !r[1] ? '・クリアした面の敵' : '') + '</small></div>';
   }
   function view() {

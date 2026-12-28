@@ -96,14 +96,15 @@ TK.campaign = (function () {
     const st = state(), was = holder(uid);
     const mine = who === 'player' ? st.player : (st.crew.find(c => c.uid === who) || {}).tank || null;
     if (was === 'player' && who !== 'player' && !mine) return '自分の乗る戦車がなくなるので選べません';
-    if (who !== 'player' && TK.byId[tankOf(uid).id].arty) return '自走砲に仲間は乗れません';
     if (who === 'player') st.player = uid; else st.crew.find(c => c.uid === who).tank = uid;
-    if (was && was !== who && was !== 'player' && mine && TK.byId[tankOf(mine).id].arty) st.crew.find(c => c.uid === was).tank = null;   // 入れ替えで仲間が自走砲に乗らないように
-    else if (was && was !== who) { if (was === 'player') st.player = mine; else st.crew.find(c => c.uid === was).tank = mine; }
+    if (was && was !== who) { if (was === 'player') st.player = mine; else st.crew.find(c => c.uid === was).tank = mine; }
     save(); return true;
   }
 
-  const level = c => D.levelOf(c.xp);
+  // 仲間の経験値は、戦車などの近距離（xp）と、自走砲・ロケット砲の遠距離（xp2）で別に貯まる
+  const xpKey = id => (TK.byId[id] || {}).arty ? 'xp2' : 'xp';
+  const rides = c => (c.tank && tankOf(c.tank) || {}).id;
+  const level = (c, id) => D.levelOf(c[xpKey(id || rides(c))] || 0);      // id を省くと、今乗っている車両の階位
 
   // ---- 出撃: 戦闘の設定を作る。乗る車両のない仲間は留守番
   function team() { return state().crew.filter(c => c.tank && tankOf(c.tank)); }
@@ -137,16 +138,16 @@ TK.campaign = (function () {
     if (firstClear) st.cleared = Math.min(D.STAGES.length, stageIndex + 1);
     const crew = [];
     if (guest) for (const c of team()) {
-      const lv0 = level(c), gain = D.XP.battle + (win ? D.XP.win : 0);
-      c.xp += gain; c.battles++;
+      const k = xpKey(rides(c)), lv0 = level(c), gain = D.XP.battle + (win ? D.XP.win : 0);
+      c[k] = (c[k] || 0) + gain; c.battles++;
       crew.push({ name: c.name, kills: 0, gain, lv0, lv: level(c), dead: false });
     }
     for (const t of guest ? [] : mine) {
       if (t.crew === 'player') continue;
       const c = st.crew.find(c => c.uid === t.crew); if (!c) continue;
-      const lv0 = level(c), gain = D.XP.battle + (t.kills || 0) * D.XP.kill + (t.dead ? 0 : D.XP.survive) + (win ? D.XP.win : 0);
-      c.xp += gain; c.kills += t.kills || 0; c.battles++;
-      crew.push({ name: c.name, kills: t.kills || 0, gain, lv0, lv: level(c), dead: t.dead });
+      const k = xpKey(t.id), lv0 = level(c, t.id), gain = D.XP.battle + (t.kills || 0) * D.XP.kill + (t.dead ? 0 : D.XP.survive) + (win ? D.XP.win : 0);
+      c[k] = (c[k] || 0) + gain; c.kills += t.kills || 0; c.battles++;
+      crew.push({ name: c.name, kills: t.kills || 0, gain, lv0, lv: level(c, t.id), dead: t.dead });
     }
     const me = mine.find(t => t.isPlayer);
     const rk1 = rankIndex(st.merit), joined = join(st);
@@ -155,5 +156,5 @@ TK.campaign = (function () {
     return { gift, joined, win, pay, base, dealt, myDealt: me ? me.dealt || 0 : 0, dmgPay, kills, myKills: me ? me.kills || 0 : 0, bonus, firstClear, crew, promoted: rk1 > rk0 ? D.RANKS[rk1].name : null, rank: D.RANKS[rk1].name, allClear: st.cleared >= D.STAGES.length };
   }
 
-  return { REWARD, claim, load, save, replace, reset, state, rank, nextRank, tankOf, holder, buy, sell, assign, level, team, battleOpt, unlocked, finish, KEY };
+  return { REWARD, claim, load, save, replace, reset, state, rank, nextRank, tankOf, holder, buy, sell, assign, level, team, xpKey, rides, battleOpt, unlocked, finish, KEY };
 })();

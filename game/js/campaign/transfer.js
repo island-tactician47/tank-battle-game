@@ -12,7 +12,7 @@ TK.transfer = (function () {
     const c = TK.campaign.state(), rec = TK.history.state().rec, at = uid => c.garage.findIndex(g => g.uid === uid);
     const d = {
       m: c.money, p: c.merit, c: c.cleared, g: c.garage.map(g => g.id), me: at(c.player),
-      w: c.crew.map(x => [+x.uid.slice(1), x.xp, x.tank ? at(x.tank) : -1, x.kills, x.battles]),
+      w: c.crew.map(x => [+x.uid.slice(1), x.xp, x.tank ? at(x.tank) : -1, x.kills, x.battles, x.xp2 || 0]),
       s: [c.stats.battles, c.stats.wins, c.stats.kills],
       mm: c.garage.map((g, i) => g.md ? i : -1).filter(i => i >= 0),      // 勲章で交換した車両の番号
       md: c.medals, cm: c.camos || [], gc: c.garage.map((g, i) => g.camo ? [i, g.camo] : null).filter(Boolean), ga: c.gauge, sw: c.siegeWon, n42: 1, n44: 1, mo: c.garage.map((g, i) => [i].concat(Object.keys(TK.siege.UPGRADES).map(k => (g.mod && g.mod[k]) || 0))).filter(x => x.slice(1).some(v => v)),
@@ -40,9 +40,9 @@ TK.transfer = (function () {
       // 仲間はクリアした面の数で決まる
       const crew = D.CREW.map((m, k) => ({ uid: 'c' + (k + 1), name: m.name, xp: 0, tank: null, kills: 0, battles: 0, after: m.after })).filter(x => cleared >= x.after);
       for (const x of crew) delete x.after;
-      for (const [no, xp, tank, kills, battles] of list(d.w, D.CREW.length)) {
+      for (const [no, xp, tank, kills, battles, xp2] of list(d.w, D.CREW.length)) {
         const x = crew.find(x => x.uid === 'c' + no); if (!x) bad();
-        x.xp = int(xp); x.kills = int(kills); x.battles = int(battles);
+        x.xp = int(xp); x.kills = int(kills); x.battles = int(battles); if (xp2) x.xp2 = int(xp2);
         if (int(tank, n - 1, -1) >= 0) { if (taken.has(tank)) bad(); taken.add(tank); x.tank = garage[tank].uid; }
       }
       const [battles, wins, total] = list(d.s, 3);
@@ -53,7 +53,7 @@ TK.transfer = (function () {
       campaign.camos = list(d.cm || [], 99).map(x => TK.camo.get(x) ? x : bad());
       for (const [i, x] of list(d.gc || [], 999)) garage[int(i, n - 1)].camo = TK.camo.get(x) ? x : bad();
       for (const [i, ...lv] of list(d.mo || [], 999)) garage[int(i, n - 1)].mod = Object.fromEntries(Object.keys(TK.siege.UPGRADES).map((k, j) => [k, int(lv[j] || 0, TK.siege.LEVEL_LIMIT)]));
-      if (TK.byId[garage[me].id] === undefined || crew.some(x => x.tank && TK.byId[garage.find(g => g.uid === x.tank).id].arty)) bad();
+      if (TK.byId[garage[me].id] === undefined) bad();
       const rec = {};
       for (const [id, tries, won, best] of list(d.h, 99))
         if (TK.HISTORY.some(b => b.id === id)) rec[id] = { tries: int(tries), wins: int(won), best: int(best) };

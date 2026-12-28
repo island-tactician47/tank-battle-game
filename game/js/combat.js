@@ -42,6 +42,7 @@ TK.combat = (function () {
     };
     if (spec.msl || spec.flameAlt) Object.assign(t, { useMsl: false, stash: { reload: 0, max: 0 } });
     if (spec.msl) t.mslLeft = spec.msl.n;
+    if (TK.NUKE.ids[id]) t.nukeLeft = cfg && cfg.vs ? 0 : 1;
     if (spec.flameAlt) t.flameAI = true;
     if (spec.subs && spec.subs.manual) {       // 多砲塔: mounts は [x, y, z, 射界の中心(度), 左右の振れ幅(度), 形]
       t.subs = spec.subs.mounts.map(([x, y, z, c, h, model]) => ({ x, y, z, c: c * DEG, h: h * DEG, mg: model === spec.subs.mg, ty: Math.abs(c) > 90 ? Math.PI : 0, pitch: 0, reload: 1, max: 1 }));
@@ -71,7 +72,7 @@ TK.combat = (function () {
 
   // 与えたダメージを「敵の何両分か」で撃った側に足す（キャンペーンの撃破報酬）。残りの耐久より多い分は数えない
   function credit(t, from, dmg) {
-    if (from && !t.dead && t.team !== from.team) from.dealt = (from.dealt || 0) + Math.max(0, Math.min(dmg, t.hp)) / t.spec.hp * (t.spec.boomer ? 0.2 : 1);      // 数の多い爆薬車は小さく数える（勲章が稼げすぎないように）
+    if (from && !t.dead && t.team !== from.team) from.dealt = (from.dealt || 0) + Math.max(0, Math.min(dmg, t.hp)) / t.spec.hp * (t.spec.boomer ? 0.2 : 1) * (from.nuking ? 0.5 : 1);      // 核砲弾で倒した分の勲章は半分      // 数の多い爆薬車は小さく数える（勲章が稼げすぎないように）
   }
   // ---- 残機と復活（通信の協力だけ）
   const REVIVE_SEC = 5;
@@ -169,7 +170,7 @@ TK.combat = (function () {
     to.y = W.height(to.x, to.z) + 1;
     const far = to.clone(), wall = W.rayWorld(from, to); if (wall < 1) to.lerpVectors(from, to, wall);
     emit(jet ? 'jet' : 'flame', t, from, to);
-    t.reload = t.reloadMax = (jet ? t.spec.reload : 0.25) * (aiK(t) ? diff.reload : 1) * (t.skill ? t.skill.reload : 1);
+    t.reload = t.reloadMax = 0.25 * (aiK(t) ? diff.reload : 1) * (t.skill ? t.skill.reload : 1);
     if (B.state !== 'fight') return true;
     if (jet && B.ambush) for (let d = 5, end = Math.min(1, W.rayWorld(core(t), far)) * w.range; d <= end; d += 4) TK.ambush.clear(t.pos.x + Math.sin(dir) * d, t.pos.z + Math.cos(dir) * d, 2 + d * Math.tan(half));
     for (const o of B.tanks.slice()) {
@@ -177,7 +178,8 @@ TK.combat = (function () {
       const bomb = o.spec.boomer;
       if (o.team === t.team && !bomb) continue;
       if (!inCone(t, o, dir, w.range, half) || !reachesAir(core(t), o)) continue;
-      if (jet) { if (bomb) killed(o, t, false); else damage(o, t, t.spec.dmg); continue; }
+      // ジェットは押している間ずっと噴く。戦車への削りは1両につき spec.reload 秒に1回（噴き続けても強くならない）
+      if (jet) { if (bomb) killed(o, t, false); else if (!(B.time < o.jetAt)) { o.jetAt = B.time + t.spec.reload; damage(o, t, t.spec.dmg); } continue; }
       // 炎は装甲に関係なく燃え移る: 当たっている間は強く、離れても4秒燃える
       const b = o.burn || (o.burn = { tick: 0 });
       Object.assign(b, { from: t, until: B.time + 4, hot: B.time + 0.4, k: (t.gspec || t.spec).dmg / TK.byId[t.id].dmg });
@@ -1121,6 +1123,9 @@ TK.combat = (function () {
         if (isMulti(t)) t.mainReload = t.mainMax = full;       // 副砲塔はそのまま撃てる
         else t.reload = t.reloadMax = full;
       }
+      // 核砲弾との切り替えも、装填し直す
+      const nuke = !t.ai && !!t.input.he && t.nukeLeft > 0;
+      if (nuke !== !!t.nukeOn) { t.nukeOn = nuke; t.reload = t.reloadMax = t.spec.reload * (t.skill ? t.skill.reload : 1); }
       t.recoil = Math.max(0, t.recoil - dt * 3);
       if (t.stash) {
         t.stash.reload = Math.max(0, t.stash.reload - dt);
@@ -1128,7 +1133,7 @@ TK.combat = (function () {
       }
       const sh = t.spec.atgm && t.ai && guiding(t);
       if (sh) t.ai.think = Math.max(t.ai.think, 0.2);          // 着弾まで目標を変えない
-      if (t.ai) { if (B.state === 'fight' && !t.dorm) (t.unit ? TK.scenario.ai(t, dt) : t.convoy ? TK.missions.truckAI(t, dt) : B.dora && t.team === 0 ? TK.dora.ai(t, dt) : B.yamato && t.team === 0 ? TK.landship.ai(t, dt) : t.spec.arty ? TK.foes.spgAI(t, dt, B, steer) : t.squad ? TK.squad.ai(t, dt, B) : runAI(t, dt)); else { t.input.throttle = t.input.steer = 0; } }
+      if (t.ai) { if (B.state === 'fight' && !t.dorm) (t.unit ? TK.scenario.ai(t, dt) : t.convoy ? TK.missions.truckAI(t, dt) : t.squad && t.spec.arty ? TK.squad.arty(t, dt) : B.dora && t.team === 0 ? TK.dora.ai(t, dt) : B.yamato && t.team === 0 ? TK.landship.ai(t, dt) : t.spec.arty ? TK.foes.spgAI(t, dt, B, steer) : t.squad ? TK.squad.ai(t, dt, B) : runAI(t, dt)); else { t.input.throttle = t.input.steer = 0; } }
       if (t.spec.atgm && t.ai && B.state === 'fight') missileAI(t, dt);
       if (t.ai && (t.spec.jet || t.flameAI) && B.state === 'fight' && !t.dorm) chargeAI(t);
       if (t.spec.fixed) { t.v = 0; t.moved = 0; t.input.throttle = t.input.steer = 0; orient(t); }

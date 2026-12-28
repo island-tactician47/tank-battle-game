@@ -215,6 +215,22 @@ TK.world = (function () {
   }
   const fbm = (x, z) => vnoise(x / 42, z / 42) * 0.55 + vnoise(x / 17 + 31, z / 17 - 7) * 0.3 + vnoise(x / 7 - 13, z / 7 + 5) * 0.15;
   const lin = h => new THREE.Color(h).convertSRGBToLinear();
+  // 戦場の端の線: これより外へは出られない（keepIn の限り）。地面と水面の起伏に沿わせる
+  function borderLine() {
+    const lim = HALF - 3, w = 1.2, n = Math.ceil(lim * 2 / 5), pos = [], idx = [];
+    for (const [ax, az, dx, dz] of [[-1, -1, 1, 0], [1, -1, 0, 1], [1, 1, -1, 0], [-1, 1, 0, -1]]) {
+      const base = pos.length / 3;
+      for (let i = 0; i <= n; i++) for (const o of [0, w]) {
+        // o: 外側へのずれ。角は外側どうしがつながる
+        const t = i / n * 2 * (lim + o) - o, x = ax * (lim + o) + dx * t, z = az * (lim + o) + dz * t;
+        pos.push(x, Math.max(height(x, z), WATER) + 0.25, z);
+      }
+      for (let i = 0; i < n; i++) { const k = base + i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+    group.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: lin(0xffd34d), transparent: true, opacity: 0.85, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4 })));
+  }
   function build(scene) {
     if (group) {
       scene.remove(group);
@@ -226,6 +242,7 @@ TK.world = (function () {
       });
     }
     group = new THREE.Group(); scene.add(group); debrisMat = null;
+    borderLine();
     scene.background = new THREE.Color(stage.sky);
     scene.fog = new THREE.Fog(stage.sky, stage.fog[0], stage.fog[1]);
     const size = HALF * 3.4, seg = hm() ? 270 : Math.round(190 * HALF / 200);

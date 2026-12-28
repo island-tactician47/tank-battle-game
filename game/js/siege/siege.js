@@ -201,10 +201,11 @@ TK.siege = (function () {
       const ids = [];
       let guards = 0;
       if (kind === 'heli') {
-        // ヘリは難易度で1〜3機（機種はでたらめ）。残りは通常の戦車
+        // ヘリは難易度で2〜7機（ゲージ50で2、50ごとに1機増えて300から7機。機種はでたらめ）。残りは通常の戦車（2両以上）
         helis++;
-        for (let i = g < 150 ? 1 : g < 250 ? 2 : 3; i > 0; i--) ids.push(pick(['mi24', 'ah1', 'ah64', 'ka52']));
-        while (ids.length < Math.max(n, 4)) ids.push(tank());
+        const air = Math.min(7, 2 + Math.max(0, Math.floor((g - 50) / 50)));
+        for (let i = air; i > 0; i--) ids.push(pick(['mi24', 'ah1', 'ah64', 'ka52']));
+        while (ids.length < Math.max(n, air + 2)) ids.push(tank());
       } else if (kind === 'panjan') {
         // パンジャンドラムは難易度が上がるほど多い（ゲージ50で3、400で10）。残りは通常の戦車
         pans++;
@@ -323,16 +324,16 @@ TK.siege = (function () {
     }
     const crew = [];
     if (guest) for (const c of K.team()) {
-      const lv0 = K.level(c), xp = D.XP.battle + (win ? D.XP.win : 0);
-      c.xp += xp; c.battles++;
+      const k = K.xpKey(K.rides(c)), lv0 = K.level(c), xp = D.XP.battle + (win ? D.XP.win : 0);
+      c[k] = (c[k] || 0) + xp; c.battles++;
       crew.push({ name: c.name, gain: xp, lv0, lv: K.level(c) });
     }
     for (const t of guest ? [] : mine) {
       if (t.crew === 'player') continue;
       const c = st.crew.find(c => c.uid === t.crew); if (!c) continue;
-      const lv0 = K.level(c), xp = D.XP.battle + (t.kills || 0) * D.XP.kill + (t.dead ? 0 : D.XP.survive) + (win ? D.XP.win : 0);
-      c.xp += xp; c.kills += t.kills || 0; c.battles++;
-      crew.push({ name: c.name, gain: xp, lv0, lv: K.level(c) });
+      const k = K.xpKey(t.id), lv0 = K.level(c, t.id), xp = D.XP.battle + (t.kills || 0) * D.XP.kill + (t.dead ? 0 : D.XP.survive) + (win ? D.XP.win : 0);
+      c[k] = (c[k] || 0) + xp; c.kills += t.kills || 0; c.battles++;
+      crew.push({ name: c.name, gain: xp, lv0, lv: K.level(c, t.id) });
     }
     K.save();
     const gift = win && !fixed && claim();
@@ -342,6 +343,13 @@ TK.siege = (function () {
   // 改造に使った勲章の合計と、売ったときに戻る数（半分・端数は切り捨て）
   const spent = g => Object.keys(UPGRADES).reduce((n, k) => n + priceOf(0, level(g, k), g), 0);
   const refund = g => Math.floor(spent(g) / 2);
-  return { PLACES, place, RATE, exchange, exchangeOpen, BOSS, bossStats, claim, catchBase, LEVELS, won, spent, refund, needs, released, GAUGE, UPGRADES, BREAK_AT, pct, LEVEL_LIMIT, maxOf, move, costOf, priceOf, STAGES, COMPS, TIER_NAME, limited, medalShop, price, gauge, medals, tier, tierCap, trade, level, upgrade, makeWaves, mixAt, settle, battleOpt, begin, finish };
+  // 強化のリセット: 使った勲章の7割が戻る（画面で確認してから呼ぶ）
+  const resetBack = g => Math.floor(spent(g) * 7 / 10);
+  function resetMods(uid) {
+    const st = K.state(), g = K.tankOf(uid);
+    if (!g || !spent(g)) return 'リセットする強化がありません';
+    st.medals += resetBack(g); delete g.mod; K.save(); return true;
+  }
+  return { PLACES, place, RATE, exchange, exchangeOpen, BOSS, bossStats, claim, catchBase, LEVELS, won, spent, refund, resetBack, resetMods, needs, released, GAUGE, UPGRADES, BREAK_AT, pct, LEVEL_LIMIT, maxOf, move, costOf, priceOf, STAGES, COMPS, TIER_NAME, limited, medalShop, price, gauge, medals, tier, tierCap, trade, level, upgrade, makeWaves, mixAt, settle, battleOpt, begin, finish };
 })();
 

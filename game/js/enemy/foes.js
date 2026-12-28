@@ -24,21 +24,24 @@ TK.foes = (function () {
     steer(t, dt);
   }
   function launch(t, off, B, rand, diff, emit) {
-    const o = t.ai.target, a = t.spec.arty;
+    const mate = t.squad && t.skill, a = t.spec.arty;      // 仲間は、撃つ正確さと装填が階位で決まる
+    const o = t.ai.target || (mate && B.yamato && TK.landship.artyMark(t));
     if (!o || o.dead || t.reload > 0 || off > 0.12) return;
     const d = t.pos.distanceTo(o.pos);
-    if (d < a.min || d > a.max) return;
+    if (d < a.min || d > (t.id === 's2b1' && a.max === 450 ? 320 : a.max)) return;
     // 砲兵陣地の面: 一斉に降ってくると避けようがないので、飛んでいる弾の数を抑えて、撃つ間をずらす
     const M = B.mission;
     if (M && M.shellCap && t.team !== 0) { if (new Set(B.arty.filter(q => q.from.team !== 0).map(q => q.from)).size >= M.shellCap || B.time < M.nextShot) return; M.nextShot = B.time + 1.2; }
     // 少し先を狙う（まっすぐ走り続けると当たりやすく、向きを変えれば外れる）
-    const lead = o.v * flight(t, o.pos.x, o.pos.z) * 0.5, err = rand() * diff.err * 2.5, ang = rand() * Math.PI * 2;
+    const lead = o.v * flight(t, o.pos.x, o.pos.z) * (mate ? 0.5 + Math.min(t.level || 1, 20) * 0.025 : 0.5), err = rand() * (mate ? t.skill.aim : diff.err) * 2.5, ang = rand() * Math.PI * 2;
     const x = o.pos.x + Math.sin(o.heading) * lead + Math.sin(ang) * err, z = o.pos.z + Math.cos(o.heading) * lead + Math.cos(ang) * err;
-    shoot(t, x, z, B, rand, emit, t.spec.reload * diff.reload);
+    shoot(t, x, z, B, rand, emit, t.spec.reload * (mate ? t.skill.reload : diff.reload));
   }
   // 自分が乗る自走砲: 照準した地点へ撃つ（届く距離に丸める）。車体の向きの都合で砲が向いていなければ撃たない
+  // 届く距離。核砲弾を選んでいる間は、近くへは撃てない
+  const range = t => ({ min: t.nukeLeft > 0 && t.input.he ? TK.NUKE.min : t.spec.arty.min, max: t.spec.arty.max });
   function aimAt(t) {
-    const a = t.spec.arty, p = t.input.aim, d = Math.hypot(p.x - t.pos.x, p.z - t.pos.z) || 1, k = clamp(d, a.min, a.max) / d;
+    const a = range(t), p = t.input.aim, d = Math.hypot(p.x - t.pos.x, p.z - t.pos.z) || 1, k = clamp(d, a.min, a.max) / d;
     return { x: t.pos.x + (p.x - t.pos.x) * k, z: t.pos.z + (p.z - t.pos.z) * k };
   }
   function launchAt(t, off, B, rand, emit) {
@@ -57,6 +60,7 @@ TK.foes = (function () {
     if (t.human || t.isPlayer) Object.assign(base, { r: a.hr, dmg: TK.ARTY_HIST.dmg(a), hist: { r: a.r, dmg: a.dmg } });   // 人の砲は史実の法則の威力。hist: 元の値
     if (!a.n) {
       const shot = Object.assign({ x, z, t: 0 }, base);
+      if (t.nukeOn && t.nukeLeft > 0) { t.nukeLeft = 0; Object.assign(shot, { r: TK.NUKE.r, nuke: true }); }
       B.arty.push(shot);
       emit('fire', t, m, B.muzzlePoint(t).dir);
       emit('artyFire', shot);
@@ -81,6 +85,7 @@ TK.foes = (function () {
       if (s.t < s.dur) continue;
       B.arty.splice(i, 1);
       if (B.ambush) TK.ambush.clear(s.x, s.z, s.r);                 // 地雷も吹き飛ぶ
+      if (s.nuke) { nuke(s, B, damage); emit('artyBoom', s); continue; }
       for (const t of B.tanks) {
         if (t.dead || t.team === s.from.team) continue;
         const d = Math.hypot(t.pos.x - s.x, t.pos.z - s.z);
@@ -92,9 +97,20 @@ TK.foes = (function () {
       emit('artyBoom', s);
     }
   }
+  // 核砲弾の炸裂: 半径の中は敵味方も撃った本人も撃破。ボスは耐久の一部を削るだけ
+  function nuke(s, B, damage) {
+    s.from.nuking = true;
+    for (const t of B.tanks.slice()) {
+      if (t.dead || t.gone || Math.hypot(t.pos.x - s.x, t.pos.z - s.z) > s.r + t.radius * 0.5) continue;
+      if (t.spec.fly) B.shootDown(t, s.from);
+      else damage(t, s.from, t.spec.foe === 'boss' ? t.spec.hp * TK.NUKE.boss : Math.ceil(t.hp));
+    }
+    if (B.yamato && s.from.team === 0) TK.landship.nuke(s);
+    s.from.nuking = false;
+  }
   // AI の車両（仲間・トラック・敵）は、相手の砲弾が降る円の中にいたら外へ出る。steer の最後に呼ぶ
   function dodge(t, B) {
-    const hit = B.arty.find(s => { const c = s.salvo || s; return s.from.team !== t.team && Math.hypot(t.pos.x - c.x, t.pos.z - c.z) < c.r + 2; });
+    const hit = B.arty.find(s => { const c = s.salvo || s; return s.from.team !== t.team && !s.nuke && Math.hypot(t.pos.x - c.x, t.pos.z - c.z) < c.r + 2; });
     if (!hit) return;
     const s = hit.salvo || hit;
     const away = Math.atan2(t.pos.x - s.x, t.pos.z - s.z), back = Math.cos(away - t.heading) < 0;
@@ -159,5 +175,5 @@ TK.foes = (function () {
       if (k === 7 || !TK.world.blocked(x, z, t.radius)) { t.ai.goal.set(x, 0, z); return; }
     }
   }
-  return { wheeledGoal, rushGoal, spgAI, launch, launchAt, aimAt, update, dodge, railZ, trainStart, trainUpdate };
+  return { wheeledGoal, rushGoal, spgAI, launch, launchAt, aimAt, range, update, dodge, railZ, trainStart, trainUpdate };
 })();

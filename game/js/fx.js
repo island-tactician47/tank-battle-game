@@ -112,8 +112,8 @@ TK.fx = (function () {
   function jet(from, to) {
     const d = to.clone().sub(from), len = d.length();
     d.normalize();
-    for (let i = 0; i < 14; i++) puff(from.clone().addScaledVector(d, i * 0.3), i < 6 ? 0x9fd0ff : 0xffb060, 1.2, 0.18, V(d.x * 30 + R(3), R(2), d.z * 30 + R(3)), { add: true, grow: 3 });
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 8; i++) puff(from.clone().addScaledVector(d, i * 0.5), i < 4 ? 0x9fd0ff : 0xffb060, 1.2, 0.18, V(d.x * 30 + R(3), R(2), d.z * 30 + R(3)), { add: true, grow: 3 });
+    for (let i = 0; i < 12; i++) {                          // 0.25秒ごとに呼ぶので、1回は少なめ
       const k = Math.random(), p = from.clone().addScaledVector(d, k * len);
       p.y = TK.world.height(p.x, p.z) + 0.6;
       puff(p, i % 4 ? 0xbcae92 : 0xe4ddd0, 1.5 + k * 2.5, 0.9 + Math.random() * 0.8, V(d.x * 16 + R(8), 2 + Math.random() * 4, d.z * 16 + R(8)), { opacity: 0.55, grow: 2.2 });

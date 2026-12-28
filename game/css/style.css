@@ -32,7 +32,7 @@ body.scoped #vignette{display:block}
 #squad .down{opacity:.5}
 #count{position:fixed;left:50%;top:calc(8px + env(safe-area-inset-top));transform:translateX(-50%);font-size:14px;white-space:nowrap;background:rgba(0,0,0,.45);border-radius:8px;padding:4px 12px;pointer-events:none}
 #corner{position:fixed;right:calc(8px + env(safe-area-inset-right));top:calc(8px + env(safe-area-inset-top));display:flex;flex-direction:column;align-items:flex-end;gap:5px}
-#mini{width:min(140px,30vh);height:min(140px,30vh);background:rgba(10,20,10,.55);border-radius:50%;pointer-events:none}
+#mini{width:min(160px,33vh);height:min(160px,33vh);background:rgba(10,20,10,.55);border-radius:50%;pointer-events:none}
 #corner button{font-size:12px;padding:5px 9px}
 #feed{position:fixed;left:calc(10px + env(safe-area-inset-left));top:calc(64px + env(safe-area-inset-top));font-size:12px;pointer-events:none;text-shadow:0 1px 2px #000}
 #msg{position:fixed;left:50%;top:36%;transform:translateX(-50%);font-size:20px;font-weight:800;white-space:nowrap;pointer-events:none;opacity:0;text-shadow:0 2px 6px #000}
@@ -235,3 +235,5 @@ body.playing #menuSound{display:none}
 #profBox h4{margin:12px 0 4px}#profBox table{width:100%;border-collapse:collapse;font-size:12px}#profBox th,#profBox td{text-align:left;padding:2px 6px;border-bottom:1px solid rgba(255,255,255,.12)}#profBox .pfNote{font-size:11px;opacity:.7;margin-top:8px}
 #guns{position:fixed;left:50%;top:calc(50% + 26px);transform:translateX(-50%);display:flex;gap:4px;pointer-events:none}#guns[hidden]{display:none}
 #guns i{font:700 10px/1 sans-serif;padding:2px 4px;border-radius:3px;background:rgba(0,0,0,.55);color:#e8b53a;border:1px solid #e8b53a}#guns i.on{color:#7fe06a;border-color:#7fe06a}#guns i.no{color:#8a8a8a;border-color:#666;opacity:.7}
+.uReset{margin:8px 0 0}.uReset b{color:#ffd34d}
+.uAsk{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.7)}.uAsk>div{background:#20262e;border:2px solid #ffd34d;border-radius:10px;padding:14px 20px;text-align:center;max-width:90vw}.uAsk p{margin:5px 0}.uAsk p b{color:#ffd34d}.uAsk .row{display:flex;gap:12px;justify-content:center;margin-top:10px}.uAsk .danger{background:#a8382c}

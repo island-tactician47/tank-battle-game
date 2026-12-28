@@ -551,6 +551,7 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
       t.rail = true; t.accel = t.turn = 0; t.range = 300; t.rail_speed = t.kmh / 3.6;
     }
     if (t.arty) TK.ARTY_HIST.set(t);
+    if (t.id === 's2b1') t.arty.max = 450;                           // オカは史実でも射程が長い。AI が撃つときは 320 のまま（enemy/foes.js）
     if (t.foe === 'boss') t.hp = t.fixHp;
     if (t.fixRange) t.range = t.fixRange;
     if (t.fixTrav) t.trav = t.fixTrav;

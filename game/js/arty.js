@@ -14,7 +14,7 @@ TK.ARTY_DATA = {
     sexton: 5, m8hmc: 5, bkan: 5, abbot: 6
   },
   // 威力と爆風を式から外す車両。reload: 装填の秒数を直接決める（カールは実物どおりだと長すぎるのでゲーム向けに短く）
-  except: { karl: { dmg: 120, r: 12, reload: 60 }, s2s4: { dmg: 90, r: 10 }, s2b1: { dmg: 135, r: 13, reload: 60 }, s2a3: { dmg: 125, r: 12, reload: 55 } },
+  except: { karl: { dmg: 120, r: 12, reload: 60 }, s2s4: { dmg: 90, r: 10 }, s2b1: { dmg: 135, r: 13, reload: 55 }, s2a3: { dmg: 125, r: 12, reload: 55 } },
   // ロケット砲: [管の数, 弾頭の重さ(kg), 再装填(分)]
   rocket: {
     bm8_24: [24, 5.4, 4], bm13: [16, 21.3, 8], bm31: [12, 52, 10], panzerwerfer: [10, 18, 3], calliope: [60, 6.5, 10],

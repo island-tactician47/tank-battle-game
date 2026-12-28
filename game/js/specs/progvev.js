@@ -2,7 +2,7 @@
 // 出典（資料により車体や数値が違う。一次資料とは照合していない）:
 // https://quto.ru/journal/articles/obekt-604-i-progrev-t-zachem-v-sssr-postroili-tank-s-dvigatelem-ot-istrebitelya.htm
 // https://war-russia.info/index.php/nomenklatura-vooruzhenij/21-sukhoputnye-vojska/32-inzhenernaya-tekhnika/441-inzhenernaya-tekhnika-razminirovaniya/3023-t
-// jet の range（届く距離）・angle（左右の広がり）・reload はゲームの値。gun の欄は画面の表と性能の式に使うだけの仮の値
+// jet の range（届く距離）・angle（左右の広がり）・reload（戦車を削る間隔。噴射は押している間ずっと）はゲームの値。gun の欄は画面の表と性能の式に使うだけの仮の値
 window.TK = window.TK || {};
 (TK.SPECS = TK.SPECS || {})['progvev'] = {
   ton: 37,

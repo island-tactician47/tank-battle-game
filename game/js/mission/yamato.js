@@ -313,6 +313,12 @@ TK.landship = (function () {
   }
   const ray = (a, b) => { const h = hit(a, b); return h ? h.t : 2; };
   const reachOk = from => gap(from.pos) <= REACH;
+  // 自走砲の仲間が艦を狙うときの的。効く距離の外なら撃たない
+  function artyMark(t) {
+    if (!D || D.dead || !reachOk(t)) return null;
+    const d = t.pos.distanceTo(D.pos), a = t.spec.arty;
+    return d < a.min || d > a.max ? null : { pos: D.pos, v: 0, heading: 0, dead: false };
+  }
 
   function applyHit(shell, h, point) {
     const from = shell.from, s = shell.alt || shell.sec || from.spec, q = h.part;
@@ -352,8 +358,14 @@ TK.landship = (function () {
     if (q.hp === 0) q.dead = true;
     return q.dead;
   }
+  // 核砲弾: 爆風が艦にかかれば、耐久の一部を削る
+  function nuke(s) {
+    if (D.dead || gap(new V3(s.x, D.pos.y, s.z)) > s.r) return;
+    const far = !reachOk(s.from);      // ほかの砲と同じで、離れすぎると効かない
+    damageShip(s.from, far ? 0 : Math.round(D.max * TK.NUKE.boss), D.parts.find(q => q.kind === 'hull'), far ? 'bounce' : 'pen', false, far);
+  }
   function damageShip(from, dmg, q, kind, broke, far) {
-    if (from) from.dealt = (from.dealt || 0) + Math.min(dmg, D.hp) / D.max;   // 大和は丸ごとで敵1両分
+    if (from) from.dealt = (from.dealt || 0) + Math.min(dmg, D.hp) / D.max * (from.nuking ? 0.5 : 1);   // 大和は丸ごとで敵1両分
     D.hp = Math.max(0, D.hp - dmg);
     if (dmg) D.fought = D.fought || byPlayer(from);
     api.emit('shipHit', from, { part: q, kind, dmg, broke, far });
@@ -535,9 +547,69 @@ TK.landship = (function () {
     m.position.y = 0.45; m.receiveShadow = true; return m;
   }
 
+  // ------------------------------------------------ 撃破の演出: 次々に爆発し、主砲塔が吹き飛び、艦も車台も焼けた灰色になる
+  let wreck = null;
+  const TURRET_AT = [0.9, 1.9, 3.0], FINALE = 4.2;                       // 秒
+  const onShip = (x, y, z) => toWorld(new V3(k(x), k(y), k(z)));
+  function blast(pos, big) {
+    if (big) TK.fx.explode(pos); else TK.fx.burst(pos, 5);
+    const size = big ? 22 : 9;                                           // 艦が大きいので、遠くから見える大きさの火の玉と黒煙を足す
+    for (let i = 0; i < (big ? 7 : 3); i++) {
+      const at = pos.clone().add(new V3((Math.random() - 0.5) * size * 0.6, Math.random() * size * 0.4, (Math.random() - 0.5) * size * 0.6));
+      TK.fx.puff(at, i % 2 ? 0xff9a30 : 0xd8450e, size * (0.6 + Math.random() * 0.5), 0.5 + Math.random() * 0.5, new V3(0, 4, 0), { opacity: 0.95, grow: 1.6 });
+      TK.fx.puff(at.clone(), 0x1c1915, size * 0.8, 2 + Math.random() * 2, new V3((Math.random() - 0.5) * 6, 6 + Math.random() * 6, (Math.random() - 0.5) * 6), { opacity: 0.7, grow: 2 });
+    }
+    if (api2.onBoom) api2.onBoom(pos, big);
+  }
+  function burnOut() {
+    // 材質は写しごとに共有されているので、色を変えずに焼けた材質へ差し替える（水面下を描かない切り取りは艦だけ）
+    const hullMat = new THREE.MeshStandardMaterial({ color: lin(0x3c3c3e), roughness: 1, metalness: 0, clippingPlanes: [plane], clipShadows: true });
+    const free = new THREE.MeshStandardMaterial({ color: lin(0x3c3c3e), roughness: 1, metalness: 0 });
+    ship.root.traverse(o => { if (o.isMesh) o.material = hullMat; });
+    rig.g.traverse(o => { if (o.isMesh) o.material = free; });
+    for (const f of wreck.flying) f.o.traverse(o => { if (o.isMesh) o.material = free; });
+    wreck.mats = [hullMat, free]; wreck.burnt = true;
+  }
+  function launch(i) {
+    const o = ship.turrets[i];
+    if (!o) return;
+    blast(turretPos(i), true);
+    o.updateWorldMatrix(true, false); group.attach(o);                  // 艦から外して、世界の座標で飛ばす
+    o.traverse(m => { if (m.isMesh) m.material = wreck.mats ? wreck.mats[1] : m.material.clone(); });
+    if (!wreck.mats) o.traverse(m => { if (m.isMesh) m.material.clippingPlanes = null; });
+    const a = Math.random() * Math.PI * 2;
+    wreck.flying.push({ o, v: new V3(Math.cos(a) * 9, 24 + Math.random() * 8, Math.sin(a) * 9), spin: new V3((Math.random() - 0.5) * 3, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 3) });
+  }
+  function sinking(d) {
+    const now = performance.now();
+    if (!wreck) wreck = { t: 0, last: now, next: 0, turret: 0, flying: [], burnt: false, fire: 0 };
+    const w = wreck, dt = Math.min(0.1, (now - w.last) / 1000);
+    w.last = now; w.t += dt;
+    if (w.t < FINALE + 0.8 && w.t >= w.next) { w.next = w.t + 0.22; blast(onShip((Math.random() - 0.5) * 230, 3 + Math.random() * 16, (Math.random() - 0.5) * 30), false); }
+    if (w.turret < TURRET_AT.length && w.t >= TURRET_AT[w.turret]) launch(w.turret++);
+    if (!w.burnt && w.t >= 2.2) burnOut();
+    if (!w.final && w.t >= FINALE) { w.final = true; for (const x of [-80, -20, 30, 80]) blast(onShip(x, 9, 0), true); }
+    for (const f of w.flying) {
+      if (f.down) continue;
+      f.v.y -= 18 * dt; f.o.position.addScaledVector(f.v, dt);
+      f.o.rotation.x += f.spin.x * dt; f.o.rotation.y += f.spin.y * dt; f.o.rotation.z += f.spin.z * dt;
+      TK.fx.puff(f.o.position.clone(), 0x26221e, 4, 1.4, null, { opacity: 0.6, grow: 2 });
+      if (f.v.y < 0 && f.o.position.y <= TK.world.height(f.o.position.x, f.o.position.z) + 1) { f.down = true; blast(f.o.position.clone(), true); }
+    }
+    rig.hull.rotation.x = 0.07 * Math.min(1, Math.max(0, (w.t - FINALE) / 1.5));      // 最後に傾く
+    if ((w.fire -= dt) <= 0) {                                             // 燃え続ける
+      w.fire = 0.12;
+      const at = onShip((Math.random() - 0.5) * 200, 8 + Math.random() * 8, (Math.random() - 0.5) * 24);
+      TK.fx.puff(at, 0x1c1915, 9, 3, new V3(0, 5, 0), { opacity: 0.7, grow: 2.5 });
+      TK.fx.puff(at.clone(), 0xe8661a, 4, 0.7, new V3(0, 3, 0), { opacity: 0.85, grow: 1.2 });
+    }
+  }
+  const api2 = {};
+
   function view(scene, b, renderer) {
     const d = b.yamato;
     if (shown !== d) {
+      if (wreck) { for (const f of wreck.flying) f.o.removeFromParent(); if (wreck.mats) wreck.mats.forEach(m => m.dispose()); wreck = null; }
       if (group) { unclip(); scene.remove(group); ship.root.removeFromParent(); group.traverse(o => { if (o.isInstancedMesh) o.dispose(); if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach(m => m.dispose()); }); group = null; ship = null; balls = []; }
       shown = d;
       if (!d) return;
@@ -554,7 +626,7 @@ TK.landship = (function () {
     // 水面下は描かない（読み込みで形が差し替わるたびに、新しい材質にも掛ける）
     plane.constant = -(d.pos.y + 0.42);
     ship.root.traverse(o => { if (o.isMesh && !o.material.clippingPlanes) { o.material.clippingPlanes = [plane]; o.material.clipShadows = true; o.material.needsUpdate = true; clipped.push(o.material); } });
-    d.yaw.forEach((y, i) => { if (ship.turrets[i]) ship.turrets[i].rotation.y = y; });
+    if (!d.dead) d.yaw.forEach((y, i) => { if (ship.turrets[i]) ship.turrets[i].rotation.y = y; });
     for (const [q, u] of rig.units) { u.ok.visible = !q.dead; u.broken.visible = q.dead; }
     for (const [o, v] of walls) { v.wall.visible = !o.broken; v.bits.visible = !!o.broken; }
     while (balls.length < d.shots.length) { const m = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshBasicMaterial({ color: lin(0xffb040), fog: false })); group.add(m); balls.push(m); }
@@ -566,7 +638,7 @@ TK.landship = (function () {
       m.scale.setScalar(s.kind === 'main' ? 1.5 : s.kind === 'mg' ? 0.22 : 0.6);
       if (s.kind === 'main' || s.kind !== 'mg' && Math.random() < 0.4) TK.fx.puff(m.position.clone(), 0xd8d2c4, s.kind === 'main' ? 2.4 : 0.9, 1, null, { opacity: 0.5, grow: 2 });
     });
-    if (d.dead && Math.random() < 0.5) TK.fx.puff(new V3(d.actor.pos.x, d.actor.pos.y + 6, d.actor.pos.z), 0x2a2825, 9, 3, null, { opacity: 0.7, grow: 3 });
+    if (d.dead) sinking(d);
   }
   function mini(ctx, X, Y, s) {
     if (!D) return;
@@ -575,5 +647,5 @@ TK.landship = (function () {
     ctx.restore();
   }
 
-  return { S, TH, HP, REACH, snap, sync, tween, start, update, hit, ray, splash, applyHit, ai, aiFire, aimAt, judge, status, view, mini, toWorld, toLocal, blind, center, get current() { return D; } };
+  return { S, TH, HP, REACH, snap, sync, tween, start, update, hit, ray, splash, nuke, artyMark, applyHit, ai, aiFire, aimAt, judge, status, view, mini, set onBoom(f) { api2.onBoom = f; }, toWorld, toLocal, blind, center, get current() { return D; } };
 })();

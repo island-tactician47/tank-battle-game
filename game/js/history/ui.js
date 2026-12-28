@@ -31,13 +31,12 @@ TK.historyUI = (function () {
   function draw() {
     const s = H.state(), rec = s.rec, gift = TK.byId[H.GIFT].name;
     let h = '<div class="cCols"><div class="cList">', era = '';
-    h += '<p class="dim">' + (s.gift ? '★ 全面クリアの報酬「' + gift + '」は受け取り済み' : '全' + H.main().length + '面クリアすると「' + gift + '」がもらえる') + '</p>';
+    const main = H.main().length, got = TK.campaign.state().garage.some(g => g.id === H.GIFT2);      // 後半の報酬は、もらうまで名前を伏せる
+    h += '<p class="dim">' + (s.gift ? '★ 前半クリアの報酬「' + gift + '」は受け取り済み' : '前半（1〜' + main + '面）を全部クリアすると「' + gift + '」がもらえる') + '<br>' +
+      (got ? '★ 後半クリアの報酬「' + TK.byId[H.GIFT2].name + '」は受け取り済み' : '後半（' + (main + 1) + '〜' + TK.HISTORY.length + '面）を全部クリアすると「？？？」が手に入る') + '</p>';
     TK.HISTORY.forEach((b, i) => {
       const n = sides(b), lock = !H.unlocked(i);
-      if (b.era !== era) {
-        era = b.era; h += '<h4>' + ERAS[era] + '</h4>';
-        if (era === 'sequel') h += '<p class="dim">' + (TK.campaign.state().garage.some(g => g.id === H.GIFT2) ? '★ 続編クリアの報酬「' + TK.byId[H.GIFT2].name + '」は受け取り済み' : '続編を全部クリアすると「' + TK.byId[H.GIFT2].name + '」がもらえる') + '</p>';
-      }
+      if (b.era !== era) { era = b.era; h += '<h4>' + ERAS[era] + '</h4>'; }
       h += '<button class="stg' + (i === pick ? ' on' : '') + '" data-act="pick" data-v="' + i + '"' + (lock ? ' style="opacity:.5"' : '') + '><span>' + (i + 1) + '. ' + b.name + (H.won(b.id) ? ' ✓' : '') + (lock ? ' 🔒' : '') + '</span>' +
         '<small>' + b.army + '　味方 ' + n.ally + '　敵 ' + n.foe + (s.paid[b.id] ? '　再クリア 勲章' + H.againFor(i) : '　初回 勲章' + H.medalsFor(i)) + '</small></button>';
     });
@@ -87,8 +86,8 @@ TK.historyUI = (function () {
     if (r.win) L.push(r.first ? '★ 初めての勝利' : '最短 ' + clock(r.best));
     if (r.medals) L.push((r.again ? '★ クリア報酬: 勲章 ' : '★ 初回クリア報酬: 勲章 ') + r.medals + '個');
     if (r.opened) L.push(r.opened + '面が開いた');
-    if (r.ratte) L.push('★★ 続編を全部クリア！「' + TK.byId[H.GIFT2].name + '」が車庫に加わった');
-    if (r.gift) L.push('★★ 史実モードの全' + H.main().length + '面クリア！「' + TK.byId[H.GIFT].name + '」が車庫に加わった');
+    if (r.ratte) L.push('★★ 後半（続編）を全部クリア！「' + TK.byId[H.GIFT2].name + '」が車庫に加わった');
+    if (r.gift) L.push('★★ 史実モードの前半' + H.main().length + '面を全部クリア！「' + TK.byId[H.GIFT].name + '」が車庫に加わった');
     else if (r.win && r.first && r.all) L.push('★ 史実モードの全' + H.main().length + '面に勝利！');
     return L.join('<br>');
   }
