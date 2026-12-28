@@ -115,7 +115,7 @@ TK.combat = (function () {
   // 自走砲と大口径榴弾の爆風で受けるダメージ
   function damage(t, from, dmg) {
     if (t.spec.fly) return;                             // 空のヘリに爆風は届かない
-    if (t.spec.weak) return;                            // ドーラは曲射の爆風では壊れない（遠くからの曲射で勝てないように）
+    if (t.spec.weak && (!B.dora || TK.dora.far(from, t))) return;      // ドーラは、直接撃つ弾が効く距離まで近づいて撃った曲射だけ効く
     if (aiK(from)) dmg *= diff.dmg;
     dmg = Math.max(2, Math.round(dmg));
     credit(t, from, dmg);

@@ -46,7 +46,15 @@ TK.netUI = (function () {
   function close() { $('net').hidden = true; }
 
   const garage = () => Array.from(new Set(TK.campaign.state().garage.map(g => g.id)), id => TK.byId[id]).filter(Boolean);
-  const myTank = () => { const l = garage(), t = TK.game.sel.tank; return l.some(x => x.id === t) ? t : l[0].id; };
+  //  部屋主の戦車は、キャンペーン・迎撃戦の「自分の戦車」と同じもの（出撃はそちらを使うので、別に持つと部屋で選んだ車両にならない）
+  let chosen = '';                                   // この画面で選んだ車両
+  const playerId = () => (TK.campaign.tankOf(TK.campaign.state().player) || {}).id;
+  const usePlayer = id => { if (playerId() !== id && best(id).uid) TK.campaign.assign('player', best(id).uid); };
+  const myTank = () => {
+    const l = garage(), has = id => l.some(x => x.id === id);
+    if (S.role !== 'host' && has(chosen)) return chosen;
+    return has(playerId()) ? playerId() : l[0].id;
+  };
   // 戦車は絵の付いたカードから押して選ぶ（塗った迷彩も出す）
   let picking = false;
   // 車庫に同じ車種が何両もあれば、いちばん強化した1両を使う
@@ -59,7 +67,7 @@ TK.netUI = (function () {
   // 部屋にいる間の車庫の変化（売った・強化した・塗った）を知らせる。店にいる間に出撃されても古いままにならない
   function sync() {
     if (!S.role || S.inGame || !S.players.some(p => p.peer === S.me)) { sent = ''; return; }
-    const want = (S.role === 'guest' ? S.mine : S.players[0]).tank, mine = loadout(garage().some(t => t.id === want) ? want : myTank()), key = JSON.stringify(mine);
+    const want = S.role === 'guest' ? S.mine.tank : playerId(), mine = loadout(garage().some(t => t.id === want) ? want : myTank()), key = JSON.stringify(mine);
     if (key !== sent) { sent = key; N.pick(mine); }
   }
   const pic = (id, camo) => TK.camo.img(id, '', camo) || '<div class="noImg">画像なし</div>';
@@ -145,11 +153,12 @@ TK.netUI = (function () {
       const me = Object.assign({ name: form.name.trim() || 'プレイヤー' }, loadout(myTank()));
       localStorage.setItem('tk-net-name', me.name);
       if (!form.room.trim()) { note = '部屋番号を入れてください'; draw(); return; }
+      if (act === 'host' && chosen) { usePlayer(chosen); Object.assign(me, loadout(myTank())); }
       (act === 'host' ? N.host : N.join)(form.room.trim(), me, form.kind);
     }
     if (act === 'leave') { TK.game.cancelNet(); N.leave(); }
     if (act === 'tankOpen') picking = !picking;
-    if (act === 'tankPick') { TK.game.sel.tank = v; picking = false; if (S.role) N.pick(loadout(v)); }
+    if (act === 'tankPick') { TK.game.sel.tank = chosen = v; picking = false; if (S.role === 'host') usePlayer(v); if (S.role) N.pick(loadout(v)); }
     if (act === 'way') form.kind = v;
     if (act === 'turnOpen') turnOpen = true;
     if (act === 'turnSave' || act === 'turnClear') {

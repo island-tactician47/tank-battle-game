@@ -91,7 +91,7 @@ TK.game = (function () {
     B.on.revive = t => {
       const v = views.get(t); if (v) { drop(v); views.delete(t); }
       addView(t);
-      if (t.isPlayer) { spectate = null; say('復活した', 'pen'); if (!paused) C.lock(); }
+      if (t.isPlayer) { spectate = null; say('復活した', 'pen'); C.reset(); if (!paused) C.lock(); }      // 撃破の間に残った押しっぱなしの扱いを消す
     };
     B.on.remove = t => { const v = views.get(t); if (v) { drop(v); views.delete(t); } };
     const vol = p => Math.max(0, 1 - camera.position.distanceTo(p) / 320);

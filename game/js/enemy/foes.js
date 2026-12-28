@@ -91,7 +91,18 @@ TK.foes = (function () {
         const d = Math.hypot(t.pos.x - s.x, t.pos.z - s.z);
         if (t.spec.fly) { if (s.hist && d <= s.r) B.shootDown(t, s.from); continue; }      // 人の撃った曲射は、真上の空中で炸裂してヘリを落とす
         if (t.spec.oldArty && s.hist) { if (d <= s.hist.r + t.radius * 0.5) damage(t, s.from, s.hist.dmg); }      // ラーテは元の威力で受ける（車体が大きいので半径の半分を足す）
-        else if (d <= s.r) damage(t, s.from, s.hist ? TK.ARTY_HIST.at(s.dmg, d, s.r, t.spec.ton) : s.dmg * (1 - 0.4 * d / s.r));
+        else {
+          const e = t.spec.weak ? Math.max(0, d - t.radius * 0.5) : d;      // ドーラは車体が大きいので、端に落ちても当たる
+          if (e > s.r) continue;
+          let dmg = s.hist ? TK.ARTY_HIST.at(s.dmg, e, s.r, t.spec.ton) : s.dmg * (1 - 0.4 * e / s.r);
+          if (t.spec.weak) {                       // ドーラは、1回の射撃（斉射は全弾あわせて）で耐久の4分の1まで
+            const shot = s.salvo || s;
+            dmg = Math.min(dmg, t.spec.hp * 0.25 - (shot.weakDone || 0));
+            if (dmg < 1) continue;
+            shot.weakDone = (shot.weakDone || 0) + dmg;
+          }
+          damage(t, s.from, dmg);
+        }
       }
       if (B.yamato && s.from.team === 0) TK.landship.splash(s.hist ? Object.assign({}, s, s.hist) : s);      // 40面: 自走砲は大和の部位も削る
       emit('artyBoom', s);
@@ -103,7 +114,7 @@ TK.foes = (function () {
     for (const t of B.tanks.slice()) {
       if (t.dead || t.gone || Math.hypot(t.pos.x - s.x, t.pos.z - s.z) > s.r + t.radius * 0.5) continue;
       if (t.spec.fly) B.shootDown(t, s.from);
-      else damage(t, s.from, t.spec.foe === 'boss' ? t.spec.hp * TK.NUKE.boss : Math.ceil(t.hp));
+      else damage(t, s.from, t.spec.foe === 'boss' || t.spec.weak ? t.spec.hp * TK.NUKE.boss : Math.ceil(t.hp));
     }
     if (B.yamato && s.from.team === 0) TK.landship.nuke(s);
     s.from.nuking = false;

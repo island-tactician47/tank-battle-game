@@ -148,7 +148,7 @@ TK.controls = (function () {
   function reset() {
     for (const id of [...roles.keys()]) release(id);
     for (const k in keys) keys[k] = false;
-    state.fire = state.mouseFire = state.tap = false; state.look.x = state.look.y = 0; mx = null; lastTap = null;
+    state.fire = state.mouseFire = state.tap = false; leftDown = false; state.look.x = state.look.y = 0; mx = null; lastTap = null;
   }
   function drive() {
     let x = state.x, y = state.y;
