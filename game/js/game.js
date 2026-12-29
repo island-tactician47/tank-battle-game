@@ -305,12 +305,14 @@ TK.game = (function () {
   }
   // 戦歴: 出撃と、その結果（1回の出撃で1回だけ数える）
   function profileStart(opt) {
+    if (TK.playlog) TK.playlog.begin(B, opt);
     const n = opt && opt.net, o = opt || {};
     if (n && n.role === 'guest' && n.reward === false) return;      // 同じパソコンの窓同士は保存が共通なので、部屋主の分だけ
     const mode = n ? (n.from || 'vs') : o.campaign ? 'campaign' : o.siege ? 'siege' : o.history ? 'history' : 'sandbox';
     TK.profile.start(TK.profile.MODES[mode] ? mode : 'sandbox', B.player.spec.id);
   }
   function profileEnd() {
+    if (TK.playlog) TK.playlog.end(B.state);
     if (!B.player || B.state === 'idle') return;
     const done = B.reason !== 'net' && (B.state === 'win' || B.state === 'lose');
     const team = B.tanks.reduce((n, t) => n + (t.team === B.player.team ? t.kills || 0 : 0), 0);
@@ -594,6 +596,7 @@ TK.game = (function () {
       p.input.he = C.state.he && (!!p.stash || p.nukeLeft > 0 || TK.HE.canSwitch(p));
     }
     B.update(dt);
+    if (TK.playlog) TK.playlog.tick(dt);
     aimRing();
   }
   // 履帯は板1枚ぶんで同じ見た目に戻るので、速いと1コマで1枚近く進んで止まって（または逆回りに）見える。
@@ -937,7 +940,7 @@ TK.game = (function () {
     // メニューの大きいボタン
     go() { TK.campaignUI.open(); },
     again() { keepResult(); if (net) toMenu(); else if (camp && campDone) toMenu(); else start(camp && camp.siege && camp.siege.front ? TK.siege.frontOpt(camp.siege.front) : camp && camp.siege ? TK.siege.battleOpt(camp.siege.fixed ? { level: camp.siege.gauge } : undefined) : camp || undefined); },      // 迎撃戦のやり直しは負けに数えて編成も引き直す
-    profile(open) { if (open) $('profBody').innerHTML = TK.profile.view(); $('profBox').hidden = !open; },
+    profile(open) { if (open) $('profBody').innerHTML = TK.profile.view(); $('profBox').hidden = !open; if (open && TK.playlog) TK.playlog.view(); },
     volume(open) {
       for (const i of document.querySelectorAll('#volBox input')) {
         const show = () => { i.nextElementSibling.textContent = i.value; };
