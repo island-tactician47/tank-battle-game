@@ -49,16 +49,17 @@ TK.game = (function () {
 
   // ------------------------------------------------ メニュー
   // キャンペーン以外は、決まった面数をクリアすると開く
-  const open = mode => mode === 'campaign' || TK.campaign.state().cleared >= TK.CAMPAIGN.UNLOCK[mode];
+  // 8人戦は、迎撃戦と同じ面数に加えて、車両を8両持っていると開く
+  const open = mode => mode === 'campaign' || mode === 'front' ? mode === 'campaign' || TK.campaign.state().cleared >= TK.CAMPAIGN.UNLOCK.siege && TK.campaign.eightOwned() >= 8 : TK.campaign.state().cleared >= TK.CAMPAIGN.UNLOCK[mode];
   // 各モードは別の画面（キャンペーン・迎撃戦・史実・サンドボックス・通信プレイ）。ここは選ぶだけ
-  const MODES = [['campaign', 'キャンペーン', () => TK.campaignUI], ['siege', '迎撃戦', () => TK.siegeUI], ['history', '史実モード', () => TK.historyUI],
+  const MODES = [['campaign', 'キャンペーン', () => TK.campaignUI], ['siege', '迎撃戦', () => ({ open: () => TK.siegeUI.open('sortie') })], ['front', '8人戦', () => ({ open: () => TK.siegeUI.open('front') })], ['history', '史実モード', () => TK.historyUI],
     ['sandbox', 'サンドボックス', () => TK.sandboxUI], ['net', '通信プレイ（試作）', () => TK.netUI]];
   function menu() {
     const el = $('mMode'); el.innerHTML = '';
     for (const [mode, label, ui] of MODES) {
       const b = document.createElement('button');
       b.textContent = label; b.dataset.v = mode;
-      if (!open(mode)) { b.disabled = true; b.textContent = '🔒 ' + label + '（' + TK.CAMPAIGN.UNLOCK[mode] + '面クリア）'; }
+      if (!open(mode)) { b.disabled = true; b.textContent = '🔒 ' + label + (mode === 'front' ? '（' + TK.CAMPAIGN.UNLOCK.siege + '面クリア・車両8両 ' + Math.min(8, TK.campaign.eightOwned()) + '/8）' : '（' + TK.CAMPAIGN.UNLOCK[mode] + '面クリア）'); }
       b.onclick = () => ui().open();
       el.appendChild(b);
     }
@@ -277,7 +278,7 @@ TK.game = (function () {
   }
   let bannerT = 0, missionT = 0, nextTip = '';
   // 負けた理由（任務ごと）
-  const REASON = { kills: '時間切れ。撃破数で負けた', core: '時間切れ。司令部に与えたダメージが少なかった', carried: '敵がビーコンを運び込んだ', depth: '時間切れ。敵より深く運べなかった', zones: '敵が地点の過半数を持ち続けた', points: '時間切れ。得点で負けた', overrun: '中央の拠点が占拠された', lives: '残機がなくなった（3回やられた）', idle: '自分の砲弾が1発も当たっていない', lead: '隊長車がやられ、隊は撤退した', captured: '拠点を奪われた', absent: '拠点を守り切れなかった（拠点にいた時間が足りない）', convoy: 'トラックを2台失った', engineers: '工兵のトラックを失い、橋を落とせなかった', breach: '陣地を突破された', late: '時間切れ', surrounded: '退路を断たれ、包囲された', net: 'ホストとの通信が切れた' };
+  const REASON = { knockout: '敵が先に40両を撃破した（ノックアウト）', kills: '時間切れ。撃破数で負けた', core: '時間切れ。司令部に与えたダメージが少なかった', carried: '敵がビーコンを運び込んだ', depth: '時間切れ。敵より深く運べなかった', zones: '敵が地点の過半数を持ち続けた', points: '時間切れ。得点で負けた', overrun: '中央の拠点が占拠された', lives: '残機がなくなった（3回やられた）', idle: '自分の砲弾が1発も当たっていない', lead: '隊長車がやられ、隊は撤退した', captured: '拠点を奪われた', absent: '拠点を守り切れなかった（拠点にいた時間が足りない）', convoy: 'トラックを2台失った', engineers: '工兵のトラックを失い、橋を落とせなかった', breach: '陣地を突破された', late: '時間切れ', surrounded: '退路を断たれ、包囲された', net: 'ホストとの通信が切れた' };
   function banner(text, sec) { $('banner').textContent = text; $('banner').classList.add('show'); bannerT = sec; }
 
   // ------------------------------------------------ 開始と終了
@@ -354,7 +355,7 @@ TK.game = (function () {
     const front = camp && camp.siege && camp.siege.front;
     $('orders').hidden = !(camp && !isGuest() && camp.roster.allies.length); orderLabels(front);
     setOrder(front ? 'auto' : 'follow', true);
-    $('againBtn').textContent = net ? (net.role === 'host' && net.from ? { campaign: 'キャンペーンへ', siege: '迎撃戦の画面へ', history: '史実モードへ', sandbox: 'サンドボックスへ' }[net.from] : '部屋へ戻る') : camp ? (camp.history ? '史実モードへ' : camp.siege ? '迎撃戦の画面へ' : 'キャンペーンへ') : 'もう一度';
+    $('againBtn').textContent = net ? (net.role === 'host' && net.from ? { campaign: 'キャンペーンへ', siege: camp && camp.siege && camp.siege.front ? '8人戦の画面へ' : '迎撃戦の画面へ', history: '史実モードへ', sandbox: 'サンドボックスへ' }[net.from] : '部屋へ戻る') : camp ? (camp.history ? '史実モードへ' : camp.siege ? (camp.siege.front ? '8人戦の画面へ' : '迎撃戦の画面へ') : 'キャンペーンへ') : 'もう一度';
     C.lock();
   }
   const isGuest = () => !!net && net.role === 'guest';
@@ -939,7 +940,7 @@ TK.game = (function () {
     cancelNet: () => { netWaiting++; }, keep: () => { if (net) keepResult(); },      // keep: 次の出撃が届く前に、決着した戦いの記録を残す
     // メニューの大きいボタン
     go() { TK.campaignUI.open(); },
-    again() { keepResult(); if (net) toMenu(); else if (camp && campDone) toMenu(); else start(camp && camp.siege && camp.siege.front ? TK.siege.frontOpt(camp.siege.front) : camp && camp.siege ? TK.siege.battleOpt(camp.siege.fixed ? { level: camp.siege.gauge } : undefined) : camp || undefined); },      // 迎撃戦のやり直しは負けに数えて編成も引き直す
+    again() { keepResult(); if (net) toMenu(); else if (camp && campDone) toMenu(); else start(camp && camp.siege && camp.siege.front ? TK.siege.frontOpt(camp.siege.front, camp.siege.fixed ? camp.siege.gauge : undefined) : camp && camp.siege ? TK.siege.battleOpt(camp.siege.fixed ? { level: camp.siege.gauge } : undefined) : camp || undefined); },      // 迎撃戦のやり直しは負けに数えて編成も引き直す
     profile(open) { if (open) $('profBody').innerHTML = TK.profile.view(); $('profBox').hidden = !open; if (open && TK.playlog) TK.playlog.view(); },
     volume(open) {
       for (const i of document.querySelectorAll('#volBox input')) {

@@ -65,7 +65,7 @@ TK.campaignUI = (function () {
   }
 
   // ---- 出撃する隊: 4両のカード。車両を変えるのは編成の画面（team_ui.js）
-  function who(uid) { const h = K.holder(uid); return h === 'player' ? '自分' : h ? (K.state().crew.find(c => c.uid === h) || {}).name : ''; }
+  function who(uid) { const h = K.holder(uid); return h === 'player' ? '自分' : h && h[0] === 'x' ? '8人戦のAI ' + (+h.slice(1) + 4) : h ? (K.state().crew.find(c => c.uid === h) || {}).name : ''; }
   function seats() { return TK.teamUI.summary(null) + '<p class="dim">戦車は「購入」で買えます。</p>'; }
 
   // ---- 車庫: 持っている戦車を tier の段のカードで見て、選んで売る（部品は店と同じ）。車両は uid で区別する

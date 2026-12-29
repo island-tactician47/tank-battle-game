@@ -4,6 +4,7 @@ window.TK = window.TK || {};
 TK.siegeUI = (function () {
   const S = TK.siege, K = TK.campaign, $ = id => document.getElementById(id);
   let tab = 'sortie', note = '', nat = 'all';                       // nat: 勲章ショップの国の絞り込み
+  let home = 'sortie';                                             // この画面の入口: 'sortie' は迎撃戦、'front' は8人戦
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const stats = t => '貫徹 ' + t.pen + '・正面 ' + Math.round(t.armor[3]) + '・耐久 ' + t.hp + '・' + t.kmh + 'km/h・装填 ' + t.reload.toFixed(1) + '秒';
 
@@ -13,7 +14,9 @@ TK.siegeUI = (function () {
   const guest = () => !!TK.net && TK.net.session.state.role === 'guest';
   const noSortie = () => guest() || locked();
   function open(t) {
+    if (t === 'sortie' || t === 'front') { home = t; TK.teamUI.reset(); }
     if (t) tab = t;
+    else if (tab === 'sortie' || tab === 'front') tab = home;
     TK.siege.claim();                                 // 400 で勝ったことがある保存には、ここで超重戦車を渡す
     K.state();
     if (S.settle()) note = '前の戦いを途中で抜けたので、達人ゲージが下がりました';
@@ -24,9 +27,11 @@ TK.siegeUI = (function () {
 
   function head() {
     const g = S.gauge();
-    return '<div class="cHead"><div><b class="rank">' + S.TIER_NAME[S.tier(g)] + '</b> 達人ゲージ ' + g + '／' + S.GAUGE.max + '<div class="merit"><em><i style="width:' + g / S.GAUGE.max * 100 + '%"></i></em></div></div>' +
+    $('siege').querySelector('h1').textContent = home === 'front' ? '8人戦' : '迎撃戦';
+    // 8人戦のゲージはモードごとに下に出す
+    return '<div class="cHead">' + (home === 'front' ? '<div></div>' : '<div><b class="rank">' + S.TIER_NAME[S.tier(g)] + '</b> 達人ゲージ ' + g + '／' + S.GAUGE.max + '<div class="merit"><em><i style="width:' + g / S.GAUGE.max * 100 + '%"></i></em></div></div>') +
       '<div class="money">勲章 ' + S.medals() + '</div></div>' +
-      '<div class="cTabs">' + [['sortie', '出撃'], ['front', '8人戦'], ['trade', '勲章ショップ'], ['mod', '改造']].filter(t => t[0] !== 'sortie' && t[0] !== 'front' || !noSortie()).map(([k, l]) => '<button data-act="tab" data-v="' + k + '"' + (tab === k ? ' class="on"' : '') + '>' + l + '</button>').join('') + '</div>' +
+      '<div class="cTabs">' + [[home, '出撃'], ['trade', '勲章ショップ'], ['mod', '改造']].filter(t => t[0] !== home || !noSortie()).map(([k, l]) => '<button data-act="tab" data-v="' + k + '"' + (tab === k ? ' class="on"' : '') + '>' + l + '</button>').join('') + '</div>' +
       (note ? '<p class="cNote">' + esc(note) + '</p>' : '');
   }
   // 交換所（資金 → 勲章）。勲章ショップと、キャンペーンの購入の画面に出す
@@ -44,15 +49,33 @@ TK.siegeUI = (function () {
       (lowering && can ? '<div class="uAsk"><div><p>達人ゲージ <b>' + S.gauge() + ' → ' + (S.gauge() - S.DOWN) + '</b></p><p>勲章 <b>+' + m + '</b></p>' +
         '<div class="row"><button data-act="down" data-v="keep">やめる</button><button class="danger" data-act="down" data-v="yes">換える</button></div></div></div>' : '');
   }
-  // 防衛線・侵攻戦・陣取り戦（8人戦）のタブ
+  // 8人戦: 出撃する8両を先に出し、下にモードごとの「説明・ゲージ・出撃・難易度」を並べる
+  const MODE = [
+    ['hold', '防衛線', '中央を占拠されたら終わり。何度でも復活でき、耐えた波が多いほど勲章が増える（5波より長く耐えるとゲージが上がる）。'],
+    ['assault', '侵攻戦', '敵の司令部を4つ壊す。3回やられたら終わり。'],
+    ['zone', '陣取り戦', '8対8。地点の過半数を2分持ち続けた側の勝ち。決まらなければ5分後のポイント。両軍とも復活する。'],
+    ['beacon', 'ビーコン戦', '8対8。中央のビーコンを拾って敵陣の奥の目印へ運べば勝ち。持つと足が遅くなり、撃破されるとその場に落ちる。5分で決まらなければ、敵陣の深くまで運んだ側の勝ち。'],
+    ['core', '司令部戦', '8対8。敵の司令部のシールドを割ると、20秒だけ司令部を撃てる。5分で与えたダメージが多い方の勝ち（壊せばその場で勝ち）。'],
+    ['dm', 'デスマッチ', '8対8。5分で撃破した数が多い方の勝ち。先に40両撃破すればその場で勝ち。']
+  ];
+  // 出撃する8両の、空いている枠の数
+  const vacant = () => K.eight().filter(x => !x.g).length;
   function frontTab() {
-    return '<h4>防衛線・侵攻戦・陣取り戦　<span class="dim">味方は8両・追加のAI Lv' + S.fillLevel() + '</span></h4>' +
-      '<p class="dim">達人ゲージ（それぞれ別・' + S.FRONT_MAX + 'まで）: 防衛線 ' + S.front('hold') + '　侵攻戦 ' + S.front('assault') + '　8対8（陣取り・ビーコン・司令部・デスマッチで共通） ' + S.front('zone') + '</p>' +
-      '<p class="dim">連勝すると難易度より強い敵が、連敗すると弱い敵が出る' + ['hold', 'assault', 'zone'].filter(m => Math.abs(S.streak(m)) >= 2).map(m => '　／　' + { hold: '防衛線', assault: '侵攻戦', zone: '8対8' }[m] + ' ' + Math.abs(S.streak(m)) + (S.streak(m) > 0 ? '連勝中' : '連敗中')).join('') + '</p>' +
-      '<p class="dim">防衛線: 中央を占拠されたら終わり。何度でも復活でき、耐えた波が多いほど勲章が増える（5波より長く耐えるとゲージが上がる）。<br>侵攻戦: 敵の司令部を4つ壊す。3回やられたら終わり。<br>陣取り戦: 8対8。地点の過半数を2分半持ち続けた側の勝ち。決まらなければ10分後のポイント。両軍とも復活する。<br>ビーコン戦: 8対8。中央のビーコンを拾って敵陣の奥の目印へ運べば勝ち。持つと足が遅くなり、撃破されるとその場に落とす。10分たったら深くまで運んだ側の勝ち。<br>司令部戦: 8対8。敵の司令部のシールドを割ると20秒だけ司令部を撃てる（割った弾の余りは入らない）。削ったシールドは、12秒撃たないと少しずつ戻る。10分で与えたダメージが多い側の勝ち。曲射は効きが2割増し。<br>デスマッチ: 8対8。8分で多く倒した側の勝ち（同数なら次の1両で決着）。<br>8人戦は復活直後の5秒（8対8は撃たずに本拠地にいる間も）はダメージを受けず、撃つと切れる、8対8は敵の本拠地に入れない。</p>' +
-      TK.game.markLegend() +
-      '<div class="sNat"><button data-act="front" data-v="hold">防衛線に出る</button><button data-act="front" data-v="assault">侵攻戦に出る</button><button data-act="front" data-v="zone">陣取り戦に出る</button><button data-act="front" data-v="beacon">ビーコン戦に出る</button><button data-act="front" data-v="core">司令部戦に出る</button><button data-act="front" data-v="dm">デスマッチに出る</button></div>' +
+    if (!K.state().extra && K.eightOwned() >= 8) K.fillEight();      // 前の保存は、最初に1回だけ自動で埋める
+    const n = vacant();
+    let h = '<h4>出撃する隊（8両）</h4>' + TK.teamUI.summary(null, true) +
+      (n ? '<p class="cNote">' + (K.eightOwned() < 8 ? '車両が8両そろっていません（今 ' + K.eightOwned() + '両。仲間の AI が乗れない車両は数えません）。' : 'あと ' + n + ' 枠が空いています。8両そろえると出撃できます（AI が乗れないミサイル・火炎・ヘリなどは、自分が乗ると数に入ります）。') + '</p>' + (K.eightOwned() >= 8 ? '<button class="tEdit" data-act="fill8">空いた枠を自動で埋める</button>' : '') : '') +
+      TK.game.markLegend() + '<p class="dim">難易度を選ぶ出撃は、その数字以上で勝つと選べるようになります。勲章と経験は入り、達人ゲージは変わりません。連勝すると難易度より強い敵が、連敗すると弱い敵が出ます。</p>' +
       '<p id="siegeWait" class="cNote" hidden></p>';
+    for (const [m, name, text] of MODE) {
+      const g = S.front(m), run = S.streak(m);
+      h += '<div class="card fMode"><h4>' + name + '</h4><p class="dim">' + text + '</p>' +
+        '<div class="fGauge">達人ゲージ ' + g + '／' + S.FRONT_MAX + (TK.front.duel(m) ? '（8対8の4つで共通）' : '') + (Math.abs(run) >= 2 ? '　' + Math.abs(run) + (run > 0 ? '連勝中' : '連敗中') : '') +
+        '<div class="merit"><em><i style="width:' + g / S.FRONT_MAX * 100 + '%"></i></em></div></div>' +
+        '<button class="cGo" data-act="front" data-v="' + m + '">' + name + 'に出撃</button>' +
+        '<div class="sNat"><span class="dim">難易度を選んで出撃</span>' + S.FRONT_LEVELS.map(l => '<button data-act="front" data-v="' + m + '" data-l="' + l + '">' + (S.frontWon(m) >= l ? l : '🔒' + l) + '</button>').join('') + '</div></div>';
+    }
+    return h;
   }
   function sortie() {
     return '<p class="mGoal">' + TK.missions.KINDS.siege.goal + '</p>' +
@@ -195,11 +218,13 @@ TK.siegeUI = (function () {
     const wait = TK.net ? TK.net.session.waiting() : [];
     p.hidden = !wait.length;
     p.textContent = wait.length ? '準備待ち: ' + wait.join('・') + '（部屋の画面で「出撃準備完了」を押してもらうと出撃できます）' : '';
+    const short = home === 'front' && tab === 'front' && !!vacant();
     for (const b of $('siegeBody').querySelectorAll('[data-act="go"], [data-act="fixed"], [data-act="front"]'))
-      b.disabled = !!wait.length || (b.dataset.act === 'fixed' && S.won() < +b.dataset.v);
+      b.disabled = !!wait.length || (b.dataset.act === 'fixed' && S.won() < +b.dataset.v) || (b.dataset.act === 'front' && (short || (b.dataset.l !== undefined && S.frontWon(b.dataset.v) < +b.dataset.l)));
   }
   function draw() {
     if (noSortie() && (tab === 'sortie' || tab === 'front')) tab = 'trade';
+    if (tab === 'sortie' || tab === 'front') tab = home;
     $('siege').classList.toggle('inShop', tab === 'trade');
     TK.campaignUI.keep($('siege'), () => { $('siegeBody').innerHTML = head() + (tab === 'trade' ? exchange() + trade() : tab === 'mod' ? mod() : TK.teamUI.on() ? TK.teamUI.screen(null) : tab === 'front' ? frontTab() : sortie()); });
     note = '';
@@ -220,7 +245,8 @@ TK.siegeUI = (function () {
     else if (a === 'pick') msel = v;
     else if (a === 'nat') nat = v;
     else if (a === 'go') { if (guest()) return; close(); TK.game.start(S.battleOpt()); return; }
-    else if (a === 'front') { if (guest()) return; close(); TK.game.start(S.frontOpt(v)); return; }
+    else if (a === 'front') { if (guest() || vacant()) return; close(); TK.game.start(S.frontOpt(v, el.dataset.l === undefined ? undefined : +el.dataset.l)); return; }
+    else if (a === 'fill8') K.fillEight();
     else if (a === 'fixed') { if (guest()) return; close(); TK.game.start(S.battleOpt({ level: +v })); return; }
     else if (a === 'trade') { r = S.trade(v); if (typeof r !== 'string') note = TK.byId[v].name + ' を車庫に入れました。出撃の画面で乗る人を選べます。'; }
     else if (a === 'seat') {
@@ -239,11 +265,11 @@ TK.siegeUI = (function () {
   }
   function result(r) {
     if (r.front) {
-      const F = [r.front === 'hold' ? '耐えた波 ' + r.waves : r.front === 'dm' ? '撃破数 味方 ' + r.score[0] + '　敵 ' + r.score[1] : r.front === 'core' ? '司令部へのダメージ 味方 ' + r.score[0] + '　敵 ' + r.score[1] : r.front === 'beacon' ? '運んだ深さ 味方 ' + r.score[0] + '%　敵 ' + r.score[1] + '%' : r.front === 'zone' ? '得点 ' + r.score[0] + ' 対 ' + r.score[1] : '落とした司令部 ' + r.done + '/4', '撃破 ' + r.kills + '両　与ダメージ 敵' + r.dealt.toFixed(1) + '両分', '勲章 +' + r.gain + '（持っている数 ' + r.medals + '）', { hold: '防衛線', assault: '侵攻戦', zone: '8対8', beacon: '8対8', core: '8対8', dm: '8対8' }[r.front] + 'の達人ゲージ ' + r.before + ' → ' + r.gauge];
+      const F = [r.front === 'hold' ? '耐えた波 ' + r.waves : r.front === 'dm' ? '撃破数 味方 ' + r.score[0] + '　敵 ' + r.score[1] : r.front === 'core' ? '司令部へのダメージ 味方 ' + r.score[0] + '　敵 ' + r.score[1] : r.front === 'beacon' ? '運んだ深さ 味方 ' + r.score[0] + '%　敵 ' + r.score[1] + '%' : r.front === 'zone' ? '得点 ' + r.score[0] + ' 対 ' + r.score[1] : '落とした司令部 ' + r.done + '/4', '自分: 撃破 ' + r.myKills + '両　与ダメージ 敵' + r.myDealt.toFixed(1) + '両分　／　味方全体の撃破 ' + r.kills + '両', '勲章 +' + r.gain + '（持っている数 ' + r.medals + '）', r.fixed ? '難易度 ' + r.level + '（達人ゲージは変わりません）' : { hold: '防衛線', assault: '侵攻戦', zone: '8対8', beacon: '8対8', core: '8対8', dm: '8対8' }[r.front] + 'の達人ゲージ ' + r.before + ' → ' + r.gauge];
       if (r.bonus) F.push('功績値 ' + r.merit + '（占領・防衛・運搬などの働き。勲章に +' + r.bonus + '）');
       if (r.lower !== undefined) F.push('部屋の難易度 ' + r.lower + ' が自分より低いので、上がり幅が小さくなりました');
       if (r.special) F.unshift('★ 報酬: ' + TK.byId[r.special].name + ' を手に入れました（車庫に入っています）');
-      if (Math.abs(r.streak) >= 2) F.push(r.streak > 0 ? r.streak + '連勝中　次は、難易度より手強い敵が出る' : -r.streak + '連敗中　次は、敵が少し弱くなる');
+      if (!r.fixed && Math.abs(r.streak) >= 2) F.push(r.streak > 0 ? r.streak + '連勝中　次は、難易度より手強い敵が出る' : -r.streak + '連敗中　次は、敵が少し弱くなる');
       for (const c of r.crew) F.push(c.name + '　経験 +' + c.gain + (c.lv > c.lv0 ? '　★ Lv' + c.lv + ' に上がった' : '　Lv' + c.lv));
       return F.map(esc).join('<br>');
     }

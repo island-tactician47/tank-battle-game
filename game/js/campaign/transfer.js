@@ -15,7 +15,7 @@ TK.transfer = (function () {
       w: c.crew.map(x => [+x.uid.slice(1), x.xp, x.tank ? at(x.tank) : -1, x.kills, x.battles, x.xp2 || 0]),
       s: [c.stats.battles, c.stats.wins, c.stats.kills],
       mm: c.garage.map((g, i) => g.md ? i : -1).filter(i => i >= 0),      // 勲章で交換した車両の番号
-      md: c.medals, cm: c.camos || [], gc: c.garage.map((g, i) => g.camo ? [i, g.camo] : null).filter(Boolean), ga: c.gauge, sw: c.siegeWon, fr: c.fronts || {}, fs: c.streak || {}, fx: c.fillXp || 0, cw: c.coopWins || 0, n42: 1, n44: 1, mo: c.garage.map((g, i) => [i].concat(Object.keys(TK.siege.UPGRADES).map(k => (g.mod && g.mod[k]) || 0))).filter(x => x.slice(1).some(v => v)),
+      ex: c.extra ? [0, 1, 2, 3].map(i => at(c.extra[i])) : [], fw: c.frontWon || {}, md: c.medals, cm: c.camos || [], gc: c.garage.map((g, i) => g.camo ? [i, g.camo] : null).filter(Boolean), ga: c.gauge, sw: c.siegeWon, fr: c.fronts || {}, fs: c.streak || {}, fx: c.fillXp || 0, cw: c.coopWins || 0, n42: 1, n44: 1, mo: c.garage.map((g, i) => [i].concat(Object.keys(TK.siege.UPGRADES).map(k => (g.mod && g.mod[k]) || 0))).filter(x => x.slice(1).some(v => v)),
       h: TK.HISTORY.filter(b => rec[b.id]).map(b => [b.id, rec[b.id].tries, rec[b.id].wins, rec[b.id].best]),
       // 史実モード: 選んだ自分の戦車（車庫の何番目か。無ければ -1）、勲章を受け取った面、全面クリアの車両を受け取ったか
       ht: at(TK.history.state().tank), hp: TK.HISTORY.filter(b => TK.history.state().paid[b.id]).map(b => b.id), hg: TK.history.state().gift ? 1 : 0, zk: TK.zukan.dump(), pf: TK.profile.dump()
@@ -48,6 +48,8 @@ TK.transfer = (function () {
       const [battles, wins, total] = list(d.s, 3);
       const campaign = { v: 2, money: int(d.m), merit: int(d.p), cleared, next: n + 1, garage, crew, n42: 1, n44: 1, player: garage[me].uid, stats: { battles: int(battles), wins: int(wins), kills: int(total) } };
       campaign.fronts = Object.fromEntries(['hold', 'assault', 'zone'].map(k => [k, int(d.fr && d.fr[k] || 0, TK.siege.FRONT_MAX)])); campaign.fillXp = int(d.fx || 0, 1e8); campaign.coopWins = int(d.cw || 0, 1e6); campaign.streak = Object.fromEntries(['hold', 'assault', 'zone'].map(k => [k, Math.max(-99, Math.min(99, Math.trunc(Number(d.fs && d.fs[k]) || 0)))])); campaign.medals = int(d.md || 0); campaign.gauge = int(d.ga || 0, TK.siege.GAUGE.max); campaign.siegeOpen = false;
+      if (d.ex && d.ex.length) campaign.extra = list(d.ex, 4).map(i => int(i, n - 1, -1) >= 0 ? garage[i].uid : null);
+      campaign.frontWon = Object.fromEntries(['hold', 'assault', 'zone'].map(k => [k, int(d.fw && d.fw[k] || 0, TK.siege.FRONT_MAX)]));
       campaign.siegeWon = int(d.sw === undefined ? Math.max(0, campaign.gauge - 12) : d.sw, TK.siege.GAUGE.max);
       for (const i of list(d.mm || [], 999)) garage[int(i, n - 1)].md = 1;
       campaign.camos = list(d.cm || [], 99).map(x => TK.camo.get(x) ? x : bad());

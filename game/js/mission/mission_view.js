@@ -168,7 +168,14 @@ TK.missionView = (function () {
       mark.userData.body.rotation.y = performance.now() / 500;
       for (const m of mark.userData.mat) m.color.copy(col);
     }
-    if (M.kind === 'zone') M.points.forEach((p, i) => { const c = lin(p.owner === 0 ? 0x49b6ff : p.owner === 1 ? 0xff5540 : 0xdddddd); if (marks[i]) for (const m of marks[i]) m.material.color.copy(c); });
+    if (M.kind === 'zone') M.points.forEach((p, i) => {
+      if (!marks[i]) return;
+      const tone = team => lin(team === 0 ? 0x49b6ff : team === 1 ? 0xff5540 : 0xdddddd), [line, fill, cloth] = marks[i];
+      line.material.color.copy(tone(p.owner)); cloth.material.color.copy(tone(p.owner));      // 輪と旗は、持っている側
+      // 塗りは、進み具合の分だけ濃くする（0 は白く薄い、占領し切ると一番濃い）
+      const k = Math.min(1, Math.abs(p.prog));
+      fill.material.color.copy(tone(k > 0.01 ? (p.prog > 0 ? 0 : 1) : -1)); fill.material.opacity = 0.1 + 0.5 * k;
+    });
     if (M.kind === 'recon' || M.kind === 'capture') M.points.forEach((p, i) => { if (p.done && flags[i]) flags[i].userData.cloth.material.color.copy(lin(0x6fe35a)); });
   }
   function detach() {

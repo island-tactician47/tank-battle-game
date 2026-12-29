@@ -5,7 +5,7 @@ TK.netUI = (function () {
   const N = TK.net.session, S = N.state, $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   // 部屋主が選ぶモード。協力は、いつもの画面を開いて出撃するだけ。対戦はこの部屋の画面で決める
-  const COOP = [['campaign', 'キャンペーン', () => TK.campaignUI], ['siege', '迎撃戦', () => TK.siegeUI], ['history', '史実モード', () => TK.historyUI], ['sandbox', 'サンドボックス', () => TK.sandboxUI]];
+  const COOP = [['campaign', 'キャンペーン', () => TK.campaignUI], ['siege', '迎撃戦', () => ({ open: () => TK.siegeUI.open('sortie') })], ['front', '8人戦', () => ({ open: () => TK.siegeUI.open('front') })], ['history', '史実モード', () => TK.historyUI], ['sandbox', 'サンドボックス', () => TK.sandboxUI]];
   const VS = [['vs-team', 'チーム戦'], ['vs-royale', 'バトルロイヤル']];
   const SIZES = { 'vs-team': [[1, '1対1'], [2, '2対2'], [3, '3対3'], [5, '5対5'], [8, '8対8']], 'vs-royale': [[4, '4両'], [6, '6両'], [8, '8両'], [12, '12両']] };
   let note = '', form = { name: localStorage.getItem('tk-net-name') || 'プレイヤー', room: String(100000 + Math.floor(Math.random() * 900000)), kind: 'peer' };
@@ -107,8 +107,9 @@ TK.netUI = (function () {
     h += '<h4>お店（買った戦車は、下の「戦車を変える」で選べる）</h4><div class="netChips"><button data-act="shop">現金の店</button><button data-act="medals">勲章ショップ</button></div>';
     if (host) {
       h += '<h4>みんなで遊ぶ（押すといつもの画面が開く。そこで出撃すると全員で始まる）</h4><div class="netChips">' + COOP.map(([m, l]) => {
-        const locked = m !== 'campaign' && TK.campaign.state().cleared < TK.CAMPAIGN.UNLOCK[m];
-        return '<button data-act="open" data-v="' + m + '"' + (locked ? ' disabled' : '') + '>' + (locked ? '🔒 ' + l + '（' + TK.CAMPAIGN.UNLOCK[m] + '面クリア）' : l) + '</button>';
+        const need = TK.CAMPAIGN.UNLOCK[m === 'front' ? 'siege' : m], short = m === 'front' && TK.campaign.eightOwned() < 8;
+        const locked = m !== 'campaign' && (TK.campaign.state().cleared < need || short);
+        return '<button data-act="open" data-v="' + m + '"' + (locked ? ' disabled' : '') + '>' + (locked ? '🔒 ' + l + '（' + need + '面クリア' + (m === 'front' ? '・車両8両' : '') + '）' : l) + '</button>';
       }).join('') + '</div>';
       h += chips('fill', [[1, 'AIの仲間も出撃する'], [0, '人だけで戦う']], st.fill ? 1 : 0, true);
       h += '<p class="dim">ゲストはあなたの隊の仲間の席に座ります。勝ち負けはいつもと同じで、報酬と記録は全員がそれぞれ受け取ります（まだ開いていない面も、勝てばクリアになります）。同じパソコンのウィンドウ同士のときは、保存が共通なので部屋主の分だけです。</p>';

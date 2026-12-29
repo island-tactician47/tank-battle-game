@@ -202,7 +202,7 @@ TK.special = (function () {
   const MODE = { dm: 'drill', zone: 'gatling', beacon: 'laser', core: 'plasma' };
   const NAME = { dm: 'デスマッチ', zone: '陣取り戦', beacon: 'ビーコン戦', core: '司令部戦' };
   const IDS = ['laser', 'plasma', 'drill', 'gatling'];
-  const HOW = Object.fromEntries(Object.entries(MODE).map(([m, id]) => [id, '迎撃戦の8対8で、達人ゲージ' + GAUGE + '以上の' + NAME[m] + 'に勝つ']));
+  const HOW = Object.fromEntries(Object.entries(MODE).map(([m, id]) => [id, '8人戦の8対8で、達人ゲージ' + GAUGE + '以上の' + NAME[m] + 'に勝つ']));
   // 8対8の後（siege.js の frontFinish）。level は戦ったときのゲージ
   function claimWin(mode, level, win) {
     const st = TK.campaign.state(), id = MODE[mode];

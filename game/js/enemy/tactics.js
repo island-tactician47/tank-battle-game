@@ -304,7 +304,7 @@ TK.tactics = (function () {
   // ビーコン戦: 運ぶ車両と拾いに行く車両には t.haul を付ける（撃ち合いで止まらない・下がらない）
   function escortBeacon(S) {
     const bc = M.beacon, c = TK.front.carrier(), mine = members(S), k = S.team ? 1 : -1;
-    const play = M.t > 450 && M.best[S.team] <= M.best[1 - S.team] ? 'rush' : modePlay(S, mine);
+    const play = M.t > 225 && M.best[S.team] <= M.best[1 - S.team] ? 'rush' : modePlay(S, mine);
     for (const t of B.tanks) if (mineOf(S, t)) t.haul = false;
     // 運んでいる車両は、命令に関係なくゴールへ
     if (c && c.team === S.team && c.ai && mineOf(S, c)) { const g = M.goals[S.team], to = play === 'flank' ? side(c, g, k) : g; c.tac = { x: to.x, z: to.z }; c.haul = true;
@@ -412,7 +412,7 @@ TK.tactics = (function () {
     const mine = members(S), H = TK.world.HALF, s = S.team ? 1 : -1, enemies = foesOf(S.team);
     if (!mine.length) return;
     let play = modePlay(S, mine);
-    const lead = M.kills[S.team] - M.kills[1 - S.team], late = M.t > rule(S, 'late', 360);
+    const lead = M.kills[S.team] - M.kills[1 - S.team], late = M.t > rule(S, 'late', 225);
     if (late && lead >= 2 && (S.g >= 150 || !S.team)) play = 'wall';
     else if (late && lead <= 0) play = 'push';
     // 獲物: 弱っていて、そばに味方が少ない敵から

@@ -18,12 +18,12 @@ TK.front = (function () {
   const KINDS = {
     hold: { name: '防衛線', short: '中央を占拠させるな', goal: '中央の拠点を占拠されるな。味方は何度でも復活する。波はどこまでも強くなる' },
     assault: { name: '侵攻戦', short: '敵の司令部を4つ壊せ', goal: '敵の司令部を4つ（途中の3つと最奥）壊せ。3回やられたら終わり' },
-    zone: { name: '陣取り戦', short: '地点の過半数を持ち続けろ', goal: '地点の過半数を2分半持ち続けた側の勝ち。決まらなければ10分後のポイントで決まる。何度でも復活する' },
-    beacon: { name: 'ビーコン戦', short: 'ビーコンを敵陣の奥へ運べ', goal: '中央のビーコンを拾って敵陣の奥の目印まで運んだ側の勝ち。10分たったら、深くまで運んだ側の勝ち。何度でも復活する' },
-    core: { name: '司令部戦', short: 'シールドを割って敵の司令部を撃て', goal: '敵の司令部のシールドを割ると、20秒だけ司令部を撃てる。10分で与えたダメージが多い側の勝ち。何度でも復活する' },
-    dm: { name: 'デスマッチ', short: '時間内に多く倒した側の勝ち', goal: '8分で敵を多く倒した側の勝ち。同数なら次の1両で決着。何度でも復活する' }
+    zone: { name: '陣取り戦', short: '地点の過半数を持ち続けろ', goal: '地点の過半数を2分持ち続けた側の勝ち。決まらなければ5分後のポイントで決まる。何度でも復活する' },
+    beacon: { name: 'ビーコン戦', short: 'ビーコンを敵陣の奥へ運べ', goal: '中央のビーコンを拾って敵陣の奥の目印まで運んだ側の勝ち。5分たったら、深くまで運んだ側の勝ち。何度でも復活する' },
+    core: { name: '司令部戦', short: 'シールドを割って敵の司令部を撃て', goal: '敵の司令部のシールドを割ると、20秒だけ司令部を撃てる。5分で与えたダメージが多い側の勝ち。何度でも復活する' },
+    dm: { name: 'デスマッチ', short: '時間内に多く倒した側の勝ち', goal: '5分で敵を多く倒した側の勝ち（先に40両でノックアウト）。同数なら次の1両で決着。何度でも復活する' }
   };
-  const DM = { limit: 480 };
+  const DM = { limit: 300, ko: 40 };         // 5分。先に ko 両撃破した側は、その場で勝ち
   // 8人戦の共通の規則: 復活直後の保護の秒数、敵の本拠地（半分の幅の base より奥）には入れない、切れた履帯は repair 秒で直る
   const SAFE = 5, BASE = 0.78, REPAIR = 20, WRECK = 30;      // WRECK: 防衛線・侵攻戦の残骸が残る秒数
   // at は司令部の位置（半分の幅を1）。shieldSec は両軍の平均の火力の何秒分をシールドにするか。open は撃てる秒数、grace は割れた直後の無効時間
@@ -31,7 +31,7 @@ TK.front = (function () {
   const CORE = { at: 0.5, shieldSec: 6, open: 20, grace: 1, arty: 1.2, cap: 0.15, rest: 12, heal: 0.015 };      // rest 秒撃たれなければ、シールドは毎秒 heal（量との比）ずつ戻る
   // ゴールは自分の出撃位置（0.84）より手前。carry は運んでいる車両の速さ、back は放置されたビーコンが中央へ戻る秒数
   const BEACON = { goal: 0.7, goalR: 16, pickR: 9, carry: 0.55, back: 20, open: 25 };
-  const ZONE = { r: 26, take: 12, keep: 150, limit: 600, base: 0.84, revive: 8, kill: 10, half: 220 };
+  const ZONE = { r: 26, take: 12, keep: 120, limit: 300, base: 0.84, revive: 8, kill: 10, half: 220 };
   const HOLD = { half: 230, zone: 34, ring: 72, edge: 200, waveSec: 85, batch: 4, every: 5, heal: 0.3, fixed: 4 };
   const ASSAULT = { half: 400, wide: 110, start: -372, hq: [-185, -15, 170, 345], walls: [-290, -105, 60, 250], gate: 46, gates: [-55, 55], wake: 110, drop: 0.22, items: 6 };
   const SPECIAL = ['heli', 'goliath', 'panjan', 'long', 'fort', 'naval'], GIANTS = ['oi', 'musashi_e', 'ratte'];
@@ -503,8 +503,9 @@ TK.front = (function () {
 
   function judge() {
     if (M.kind === 'dm') {
-      if (M.t < DM.limit || M.kills[0] === M.kills[1]) return null;
-      return M.kills[0] > M.kills[1] ? { state: 'win' } : { state: 'lose', reason: 'kills' };
+      const ko = Math.max(M.kills[0], M.kills[1]) >= DM.ko;
+      if (M.t < DM.limit && !ko || M.kills[0] === M.kills[1]) return null;
+      return M.kills[0] > M.kills[1] ? { state: 'win' } : { state: 'lose', reason: ko ? 'knockout' : 'kills' };
     }
     if (M.kind === 'core') {
       if (M.t < ZONE.limit) return null;
@@ -529,7 +530,7 @@ TK.front = (function () {
   function status() {
     if (M.kind === 'dm') {
       const left = Math.ceil(DM.limit - M.t);
-      return 'デスマッチ　' + (left > 0 ? '残り ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') : '延長（次の1両で決着）');
+      return 'デスマッチ　' + (left > 0 ? '残り ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') + '　' + DM.ko + '両でノックアウト' : '延長（次の1両で決着）');
     }
     if (M.kind === 'core') {
       const left = Math.max(0, Math.ceil(ZONE.limit - M.t));

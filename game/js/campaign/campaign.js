@@ -69,7 +69,17 @@ TK.campaign = (function () {
   function holder(uid) {
     if (state().player === uid) return 'player';
     const c = state().crew.find(c => c.tank === uid);
-    return c ? c.uid : null;
+    if (c) return c.uid;
+    const x = (state().extra || []).indexOf(uid);
+    return x < 0 ? null : 'x' + x;
+  }
+  // 乗る枠（'player'・仲間の uid・8人戦だけの枠 'x0'〜'x3'）の車両
+  const seatOf = who => who === 'player' ? state().player : who[0] === 'x' ? (state().extra || [])[+who.slice(1)] || null : (state().crew.find(c => c.uid === who) || {}).tank || null;
+  function setSeat(who, uid) {
+    const st = state();
+    if (who === 'player') st.player = uid;
+    else if (who[0] === 'x') { st.extra = [0, 1, 2, 3].map(i => (st.extra || [])[i] || null); st.extra[+who.slice(1)] = uid; }
+    else st.crew.find(c => c.uid === who).tank = uid;
   }
   function buy(id) {
     const st = state(), p = D.PRICE[id];
@@ -97,11 +107,12 @@ TK.campaign = (function () {
   // who: 'player' か仲間の uid。乗っていた人がいれば入れ替える
   function assign(who, uid) {
     const st = state(), was = holder(uid);
-    const mine = who === 'player' ? st.player : (st.crew.find(c => c.uid === who) || {}).tank || null;
+    const mine = seatOf(who);
     if (was === 'player' && who !== 'player' && !mine) return '自分の乗る戦車がなくなるので選べません';
     if (who !== 'player' && !aiCanRide((tankOf(uid) || {}).id)) return 'ミサイル・火炎・爆風の車両は、仲間の AI は乗れません';
-    if (who === 'player') st.player = uid; else st.crew.find(c => c.uid === who).tank = uid;
-    if (was && was !== who) { if (was === 'player') st.player = mine; else st.crew.find(c => c.uid === was).tank = mine && !aiCanRide((tankOf(mine) || {}).id) ? null : mine; }
+    if (who[0] === 'x' && !extraCanRide((tankOf(uid) || {}).id)) return 'この車両は、8人戦の追加の枠には選べません';
+    setSeat(who, uid);
+    if (was && was !== who) setSeat(was, was === 'player' || mine && (was[0] === 'x' ? extraCanRide : aiCanRide)((tankOf(mine) || {}).id) ? mine : null);
     save(); return true;
   }
 
@@ -113,6 +124,33 @@ TK.campaign = (function () {
   // ---- 出撃: 戦闘の設定を作る。乗る車両のない仲間は留守番
   // 癖の強い車両（ミサイル・火炎・爆風）は AI に乗せない。前の保存で乗っている仲間は留守番
   const aiCanRide = id => { const t = TK.byId[id]; return !!t && !(t.atgm || t.msl || t.flameAlt || t.jet); };
+  // 8人戦の追加の枠: ヘリは出られない
+  const extraCanRide = id => aiCanRide(id) && !TK.byId[id].fly;
+  // 8人戦の8両: 自分・仲間3人・追加の4枠。売った車両や重なった車両の枠は空にする
+  function eight() {
+    const st = state(), seen = new Set([st.player].concat(st.crew.map(c => c.tank)));
+    const extra = [0, 1, 2, 3].map(i => { const u = (st.extra || [])[i], g = u && tankOf(u); if (!g || seen.has(u) || !extraCanRide(g.id)) return null; seen.add(u); return u; });
+    return D.CREW.map(m => { const c = st.crew.find(c => c.name === m.name); return { who: c ? c.uid : null, label: m.name, g: c && c.tank && tankOf(c.tank) && aiCanRide(tankOf(c.tank).id) ? tankOf(c.tank) : null }; })
+      .concat(extra.map((u, i) => ({ who: 'x' + i, label: 'AI ' + (i + 4), g: u ? tankOf(u) : null })));
+  }
+  // 空いている枠は、余っている強い車両で埋める（自走砲は1両まで。画面で自由に変えられる）
+  function fillEight() {
+    const st = state(); st.extra = eight().slice(3).map(x => x.g ? x.g.uid : null);
+    const used = new Set([st.player].concat(st.crew.map(c => c.tank), st.extra));
+    const free = st.garage.filter(g => !used.has(g.uid) && extraCanRide(g.id)).sort((a, b) => D.power(TK.byId[b.id]) - D.power(TK.byId[a.id]));
+    let guns = eight().filter(x => x.g && TK.byId[x.g.id].arty).length;
+    for (const x of eight()) {
+      if (x.g || !x.who) continue;
+      let k = free.findIndex(g => !TK.byId[g.id].arty || guns < 1);
+      if (k < 0) k = 0;
+      const g = free.splice(k, 1)[0]; if (!g) break;
+      if (TK.byId[g.id].arty) guns++;
+      setSeat(x.who, g.uid);
+    }
+    save();
+  }
+  // 8人戦が開く条件: 車両を8両持っていて、仲間の AI が乗れるのが7両以上
+  const eightOwned = () => Math.min(state().garage.length, state().garage.filter(g => extraCanRide(g.id)).length + 1);
   function team() { return state().crew.filter(c => c.tank && tankOf(c.tank) && aiCanRide(tankOf(c.tank).id)); }
   const HELIS = ['mi24', 'ah1', 'ah64', 'ka52'];
   function battleOpt(i) {
@@ -162,5 +200,5 @@ TK.campaign = (function () {
     return { gift, joined, win, pay, base, dealt, myDealt: me ? me.dealt || 0 : 0, dmgPay, kills, myKills: me ? me.kills || 0 : 0, bonus, firstClear, crew, promoted: rk1 > rk0 ? D.RANKS[rk1].name : null, rank: D.RANKS[rk1].name, allClear: st.cleared >= D.STAGES.length };
   }
 
-  return { REWARD, claim, load, save, replace, reset, state, rank, nextRank, tankOf, holder, buy, sell, assign, level, team, aiCanRide, xpKey, rides, battleOpt, unlocked, finish, KEY };
+  return { eight, fillEight, eightOwned, REWARD, claim, load, save, replace, reset, state, rank, nextRank, tankOf, holder, buy, sell, assign, level, team, aiCanRide, xpKey, rides, battleOpt, unlocked, finish, KEY };
 })();
