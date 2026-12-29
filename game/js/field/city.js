@@ -29,6 +29,56 @@ TK.city = (function () {
     return { obstacles, roads, parks, walks };
   }
 
+  // 8対8の縦長の市街地（半分の幅 X、半分の長さ H）。ビルと瓦礫と道路だけ（木の家と塀は無し）。点対称
+  function longLayout(rnd, X, H) {
+    const obstacles = [], roads = [], walks = [], ns = [[-112, 18], [-56, 16], [0, 20], [56, 16], [112, 18]], ew = [-225, -168, -112, -56, 0, 56, 112, 168, 225], EW_W = 16;
+    for (const [x, w] of ns) roads.push({ x, z: 0, hx: w / 2, hz: H - 4, dir: 'z' });
+    for (const z of ew) roads.push({ x: 0, z, hx: X - 2, hz: EW_W / 2, dir: 'x' });
+    const xs = [-X + 2].concat(...ns.map(([x, w]) => [x - w / 2, x + w / 2]), [X - 2]);
+    for (let i = 0; i < xs.length; i += 2) for (let j = 0; j + 1 < ew.length; j++) {
+      const x0 = xs[i], x1 = xs[i + 1], z0 = ew[j] + EW_W / 2, z1 = ew[j + 1] - EW_W / 2;
+      walks.push({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, hx: (x1 - x0) / 2, hz: (z1 - z0) / 2 });
+      if (z0 >= 0) continue;                                      // 北半分は南の写し
+      const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, hx = (x1 - x0) / 2 - 3, hz = (z1 - z0) / 2 - 3;
+      if (hx < 3 || hz < 3) continue;
+      const add = o => obstacles.push(o, Object.assign({}, o, { x: -o.x, z: -o.z }));
+      const kind = ['office', 'flat', 'brick'][Math.floor(rnd() * 3)], ruin = rnd() < 0.2, floors = ruin ? 2 + Math.floor(rnd() * 2) : 2 + Math.floor(rnd() * (kind === 'office' ? 6 : 4));
+      add({ kind: 'house', style: kind, ruin, x: cx, z: cz, hx, hz, h: floors * 3.2 + 0.6, c: COLORS[kind][Math.floor(rnd() * COLORS[kind].length)] });
+      if (ruin) add(rubble(rnd, cx + (rnd() - 0.5) * hx, cz + (rnd() < 0.5 ? -1 : 1) * (hz + 1.5)));
+    }
+    return { obstacles, roads, parks: [], walks };
+  }
+
+  // 8対8の街その2: 中央の大通り（34m）と広い東西の通り（28・30m）＝遠くから撃てる道。その間は食い違う路地（11m）と中央の広場＝出会い頭の道
+  function mixedLayout(rnd, X, H, cut) {
+    const obstacles = [], roads = [], walks = [];
+    const EW = [[-232, 16], [-180, 11], [-128, 28], [-68, 11], [0, 30]];                 // 南半分の東西の通り
+    const LANES = [[-112, -62, 70, 118], [-130, -82, -45, 100], [-104, -56, 52, 128], [-125, -75, 62, 105]];      // 列ごとの路地の位置（食い違い）
+    const both = (list, o) => list.push(o, Object.assign({}, o, { x: -o.x, z: -o.z }));
+    roads.push({ x: 0, z: 0, hx: 17, hz: H - 4, dir: 'z' });
+    for (const [z, w] of EW) { const r = { x: 0, z, hx: X - 2, hz: w / 2, dir: 'x' }; if (z) both(roads, r); else roads.push(r); }
+    LANES.forEach((lanes, j) => {
+      const [za, wa] = EW[j], [zb, wb] = EW[j + 1], z0 = za + wa / 2, z1 = zb - wb / 2;
+      for (const x of lanes) both(roads, { x, z: (za + zb) / 2, hx: 5.5, hz: (zb - za) / 2, dir: 'z' });
+      const edges = [-X + 2, -17, 17, X - 2].concat(...lanes.map(x => [x - 5.5, x + 5.5])).sort((a, b) => a - b);
+      for (let i = 0; i < edges.length; i += 2) {
+        let x0 = edges[i], x1 = edges[i + 1];
+        if (j === LANES.length - 1) { if (x0 >= 17) x0 = Math.max(x0, 42); if (x1 <= -17) x1 = Math.min(x1, -42); }      // 中央の広場
+        if (x1 - x0 < 8) continue;
+        both(walks, { x: (x0 + x1) / 2, z: (z0 + z1) / 2, hx: (x1 - x0) / 2, hz: (z1 - z0) / 2 });
+        const n = x1 - x0 > 40 ? 2 : 1, w = (x1 - x0 - 3) / n;
+        for (let k = 0; k < n; k++) {
+          const kind = ['office', 'flat', 'brick'][Math.floor(rnd() * 3)], ruin = rnd() < 0.15, floors = ruin ? 2 : 2 + Math.floor(rnd() * (kind === 'office' ? 6 : 3));
+          both(obstacles, { kind: 'house', style: kind, ruin, x: x0 + 1.5 + w * (k + 0.5), z: (z0 + z1) / 2, hx: w / 2, hz: (z1 - z0) / 2 - 1.5, h: floors * 3.2 + 0.6, c: COLORS[kind][Math.floor(rnd() * COLORS[kind].length)] });
+        }
+      }
+    });
+    if (cut) both(obstacles, { kind: 'house', style: 'brick', x: 0, z: -158, hx: 17, hz: 14, h: 10.2, c: COLORS.brick[0] });      // 大通りを区切る（脇の路地を使わせる）
+    // 広場には瓦礫の遮蔽物
+    both(obstacles, rubble(rnd, 27, -38)); both(obstacles, rubble(rnd, -30, -22));
+    return { obstacles, roads, parks: [], walks };
+  }
+
   // 1つの街区を 2×2 の区画に分け、路地（4m）を残して埋める。4割ほどの区画は空き地・公園・木の家
   function block(rnd, x0, x1, z0, z1, out, parks) {
     const w = x1 - x0, d = z1 - z0;
@@ -106,6 +156,18 @@ TK.city = (function () {
       band(w.x - w.hx + B / 2, w.z, B / 2, w.hz - B); band(w.x + w.hx - B / 2, w.z, B / 2, w.hz - B);
     }
     for (const r of data.roads) group.add(strip(r, height, 0.1, null, roadMat));
+    // 交差点は専用の模様: 中は線なし、手前の4方向に横断歩道
+    const plate = (map, units) => new THREE.MeshStandardMaterial({ map, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: units, polygonOffsetUnits: units });
+    const crossMat = plate(T.crossing(), -4), zebraMat = plate(T.zebra(), -5), CW = 3;
+    for (const a of data.roads.filter(r => r.dir === 'z')) for (const b of data.roads.filter(r => r.dir === 'x')) {
+      if (Math.abs(a.x - b.x) > b.hx || Math.abs(b.z - a.z) > a.hz) continue;
+      group.add(strip({ dir: 'z', x: a.x, z: b.z, hx: a.hx, hz: b.hz }, height, 0.13, null, crossMat));
+      for (const s of [-1, 1]) {
+        const z = b.z + s * (b.hz + CW / 2 + 0.4), x = a.x + s * (a.hx + CW / 2 + 0.4);
+        if (Math.abs(z - a.z) < a.hz) group.add(strip({ dir: 'z', x: a.x, z, hx: a.hx, hz: CW / 2 }, height, 0.14, null, zebraMat));
+        if (Math.abs(x - b.x) < b.hx) group.add(strip({ dir: 'x', x, z: b.z, hx: CW / 2, hz: b.hz }, height, 0.14, null, zebraMat));
+      }
+    }
 
     const walls = {}, mats = new Map();
     const mat = (key, make) => { if (!mats.has(key)) mats.set(key, make()); return mats.get(key); };
@@ -176,5 +238,5 @@ TK.city = (function () {
     }
   }
 
-  return { layout, build, wreck };
+  return { mixedLayout, longLayout, layout, build, wreck };
 })();

@@ -23,7 +23,7 @@ TK.modes.vs = (function () {
     return null;
   }
   // AI の車種: 同じチームの人の時代から（人がいなければホストの時代）
-  function aiTank(era) { const l = TK.TANKS.filter(t => t.era === era && !t.proto); return l[Math.floor(Math.random() * l.length)].id; }
+  function aiTank(era) { const l = TK.TANKS.filter(t => t.era === era && !t.proto && TK.campaign.aiCanRide(t.id)); return l[Math.floor(Math.random() * l.length)].id; }
   function build(setup, players) {
     const host = TK.byId[players[0].tank], slots = [];
     const human = p => ({ tank: p.tank, team: p.team, owner: p.peer, name: p.name, camo: p.camo, mod: setup.mods ? p.mod : null });   // 勲章強化は、部屋主が「あり」にしたときだけ（AI の戦車には付かない）

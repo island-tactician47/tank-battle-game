@@ -84,6 +84,18 @@ TK.fieldTex = (function () {
     }
     return tex(cache.road);
   }
+  // 交差点（線の無いアスファルト）と横断歩道（縞は道の向き）
+  function asphalt(key, zebra) {
+    if (!cache[key]) {
+      s = 4343; const [c, g] = canvas(256);
+      g.fillStyle = '#4c4b48'; g.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 4000; i++) { const k = 60 + rnd() * 60; g.fillStyle = rgba(k, k, k - 4, 0.5); g.fillRect(rnd() * 256, rnd() * 256, 1.5, 1.5); }
+      if (zebra) { g.fillStyle = 'rgba(214,212,202,0.8)'; for (let x = 14; x < 236; x += 32) g.fillRect(x, 0, 17, 256); }
+      cache[key] = c;
+    }
+    return tex(cache[key]);
+  }
+  const crossing = () => asphalt('cross', false), zebra = () => asphalt('zebra', true);
   function sidewalk() {
     if (!cache.walk) {
       s = 5151; const [c, g] = canvas(128);
@@ -186,5 +198,5 @@ TK.fieldTex = (function () {
     return tex(cache.concrete);
   }
 
-  return { ground, road, sidewalk, wall, planks, blades, smoke, scorch, concrete };
+  return { ground, road, crossing, zebra, sidewalk, wall, planks, blades, smoke, scorch, concrete };
 })();

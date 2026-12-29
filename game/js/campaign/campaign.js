@@ -48,11 +48,13 @@ TK.campaign = (function () {
   function reset() {
     if (s && TK.zukan) TK.zukan.sync();
     const had = !!s && s.garage.some(g => g.id === REWARD), ratte = !!s && s.garage.some(g => g.id === 'ratte_p');
+    const keepSp = s ? TK.special.IDS.filter(id => s.garage.some(g => g.id === id)) : [];
     s = fresh();
     if (had) s.garage.push({ uid: 'g' + s.next++, id: REWARD });      // クリア報酬は、やり直しても残す
     // 史実モード全クリアの限定車両は、キャンペーンをやり直しても車庫に残す（二度は配らないので、消すと取り戻せない）
     if (TK.history && TK.history.state().gift) s.garage.push({ uid: 'g' + s.next++, id: TK.history.GIFT });
     if (ratte) s.garage.push({ uid: 'g' + s.next++, id: 'ratte_p' });      // 続編クリアの報酬も残す
+    for (const id of keepSp) s.garage.push({ uid: 'g' + s.next++, id });      // モードクリアの近未来戦車も残す（js/special.js）
     save(); return s;
   }
   const state = () => s || load();
@@ -71,6 +73,7 @@ TK.campaign = (function () {
   }
   function buy(id) {
     const st = state(), p = D.PRICE[id];
+    if (TK.special.IDS.includes(id)) return '報酬の車両で、買えません（' + TK.special.HOW[id] + '）';
     if ((TK.byId[id] || {}).proto) return id === 'ratte_p' ? '史実モードの続編の全クリア報酬で、買えません' : id === REWARD ? 'キャンペーンの全クリア報酬で、買えません' : '史実モードの全クリア報酬で、買えません';
     if (!TK.SHOP.card(id)) return '店にない車両です';
     // tier は飛ばせない: 買えるのは、持っている車両の最高 tier の1つ上まで
@@ -96,8 +99,9 @@ TK.campaign = (function () {
     const st = state(), was = holder(uid);
     const mine = who === 'player' ? st.player : (st.crew.find(c => c.uid === who) || {}).tank || null;
     if (was === 'player' && who !== 'player' && !mine) return '自分の乗る戦車がなくなるので選べません';
+    if (who !== 'player' && !aiCanRide((tankOf(uid) || {}).id)) return 'ミサイル・火炎・爆風の車両は、仲間の AI は乗れません';
     if (who === 'player') st.player = uid; else st.crew.find(c => c.uid === who).tank = uid;
-    if (was && was !== who) { if (was === 'player') st.player = mine; else st.crew.find(c => c.uid === was).tank = mine; }
+    if (was && was !== who) { if (was === 'player') st.player = mine; else st.crew.find(c => c.uid === was).tank = mine && !aiCanRide((tankOf(mine) || {}).id) ? null : mine; }
     save(); return true;
   }
 
@@ -107,7 +111,9 @@ TK.campaign = (function () {
   const level = (c, id) => D.levelOf(c[xpKey(id || rides(c))] || 0);      // id を省くと、今乗っている車両の階位
 
   // ---- 出撃: 戦闘の設定を作る。乗る車両のない仲間は留守番
-  function team() { return state().crew.filter(c => c.tank && tankOf(c.tank)); }
+  // 癖の強い車両（ミサイル・火炎・爆風）は AI に乗せない。前の保存で乗っている仲間は留守番
+  const aiCanRide = id => { const t = TK.byId[id]; return !!t && !(t.atgm || t.msl || t.flameAlt || t.jet); };
+  function team() { return state().crew.filter(c => c.tank && tankOf(c.tank) && aiCanRide(tankOf(c.tank).id)); }
   const HELIS = ['mi24', 'ah1', 'ah64', 'ka52'];
   function battleOpt(i) {
     const st = state(), stg = D.STAGES[i];
@@ -156,5 +162,5 @@ TK.campaign = (function () {
     return { gift, joined, win, pay, base, dealt, myDealt: me ? me.dealt || 0 : 0, dmgPay, kills, myKills: me ? me.kills || 0 : 0, bonus, firstClear, crew, promoted: rk1 > rk0 ? D.RANKS[rk1].name : null, rank: D.RANKS[rk1].name, allClear: st.cleared >= D.STAGES.length };
   }
 
-  return { REWARD, claim, load, save, replace, reset, state, rank, nextRank, tankOf, holder, buy, sell, assign, level, team, xpKey, rides, battleOpt, unlocked, finish, KEY };
+  return { REWARD, claim, load, save, replace, reset, state, rank, nextRank, tankOf, holder, buy, sell, assign, level, team, aiCanRide, xpKey, rides, battleOpt, unlocked, finish, KEY };
 })();

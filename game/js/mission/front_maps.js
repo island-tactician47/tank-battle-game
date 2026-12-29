@@ -42,3 +42,137 @@ TK.CORE_MAPS = [
   { id: 'core3', wall: 0x8a5c46, name: '外堀',
     walls: [[-0.6, -0.36, -0.36, -0.36], [-0.08, -0.3, 0.08, -0.3], [0.36, -0.36, 0.6, -0.36], [-0.42, -0.72, -0.42, -0.52], [0.42, -0.72, 0.42, -0.52], [-0.08, -0.14, 0.08, -0.14]] }
 ];
+
+// 縦長の戦場（長さ700×幅320m。自走砲が端から端まで届かないように）。上の14枚それぞれの縦長版を足す（元の地図も残る）
+//  中央の壁と占領地点は元と同じ距離のまま、延びた自陣寄りに遮蔽の列を足す。x は wide、z は half を1とした位置
+(function () {
+  const HALF = 350, WIDE = 160, k = 220 / HALF;
+  const BANDS = [
+    [[-0.75, -0.66, -0.35, -0.66], [0.35, -0.66, 0.75, -0.66], [-0.15, -0.54, 0.15, -0.54]],
+    [[-1, -0.62, -0.7, -0.62], [-0.3, -0.6, 0.3, -0.6], [0.7, -0.62, 1, -0.62]],
+    [[-0.45, -0.7, -0.45, -0.57], [0.45, -0.7, 0.45, -0.57], [-0.14, -0.6, 0.14, -0.6]],
+    [[-0.8, -0.56, -0.5, -0.56], [-0.18, -0.68, 0.18, -0.68], [0.5, -0.56, 0.8, -0.56]]
+  ];
+  const squeeze = p => [p[0], p[1] * k];
+  for (const list of [TK.ZONE_MAPS, TK.BEACON_MAPS, TK.CORE_MAPS]) {
+    list.slice().forEach((m, i) => {
+      const walls = m.walls.map(([x0, z0, x1, z1, t]) => t ? [x0, z0 * k, x1, z1 * k, t * k] : [x0, z0 * k, x1, z1 * k]);
+      const o = Object.assign({}, m, { id: m.id + 'L', name: m.name + '（縦長）', half: HALF, wide: WIDE, walls: walls.concat(BANDS[i % BANDS.length]) });
+      if (m.three) o.three = m.three.map(squeeze);
+      if (m.five) o.five = m.five.map(squeeze);
+      list.push(o);
+      TK.STAGES[o.id] = Object.assign({}, TK.STAGES[m.id], { name: o.name });
+    });
+  }
+})();
+
+// 縦長だけの戦場（形の違うもの。2026-12-29 追加）。x は幅160m、z は半分の長さ350m を1とした位置。南半分を書き、北は点対称
+//  [id, 名前, 見た目を借りる戦場, 壁の色, 壁]
+for (const [list, id, name, look, wall, walls] of [
+  [TK.BEACON_MAPS, 'beacon4L', '三筋の谷', 'zone7', 0x9a6448, [[-0.34, -0.62, -0.34, -0.36], [-0.34, -0.24, -0.34, -0.04], [0.34, -0.62, 0.34, -0.36], [0.34, -0.24, 0.34, -0.04], [-0.12, -0.3, 0.12, -0.3]]],
+  [TK.BEACON_MAPS, 'beacon5L', '開けた荒野', 'zone2', 0xc2a574, [[-0.7, -0.52, -0.52, -0.52], [0.2, -0.58, 0.38, -0.58], [-0.28, -0.34, -0.1, -0.34], [0.58, -0.3, 0.76, -0.3], [-0.66, -0.14, -0.48, -0.14], [0.1, -0.1, 0.28, -0.1]]],
+  [TK.BEACON_MAPS, 'beacon6L', '互い違いの長壁', 'zone6', 0x77736e, [[-1, -0.56, 0.2, -0.56], [-0.2, -0.36, 1, -0.36], [-1, -0.16, 0.05, -0.16]]],
+  [TK.CORE_MAPS, 'core4L', '正面の大盾', 'zone4', 0x8a5c46, [[-0.36, -0.16, 0.36, -0.16], [-0.8, -0.38, -0.8, -0.2], [0.8, -0.38, 0.8, -0.2], [-0.62, -0.56, -0.34, -0.56], [0.34, -0.56, 0.62, -0.56]]],
+  [TK.CORE_MAPS, 'core5L', '散兵の原', 'zone8', 0xd8d2c4, [[-0.5, -0.46, -0.38, -0.46], [0.38, -0.46, 0.5, -0.46], [-0.76, -0.26, -0.62, -0.26], [0.62, -0.26, 0.76, -0.26], [-0.22, -0.18, -0.1, -0.18], [0.1, -0.18, 0.22, -0.18], [-0.07, -0.56, 0.07, -0.56]]],
+  [TK.CORE_MAPS, 'core6L', '二重の回廊', 'zone3', 0xaab4be, [[-0.46, -0.52, -0.46, -0.12], [0.46, -0.52, 0.46, -0.12], [-1, -0.34, -0.74, -0.34], [0.74, -0.34, 1, -0.34], [-0.18, -0.06, 0.18, -0.06]]]
+]) {
+  const m = { id, name, wall, half: 350, wide: 160, walls };
+  if (list === TK.BEACON_MAPS) m.five = [[0, 0]];
+  list.push(m);
+  TK.STAGES[id] = Object.assign({}, TK.STAGES[look], { name });
+}
+
+// 高低差のある縦長の戦場。hills は [x, z, 半径, 高さ]（m。南半分を書く。北は点対称。中央の丘は1つ）
+for (const [list, id, name, look, wall, hills, walls, extra] of [
+  [TK.ZONE_MAPS, 'zone9L', '中央の丘', 'zone1', 0x9a968a, [[0, 0, 90, 12], [-95, -140, 55, 6]], [[-0.55, -0.3, -0.3, -0.3], [0.3, -0.3, 0.55, -0.3], [-0.14, -0.62, 0.14, -0.62], [-0.75, -0.56, -0.5, -0.56], [0.5, -0.56, 0.75, -0.56]],
+    { three: [[0, 0], [-0.66, 0.06]], five: [[0, 0], [-0.66, 0.06], [0, -0.3]] }],
+  [TK.ZONE_MAPS, 'zone10L', '二筋の尾根', 'zone7', 0x9a6448, [[-70, -70, 65, 10], [-70, -130, 60, 9], [95, -120, 55, 8]], [[-0.12, -0.3, 0.12, -0.3], [0.62, -0.14, 0.85, -0.14], [-0.6, -0.62, -0.36, -0.62], [0.36, -0.62, 0.6, -0.62]],
+    { three: [[0, 0], [-0.55, 0.12]], five: [[0, 0], [-0.55, 0.12], [-0.44, -0.3]] }],
+  [TK.BEACON_MAPS, 'beacon7L', '峠越え', 'zone3', 0xaab4be, [[-105, 0, 75, 11], [0, -115, 60, 8], [105, -60, 65, 9]], [[-0.3, -0.2, 0.1, -0.2], [0.35, -0.44, 0.65, -0.44], [-0.65, -0.52, -0.35, -0.52]], { five: [[0, 0]] }],
+  [TK.CORE_MAPS, 'core7L', '高台の司令部', 'zone4', 0x8a5c46, [[0, -110, 60, 7], [-90, -40, 55, 8], [90, -55, 55, 8]], [[-0.34, -0.16, -0.12, -0.16], [0.12, -0.16, 0.34, -0.16], [-0.7, -0.44, -0.46, -0.44], [0.46, -0.44, 0.7, -0.44]], {}]
+]) {
+  list.push(Object.assign({ id, name, wall, half: 350, wide: 160, walls }, extra));
+  TK.STAGES[id] = Object.assign({}, TK.STAGES[look], { name, hills });
+}
+
+// 一本道の隘路: 中央の幅54m・長さ210mの通路だけでつながる。脇は塞ぐので、choke を付けて AI の回り込みを止める
+//  脇の塊は太い壁（5番目の数は厚み）。抽選はデスマッチ・陣取りと、ビーコン
+for (const [list, id, name, look, wall] of [[TK.ZONE_MAPS, 'zone11L', '隘路の争奪', 'zone6', 0x77736e], [TK.BEACON_MAPS, 'beacon8L', '一本橋の峡谷', 'zone7', 0x9a6448]]) {
+  const m = { id, name, wall, half: 350, wide: 160, choke: true,
+    walls: [[-0.584, -0.3, -0.584, 0, 0.38], [0.584, -0.3, 0.584, 0, 0.38], [-0.07, -0.15, 0.07, -0.15], [-0.5, -0.6, -0.22, -0.6], [0.22, -0.6, 0.5, -0.6]] };
+  if (list === TK.BEACON_MAPS) m.five = [[0, 0]];
+  else Object.assign(m, { three: [[0, 0], [0, -0.23]], five: [[0, 0], [0, -0.23], [0, -0.44]] });
+  list.push(m);
+  TK.STAGES[id] = Object.assign({}, TK.STAGES[look], { name });
+}
+
+// 市街地: 既存の市街地の建物と道路（city.js の longLayout）。通りは x=0・±56・±112 と東西9本
+// 大河: 中央を川が横切り、橋は x=0・±112 の3本（幅24m）
+(function () {
+  const X = 160, H = 350;
+  const river = { half: 20, depth: 3, bridges: [-112, 0, 112], bw: 12 };
+  const banks = [[-0.56, -0.16, -0.28, -0.16], [0.28, -0.16, 0.56, -0.16], [-0.1, -0.3, 0.1, -0.3], [-0.9, -0.26, -0.74, -0.26], [0.74, -0.26, 0.9, -0.26], [-0.45, -0.52, -0.2, -0.52], [0.2, -0.52, 0.45, -0.52]];
+  for (const [list, id, name, look, wall, walls, extra, stage] of [
+    [TK.ZONE_MAPS, 'zone12L', '市街地', 'zone6', 0x8c8880, [], { three: [[0, 0], [-0.7, 0]], five: [[0, 0], [-0.7, 0], [0, -0.32]] }, { longTown: { x: X } }],
+    [TK.BEACON_MAPS, 'beacon9L', '旧市街', 'zone6', 0x9a8a74, [], { five: [[0, 0]] }, { longTown: { x: X } }],
+    [TK.ZONE_MAPS, 'zone15L', '大通りと路地', 'zone6', 0x8c8880, [], { nav: [4, 3], three: [[0, 0], [-0.7, 0]], five: [[0, 0], [-0.7, 0], [0, -0.366]] }, { longTown: { x: X, mixed: true } }],
+    [TK.BEACON_MAPS, 'beacon11L', '下町', 'zone6', 0x9a8a74, [], { nav: [4, 3], five: [[0, 0]] }, { longTown: { x: X, mixed: true, cut: true } }],
+    [TK.ZONE_MAPS, 'zone13L', '三本の橋', 'zone1', 0x9a968a, banks, { river, three: [[0, 0], [-0.7, 0]], five: [[0, 0], [-0.7, 0], [0, -0.22]] }, { river }],
+    [TK.BEACON_MAPS, 'beacon10L', '渡河作戦', 'zone7', 0x9a6448, banks, { river, five: [[0, 0]] }, { river }]
+  ]) {
+    // 壁は南半分を書く（北は点対称）
+    list.push(Object.assign({ id, name, wall, half: H, wide: X, walls }, extra));
+    TK.STAGES[id] = Object.assign({}, TK.STAGES[look], { name, rocks: 0, trees: stage.longTown ? 0 : 40 }, stage);
+  }
+})();
+
+// 地雷原: 中央は地雷の近道、脇は遠回りだが安全。mines は [x, z, 半径m, 数]（南半分を書く。北は点対称）
+(function () {
+  const m = { id: 'zone14L', name: '地雷原', wall: 0x6e6a52, half: 350, wide: 160,
+    walls: [[-0.46, -0.3, -0.46, -0.05], [0.46, -0.3, 0.46, -0.05], [-0.14, -0.34, 0.14, -0.34], [-0.75, -0.55, -0.5, -0.55], [0.5, -0.55, 0.75, -0.55]],
+    mines: [[-0.2, -0.17, 19, 9], [0.2, -0.17, 19, 9], [0, -0.075, 15, 6]], three: [[0, 0], [-0.72, 0]], five: [[0, 0], [-0.72, 0], [0, -0.26]] };
+  TK.ZONE_MAPS.push(m);
+  TK.STAGES[m.id] = Object.assign({}, TK.STAGES.zone2, { name: m.name, rocks: 0 });
+})();
+
+// 平原: 壁のない戦場（遮蔽物に頼らない動き）。緩い起伏の丘だけ。丘は [x, z, 半径m, 高さm]（点対称の片側）
+(function () {
+  for (const [list, id, name, look, extra, hills] of [
+    [TK.ZONE_MAPS, 'zone16L', '大平原', 'zone1', { three: [[0, 0], [-0.7, 0]], five: [[0, 0], [-0.7, 0], [0, -0.3]] }, [[-70, -60, 55, 4.5], [90, -120, 65, 5], [-100, -190, 50, 4], [20, -200, 45, 3.5]]],
+    [TK.BEACON_MAPS, 'beacon12L', '丘陵の平原', 'zone1', { five: [[0, 0]] }, [[0, -90, 60, 5], [-95, -40, 55, 4.5], [95, -165, 60, 5.5]]]
+  ]) {
+    list.push(Object.assign({ id, name, wall: 0x9a968a, half: 350, wide: 160, walls: [] }, extra));
+    TK.STAGES[id] = Object.assign({}, TK.STAGES[look], { name, rocks: 0, trees: 16, hills });
+  }
+})();
+
+// 足りなかった地形（2026-12-29）: 幅の違う戦場・深い森・峡谷・泥沼。司令部戦には市街地と平原も
+(function () {
+  const narrow = [[-0.35, -0.4, 0.35, -0.4], [-1, -0.22, -0.5, -0.22], [0.5, -0.22, 1, -0.22], [-0.15, -0.1, 0.15, -0.1]];
+  const broad = [[-0.75, -0.4, -0.52, -0.4], [-0.24, -0.4, 0.24, -0.4], [0.52, -0.4, 0.75, -0.4], [-0.6, -0.18, -0.36, -0.18], [0.36, -0.18, 0.6, -0.18], [-0.1, -0.1, 0.1, -0.1]];
+  const zonePts = { three: [[0, 0], [-0.7, 0]], five: [[0, 0], [-0.7, 0], [0, -0.3]] }, one = { five: [[0, 0]] };
+  const forest = { dense: 1, rocks: 0, trees: 900, treeX: 160, paths: 0, fog: [140, 620] };
+  const canyon = { rocks: 0, trees: 12, amp: 1, ridges: [[-60, -215, -60, -130, 34, 10], [-60, -78, -60, -48, 34, 9], [62, -170, 62, -62, 34, 10], [145, -235, 145, -150, 30, 8]] };
+  const swamp = { soft: 0, rocks: 0, trees: 30, amp: 0.3, ground: 'mud', reeds: 500, dead: 1,
+    bogs: [[-60, -52, 30, 1.5], [62, -102, 32, 1.5], [-42, -178, 34, 1.5], [112, -48, 24, 1.5], [-122, -122, 26, 1.5]] };
+  const Z = TK.ZONE_MAPS, B = TK.BEACON_MAPS, C = TK.CORE_MAPS;
+  for (const [list, id, name, look, wide, walls, extra, stage] of [
+    [Z, 'zone17L', '細い回廊', 'zone3', 120, narrow, zonePts, {}],
+    [Z, 'zone18L', '大戦場', 'zone1', 240, broad, zonePts, {}],
+    [B, 'beacon13L', '広野の争奪', 'zone2', 240, broad, one, {}],
+    [C, 'core8L', '狭間の司令部', 'zone3', 120, narrow, {}, {}],
+    [Z, 'zone19L', '深い森', 'forest', 160, [], zonePts, forest],
+    [B, 'beacon14L', '樹海', 'forest', 160, [], one, forest],
+    [C, 'core9L', '森の司令部', 'forest', 160, [], {}, forest],
+    [Z, 'zone20L', '峡谷', 'zone7', 160, [], zonePts, canyon],
+    [B, 'beacon15L', '谷底の道', 'zone7', 160, [], one, canyon],
+    [C, 'core10L', '峡谷の司令部', 'zone7', 160, [], {}, canyon],
+    [Z, 'zone21L', '泥沼', 'marsh', 160, [], zonePts, Object.assign({ marsh: 0, paths: 0 }, swamp)],
+    [B, 'beacon16L', '湿原の運び屋', 'marsh', 160, [], one, Object.assign({ marsh: 0, paths: 0 }, swamp)],
+    [C, 'core11L', '市街の司令部', 'zone6', 160, [], { nav: [4, 3] }, { rocks: 0, trees: 0, longTown: { x: 160, mixed: true } }],
+    [C, 'core12L', '平原の司令部', 'zone1', 160, [], {}, { rocks: 0, trees: 16, hills: [[-80, -60, 55, 4.5], [95, -175, 60, 5]] }]
+  ]) {
+    list.push(Object.assign({ id, name, wall: 0x8c8880, half: 350, wide, walls }, extra));
+    TK.STAGES[id] = Object.assign({}, TK.STAGES[look], { name, hidden: 1 }, stage);
+  }
+})();

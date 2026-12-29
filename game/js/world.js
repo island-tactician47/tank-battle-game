@@ -4,6 +4,7 @@ window.TK = window.TK || {};
 // 戦場の種類は js/field/stages.js、地面などの模様は js/field/textures.js、市街地は js/field/city.js
 
 TK.world = (function () {
+  let WIDE = 0;                                                // 縦長の戦場の半分の横幅（0 なら正方形で HALF）
   let HALF = 200;                                              // 戦場の半分の幅。任務によって広げる（generate で決める）
   let stage = TK.STAGES.plain, obstacles = [], trees = [], seed = 1, amp = 6, ph = [0, 0, 0, 0], city = null, clearings = [];
   const WATER = -0.55;                                          // 湿地の水面の高さ
@@ -27,6 +28,17 @@ TK.world = (function () {
       if (road < 6) h = Math.max(h, WATER + 0.45 - Math.max(0, road - 3.5) * 0.25);      // 道は水の上に盛る
     }
     if (stage.valley) { const d = Math.abs(x) - valleyHalf(z) - 3; if (d > 0) h += Math.min(d * 1.4, 32); }
+    // 丘（8対8の高低差のある戦場）: [x, z, 半径, 高さ]（m）。中心について点対称に、反対側にも同じ丘
+    if (stage.hills) for (const [hx, hz, r, top] of stage.hills) for (const s of [1, -1]) { const d = Math.hypot(x - s * hx, z - s * hz); if (d < r) h += top * 0.5 * (1 + Math.cos(Math.PI * d / r)); if (!hx && !hz) break; }
+    // 尾根（峡谷の戦場）: [x0, z0, x1, z1, 半幅, 高さ]（m）。線に沿った丘。中心について点対称に、反対側にも同じ尾根（中央をまたぐ線は書かない）
+    if (stage.ridges) for (const [x0, z0, x1, z1, r, top] of stage.ridges) for (const s of [1, -1]) {
+      const ax = s * x0, az = s * z0, bx = s * (x1 - x0), bz = s * (z1 - z0), u = Math.max(0, Math.min(1, ((x - ax) * bx + (z - az) * bz) / (bx * bx + bz * bz || 1))), d = Math.hypot(x - ax - bx * u, z - az - bz * u);
+      if (d < r) h += top * 0.5 * (1 + Math.cos(Math.PI * d / r));
+    }
+    // 沼（泥沼の戦場）: [x, z, 半径, 深さ]（m）。点対称。水につかる所は遅い
+    if (stage.bogs) for (const [bx, bz, r, deep] of stage.bogs) for (const s of [1, -1]) { const d = Math.hypot(x - s * bx, z - s * bz); if (d < r) h -= deep * Math.min(1, (r - d) / 7); }
+    // 川（橋のある戦場）: 中央を東西に掘る。橋の所は地面のまま
+    if (stage.river) { const R = stage.river, d = R.half - Math.abs(z); if (d > 0 && !R.bridges.some(bx => Math.abs(x - bx) < R.bw)) h -= R.depth * Math.min(1, d / 4); }
     const e = Math.max(Math.abs(x), Math.abs(z)) - HALF;        // 戦場の外は山
     if (e > 0) h += Math.min(e * e * 0.012, 45);
     return h;
@@ -36,7 +48,7 @@ TK.world = (function () {
   const valleyHalf = z => { const v = stage.valley, k = Math.max(0, Math.min(1, (z - v.z0) / (v.z1 - v.z0))); return v.w0 + (v.w1 - v.w0) * k; };
 
   // 湿地の水の中は遅くなる（戦車の速さに掛ける）。雪原・砂漠・湿地では、装輪車は道を外れるとさらに遅い
-  const slow = (x, z, wheels) => hm() ? TK.hmap.slow(x, z) : (stage.marsh && height(x, z) < WATER + 0.12 ? 0.55 : 1) * (wheels && stage.soft && !onRoad(x, z) ? 0.55 : 1);
+  const slow = (x, z, wheels) => hm() ? TK.hmap.slow(x, z) : ((stage.marsh || stage.bogs) && height(x, z) < WATER + 0.12 ? 0.55 : 1) * (wheels && stage.soft && !onRoad(x, z) ? 0.55 : 1);
   // 道路の上（市街の道・草原と森の土の道）。戦車は路上の速さを出せる
   const onRoad = (x, z) => hm() ? TK.hmap.onRoad(x, z) : pathAt(x, z) || (!!city && city.roads.some(q => Math.abs(q.x - x) < q.hx && Math.abs(q.z - z) < q.hz));
   // 平原・森の土の道（南北にうねる1本）
@@ -46,6 +58,7 @@ TK.world = (function () {
 
   // 戦場を決める。表示は作らないので、画面なしの試験でも使える
   function generate(key, s, half, map) {
+    WIDE = 0;
     if (TK.hmap) TK.hmap.reset();
     stage = TK.STAGES[key]; HALF = stage.town ? 200 : half || 200;      // 市街地は道路が決まっているので広げない
     const area = (HALF / 200) ** 2; seed = (s % 2147483646) + 1; rnd(); rnd();
@@ -57,6 +70,7 @@ TK.world = (function () {
     if (stage.town) { city = (stage.cityMap ? TK.cityMaps[stage.cityMap] : TK.city).layout(rnd, HALF); obstacles = city.obstacles; }
     if (stage.clearings) for (let i = 0; i < Math.round(7 * area); i++) clearings.push({ x: (rnd() - 0.5) * 1.5 * HALF, z: (rnd() - 0.5) * 1.1 * HALF, r: 18 + rnd() * 22 });
     clearings.push({ x: 0, z: 50 - HALF, r: 40 }, { x: 0, z: HALF - 50, r: 40 });       // 出撃の場所は木を少なく
+    if (stage.longTown) { city = TK.city[stage.longTown.mixed ? 'mixedLayout' : 'longLayout'](rnd, stage.longTown.x, HALF, stage.longTown.cut); obstacles = city.obstacles; }      // 8対8の市街地
     let n = 0, guard = 0;
     while (n < Math.round(stage.rocks * area) && guard++ < 2000 * area) {
       const x = (rnd() - 0.5) * HALF * 1.9, z = (rnd() - 0.5) * HALF * 1.9, r = 1.2 + rnd() * rnd() * 5;
@@ -72,6 +86,10 @@ TK.world = (function () {
       const k = 0.7 + rnd() * 0.8;
       // 種類: 0 針葉樹、1 広葉樹（森・市街の公園）、2 枯れ木（湿地）
       const type = stage.dead && rnd() < 0.6 ? 2 : (stage.leaf2 || stage.town) && rnd() < 0.45 ? 1 : 0;
+      if (stage.river && Math.abs(z) < stage.river.half + 2) continue;      // 川の中と橋には木を生やさない
+      // 8対8の森: 戦場の幅の外（横の壁の向こう）と、司令部の場所には植えない
+      if (stage.treeX && (Math.abs(x) > stage.treeX || Math.abs(z) > HALF || Math.hypot(x, Math.abs(z) - 110) < 22)) continue;
+      if (stage.bogs && height(x, z) < WATER + 0.2) continue;
       if (free(x, z, 2) && !inClearing(x, z) && !pathAt(x, z) && !onRoad(x, z, 2) && !(stage.marsh && height(x, z) < WATER + 0.2)) trees.push({ x, z, k, type, down: 0 });
     }
     for (const o of obstacles) o.y = height(o.x, o.z) - (o.kind === 'house' ? 1.0 : o.kind === 'shack' || o.kind === 'wall' ? 0.3 : 0.4);
@@ -90,20 +108,31 @@ TK.world = (function () {
         t0 = Math.max(t0, u); t1 = Math.min(t1, v); return t0 <= t1;
       };
       if (o.moveOnly || (hard && o.soft)) continue;               // moveOnly: 史実の壕（通れないだけ）
-      const k = o.kind === 'rock' || o.kind === 'rubble' ? 0.85 : 1;
+      if (o.kind === 'rock' || o.kind === 'rubble') {          // 岩と瓦礫は、押し出し（pushOut）と同じ丸で遮る
+        const ex = o.hx * 0.85, ez = o.hz * 0.85, px = (a.x - o.x) / ex, pz = (a.z - o.z) / ez, qx = dx / ex, qz = dz / ez;
+        const A = qx * qx + qz * qz, b2 = px * qx + pz * qz, C = px * px + pz * pz - 1;
+        if (A > 1e-12) { const D = b2 * b2 - A * C; if (D < 0) continue; t0 = Math.max(0, (-b2 - Math.sqrt(D)) / A); t1 = Math.min(1, (-b2 + Math.sqrt(D)) / A); if (t0 > t1) continue; }
+        else if (C > 0) continue;
+        if (slab(a.y, dy, o.y, o.y + o.h) && t0 < best) best = t0;
+        continue;
+      }
+      const k = 1;
       if (slab(a.x, dx, o.x - o.hx * k, o.x + o.hx * k) && slab(a.z, dz, o.z - o.hz * k, o.z + o.hz * k) && slab(a.y, dy, o.y, o.y + o.h) && t0 < best) best = t0;
     }
     return best;
   }
   // 地面に当たる位置（0〜1）。当たらなければ 2
-  function rayGround(a, b) {
+  //  near: 撃った車両の位置。そこから 40m 以内は、地面のかすり（0.5m まで）を当てない（見えているのに手前の起伏に当たるのを防ぐ）
+  const GRAZE = 0.5, GRAZE_R = 40;
+  function rayGround(a, b, near) {
     const len = a.distanceTo(b), n = Math.max(1, Math.ceil(len / 2.5));
+    const under = t => { const x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t; return a.y + (b.y - a.y) * t < height(x, z) - (near && Math.hypot(x - near.x, z - near.z) < GRAZE_R ? GRAZE : 0); };
     let prev = 0;
     for (let i = 1; i <= n; i++) {
       const t = i / n;
-      if (a.y + (b.y - a.y) * t < height(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t)) {
+      if (under(t)) {
         let lo = prev, hi = t;
-        for (let k = 0; k < 8; k++) { const m = (lo + hi) / 2; if (a.y + (b.y - a.y) * m < height(a.x + (b.x - a.x) * m, a.z + (b.z - a.z) * m)) hi = m; else lo = m; }
+        for (let k = 0; k < 8; k++) { const m = (lo + hi) / 2; if (under(m)) hi = m; else lo = m; }
         return hi;
       }
       prev = t;
@@ -127,8 +156,8 @@ TK.world = (function () {
     }
     return best;
   }
-  const rayWorld = (a, b) => Math.min(rayObstacles(a, b), rayGround(a, b), rayTrees(a, b));
-  const rayShell = (a, b) => Math.min(rayObstacles(a, b, true), rayGround(a, b));
+  const rayWorld = (a, b, near) => Math.min(rayObstacles(a, b), rayGround(a, b, near), rayTrees(a, b));
+  const rayShell = (a, b, near) => Math.min(rayObstacles(a, b, true), rayGround(a, b, near));
   // 砲弾が通り抜けた木の家・塀を傷める（upto まで）。崩れたら瓦礫にして、通れるようにする。崩れた物を返す
   function pierce(a, b, upto) {
     const out = [];
@@ -166,7 +195,12 @@ TK.world = (function () {
     let hit = false;
     for (const o of obstacles) {
       if (o.low || o.ghost || giant && GIANT[o.kind]) continue;    // 塀は踏み倒す（crush）。欄干は hmap.push が見る
-      const k = o.kind === 'rock' || o.kind === 'rubble' ? 0.8 : 1;
+      if (o.kind === 'rock' || o.kind === 'rubble') {             // 岩と瓦礫は見た目が丸いので、楕円で押し出す（四角の角に引っかからない）
+        const ax = o.hx * 0.85 + r, az = o.hz * 0.85 + r, dx = p.x - o.x || 1e-3, dz = p.z - o.z, q = Math.hypot(dx / ax, dz / az);
+        if (q < 1) { p.x = o.x + dx / q; p.z = o.z + dz / q; hit = true; }
+        continue;
+      }
+      const k = 1;
       const cx = Math.max(o.x - o.hx * k, Math.min(p.x, o.x + o.hx * k)), cz = Math.max(o.z - o.hz * k, Math.min(p.z, o.z + o.hz * k));
       let dx = p.x - cx, dz = p.z - cz, d = Math.hypot(dx, dz);
       if (d >= r) continue;
@@ -186,22 +220,22 @@ TK.world = (function () {
     return hit;
   }
   function blocked(x, z, r) {
-    if (Math.max(Math.abs(x), Math.abs(z)) > HALF - 4 || (stage.valley && Math.abs(x) > valleyHalf(z) - r)) return true;
+    if (Math.abs(x) > (WIDE || HALF) - 4 || Math.abs(z) > HALF - 4 || (stage.valley && Math.abs(x) > valleyHalf(z) - r)) return true;
     if (hm() && TK.hmap.blocked(x, z, r)) return true;
     return obstacles.some(o => !o.low && !o.ghost && Math.abs(o.x - x) < o.hx + r && Math.abs(o.z - z) < o.hz + r);
   }
   // (x, z) にいちばん近い、戦車を置ける場所（近い順に輪を広げて探す）。車両を出すときの最後の手段
   //  ok: 追加の条件。合う場所が無ければ、建物に当たらないことを優先する
   function freeSpot(x, z, r, ok) {
-    const lim = HALF - 4 - r, fit = v => Math.max(-lim, Math.min(lim, v));
+    const lim = HALF - 4 - r, fit = v => Math.max(-lim, Math.min(lim, v)), side = (WIDE || HALF) - 4 - r, fitX = v => Math.max(-side, Math.min(side, v));
     let any = null;
     for (let d = 0; d < HALF * 2; d += 4) for (let a = 0; a < 32; a++) {
-      const px = fit(x + Math.sin(a / 16 * Math.PI) * d), pz = fit(z + Math.cos(a / 16 * Math.PI) * d);
+      const px = fitX(x + Math.sin(a / 16 * Math.PI) * d), pz = fit(z + Math.cos(a / 16 * Math.PI) * d);
       if (blocked(px, pz, r)) continue;
       if (!ok || ok(px, pz)) return [px, pz];
       if (!any) any = [px, pz];
     }
-    return any || [fit(x), fit(z)];
+    return any || [fitX(x), fit(z)];
   }
 
   // 実在の駅前: 狙った場所にいちばん近い広い道（幅8m以上）の上。置けなければ null（ほかの戦場も null）
@@ -293,7 +327,7 @@ TK.world = (function () {
     gmat.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('vec4 sampledDiffuseColor = texture2D( map, vUv );', 'vec4 sampledDiffuseColor = texture2D( map, vUv ) * ( 0.62 + 0.5 * texture2D( map, vUv * 0.137 + 0.31 ).g );'); };
     const ground = new THREE.Mesh(g, gmat);
     ground.receiveShadow = true; group.add(ground);
-    if (stage.marsh) {                                             // 湿地の水面
+    if ((stage.marsh || stage.bogs)) {                                             // 湿地の水面
       const w = new THREE.Mesh(new THREE.PlaneGeometry(HALF * 2.2, HALF * 2.2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: lin(0x46564c), roughness: 0.15, metalness: 0.2, transparent: true, opacity: 0.82 }));
       w.position.y = WATER; w.receiveShadow = true; group.add(w);
     }
@@ -453,5 +487,5 @@ TK.world = (function () {
     trees = trees.filter(t => Math.abs(t.z - z) > w + 1);
   }
 
-  return { addCover, removeCover, breakIt, clearBand, get HALF() { return HALF; }, WATER, generate, build, height, slow, onRoad, pathX, roadSpot, rayObstacles, rayGround, rayWorld, rayShell, rayTrees, pierce, pushOut, blocked, freeSpot, crush, get stage() { return stage; }, get obstacles() { return obstacles; } };
+  return { freeSpot, addCover, removeCover, breakIt, clearBand, get HALF() { return HALF; }, get WIDE() { return WIDE || HALF; }, setWide: v => { WIDE = v || 0; }, WATER, generate, build, height, slow, onRoad, pathX, roadSpot, rayObstacles, rayGround, rayWorld, rayShell, rayTrees, pierce, pushOut, blocked, freeSpot, crush, get stage() { return stage; }, get obstacles() { return obstacles; } };
 })();

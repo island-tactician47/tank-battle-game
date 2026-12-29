@@ -64,12 +64,14 @@ TK.game = (function () {
     }
   }
 
+  const husks = [], HUSK_HOLD = 30;          // 復活した後に残る焼けた車体と、撃破から残る秒数
   // ------------------------------------------------ 出来事
   // 車両の形と材質は共有なので残し、1両ごとに作った目印と焼けた材質だけ捨てる
   const wreck = new THREE.MeshStandardMaterial({ color: 0x1c1a18, roughness: 1 });
   function drop(v) { if (v.base) { v.base.geometry.dispose(); v.base.userData.mat.dispose(); } scene.remove(v.root); v.marker.geometry.dispose(); v.marker.material.dispose(); if (v.hullMat) v.hullMat.dispose(); if (v.paintMat) v.paintMat.dispose(); for (const s of [v.bar, v.name]) if (s) { s.material.map.dispose(); s.material.dispose(); } }
   function events() {
     B.on.world = () => {
+      for (const v of husks.splice(0)) drop(v);
       for (const v of views.values()) drop(v);
       views.clear(); FX.clear(); TK.missionView.detach(); TK.foeView.clear();
       TK.hmapView.restore(scene);
@@ -89,19 +91,40 @@ TK.game = (function () {
     B.on.spawn = addView;
     // 復活: 焼けた表示を作り直す（spawn・remove は通信で配られるので、ここでは使わない）
     B.on.revive = t => {
-      const v = views.get(t); if (v) { drop(v); views.delete(t); }
+      const v = views.get(t);
+      if (v) {
+        // 防衛線・侵攻戦: 復活しても、焼けた車体は決まった秒数までその場に残す（見た目だけで、当たり判定は無い）。8対8は復活（8秒）で消える
+        const keep = B.mission && (B.mission.kind === 'hold' || B.mission.kind === 'assault') ? HUSK_HOLD : 0;
+        if (v.deadAt != null && B.time - v.deadAt < keep) { v.until = v.deadAt + keep; if (v.bar) v.bar.visible = false; if (v.shield) v.shield.visible = false; husks.push(v); }
+        else drop(v);
+        views.delete(t);
+      }
       addView(t);
       if (t.isPlayer) { spectate = null; say('復活した', 'pen'); C.reset(); if (!paused) C.lock(); }      // 撃破の間に残った押しっぱなしの扱いを消す
     };
     B.on.remove = t => { const v = views.get(t); if (v) { drop(v); views.delete(t); } };
     const vol = p => Math.max(0, 1 - camera.position.distanceTo(p) / 320);
     B.on.fire = (t, pos, dir) => {
+      const sp = t.spec.sp;      // 報酬の近未来戦車: レーザーの光は beam で描く。ガトリングは機関砲と同じ小さな閃光
+      if (sp === 'laser') { A.rail((t.isPlayer ? 1 : vol(pos)) * 0.45); return; }
+      if (sp === 'plasma') { FX.plasma(pos, dir); A.rail(t.isPlayer ? 1 : vol(pos)); A.cannon((t.isPlayer ? 1 : vol(pos)) * 0.5); return; }
+      if (sp === 'gatling') { FX.muzzle(pos, dir, 0.3); if (Math.random() < 0.5) A.mg(t.isPlayer ? 1 : vol(pos)); return; }
       const big = !!t.spec.crusher || t.spec.foe === 'fort' || t.spec.foe === 'train' || t.spec.foe === 'dora' || !!TK.HE.table[t.id] && t.spec.cal >= 150;
       if (t.spec.emg) { FX.emg(pos, dir); A.rail(t.isPlayer ? 1 : vol(pos)); return; }
       if (t.spec.atgm) { FX.muzzle(pos, dir, 0.7); A.rocket(t.isPlayer ? 1 : vol(pos)); return; }
       if (t.spec.barrage || t.spec.rapid && (t.isPlayer || t.human)) { FX.muzzle(pos, dir, 0.35); A.mg(t.isPlayer ? 1 : vol(pos)); return; }
       FX.muzzle(pos, dir, (0.6 + t.spec.cal / 160) * (big ? 1.6 : 1));
       if (big) A.heavy(Math.max(0.3, vol(pos))); else A.cannon(t.isPlayer ? 1 : vol(pos) * 0.8);
+    };
+    B.on.beam = (t, from, to) => FX.beam(from, to);
+    // 報酬の近未来戦車の知らせ（自分だけ）: レーザーの過熱、ガトリングの弾倉の交換
+    B.on.special = (t, what) => { if (t.isPlayer) say(what === 'hot' ? '過熱！冷めるまで撃てない' : '弾倉を交換中', 'bounce'); };
+    // ドリルの体当たり: 火花と衝突音。自分がぶつけた・ぶつけられたときは数字も出す
+    B.on.drill = (t, o, r) => {
+      FX.impact(r.at, 'pen'); for (let i = 0; i < 3; i++) FX.impact(r.at, 'armor');
+      const v = t.isPlayer || o.isPlayer ? 1 : vol(r.at); A.clang(v); A.thud(v);
+      if (t.isPlayer) { say((r.fresh ? 'ドリル激突！ ' : 'ドリル ') + o.spec.name + ' −' + r.dmg, 'pen'); shake = Math.max(shake, r.fresh ? 0.5 : 0.15); }
+      else if (o.isPlayer) { say(t.spec.name + ' のドリルを受けた −' + r.dmg, 'pen'); shake = 0.6; hurtTimer = 1.2; hurtAng = Math.atan2(t.pos.x - o.pos.x, t.pos.z - o.pos.z); }
     };
     B.on.shipMg = from => { if (Math.random() < 0.6) FX.muzzle(from, camera.position.clone().sub(from).normalize(), 0.25); A.mg(vol(from)); };   // 大和の機銃
     B.on.subFire = (t, pos, dir) => {
@@ -167,6 +190,7 @@ TK.game = (function () {
         if (!TK.models.fixedHouse(t.id)) { v.turret.rotation.z = (Math.random() - 0.5) * 0.25; v.turret.position.y += 0.06; }
         v.gun.rotation.x = 0.12;
         v.marker.visible = false;
+        v.deadAt = B.time;
         TK.hitfx.kill(v, t);
       }
       // 図鑑: 自分の側が倒した車両。サンドボックス（好きな車両を並べられる）は数えない
@@ -389,11 +413,12 @@ TK.game = (function () {
     spg: '<path d="M2 13h16l-2 4H4zM4 9h7v4H4zM9 10l8-7 1.5 1.5-8 7z"/>',
     rocket: '<path d="M2 12h16v3H2zM3 9l11-6 3 4-11 6z"/><circle cx="5" cy="16.5" r="2"/><circle cx="15" cy="16.5" r="2"/>',
     wheel: '<path d="M3 8h11l4 4v3H2v-3zM6 5h6v3H6zM11 6h8v1.5h-8z"/><circle cx="4.5" cy="16" r="2.2"/><circle cx="10" cy="16" r="2.2"/><circle cx="15.5" cy="16" r="2.2"/>',
+    td: '<path d="M1 13h17l-2 4H3zM2 13l4-6h6l3 6zM13 9h7v2h-7z"/>',
     gun: '<path d="M3 14h12l-1.5 3h-9zM5 10h6v4H5zM10 9l9-4 .6 1.3-9 4zM10 12l9-4 .6 1.3-9 4z"/>',
     other: '<path d="M10 2l2.4 5.4 5.6.6-4.2 3.9 1.2 5.8L10 14.8 5 17.7l1.2-5.8L2 8l5.600-.6z"/>'
   };
-  const MARK_NAME = { tank: '戦車', spg: '自走砲', rocket: 'ロケット', wheel: '装輪', gun: '機関銃', other: 'その他' };
-  const markOf = t => { const s = t.spec; return s.fly || s.boomer || s.fixed || s.foe === 'boss' ? 'other' : s.arty ? (s.arty.n ? 'rocket' : 'spg') : s.rapid ? 'gun' : s.wheels ? 'wheel' : 'tank'; };
+  const MARK_NAME = { tank: '戦車', spg: '自走砲', rocket: 'ロケット', wheel: '装輪', td: '駆逐戦車', gun: '機関銃', other: 'その他' };
+  const markOf = t => { const s = t.spec; return s.fly || s.boomer || s.fixed || s.foe === 'boss' ? 'other' : s.arty ? (s.arty.n ? 'rocket' : 'spg') : s.rapid ? 'gun' : s.wheels ? 'wheel' : s.casemate || (TK.byId[t.id] && TK.byId[t.id].m.tt === 'casemate' && !s.jet) ? 'td' : 'tank'; };
   const icon = k => '<svg viewBox="0 0 20 20">' + MARK[k] + '</svg>';
   function roster() {
     const M = B.mission, on = !!(M && TK.front.KINDS[M.kind]), el = $('count');
@@ -536,7 +561,7 @@ TK.game = (function () {
     sun.position.set(t.pos.x + 60, t.pos.y + 100, t.pos.z + 35); sun.target.position.copy(t.pos);
   }
 
-  // 自分が自走砲のときの着弾点の輪（緑は撃てる、赤は車体の向きを変える必要がある）
+  // 自分が自走砲のときの着弾点の輪（緑は撃てる、赤は砲が向くまで待つ）
   let artyRing = null;
   function aimRing() {
     const p = B.player, on = running && B.state === 'fight' && p && !p.dead && p.spec.arty;
@@ -549,7 +574,7 @@ TK.game = (function () {
     artyRing.visible = true; artyRing.position.set(a.x, W.height(a.x, a.z) + 0.4, a.z);
     const nk = p.nukeLeft > 0 && p.input.he;
     artyRing.scale.setScalar(nk ? TK.NUKE.r : p.spec.arty.hr + (p.spec.arty.spread || 0));   // 斉射はばらける広さまで
-    artyRing.material.color.setHex((p.off || 0) > 0.2 ? 0xff5040 : 0x6fff8a);
+    artyRing.material.color.setHex((p.off || 0) > TK.foes.OFF ? 0xff5040 : 0x6fff8a);
   }
 
   // ------------------------------------------------ 毎フレーム
@@ -608,14 +633,29 @@ TK.game = (function () {
     }
     for (const [g, n] of mineViews) g.visible = n.live;
   }
+  // 復活直後の無敵: 車体を包む青白い膜（面と網目）。内側からは見えないので、自分の照準の邪魔にならない
+  const shieldGeo = new THREE.IcosahedronGeometry(1, 2);
+  const shieldMat = new THREE.MeshBasicMaterial({ color: 0x3fd4ff, transparent: true, opacity: 0.28, depthWrite: false, fog: false, blending: THREE.AdditiveBlending });
+  const shieldWire = new THREE.MeshBasicMaterial({ color: 0xbff2ff, transparent: true, opacity: 0.75, depthWrite: false, fog: false, wireframe: true });
+  function safeShield(t, v, on) {
+    if (on && !v.shield) {
+      v.shield = new THREE.Group(); v.shield.add(new THREE.Mesh(shieldGeo, shieldMat), new THREE.Mesh(shieldGeo, shieldWire));
+      v.shield.position.y = t.spec.H * 0.5; v.root.add(v.shield);
+    }
+    if (!v.shield) return;
+    v.shield.visible = on;
+    if (on) v.shield.scale.setScalar(t.radius * (1.25 + 0.05 * Math.sin(performance.now() / 160)));
+  }
   function syncViews(dt) {
     syncMines();
+    for (let i = husks.length - 1; i >= 0; i--) if (B.time >= husks[i].until) drop(husks.splice(i, 1)[0]);
     dustT -= dt;
     const emitDust = dustT <= 0; if (emitDust) dustT = 0.09;
     // 大人数の戦闘で重くならないように、細かい形にするのはカメラに近い8両まで
     const nearLimit = views.size > 8 ? Array.from(views.keys(), t => camera.position.distanceTo(t.pos)).sort((a, b) => a - b)[8] : Infinity;
     for (const [t, v] of views) {
-      v.root.visible = !t.hidden && !(t.safeUntil > B.time && Math.floor(performance.now() / 130) % 3 === 0);      // 隠れている待ち伏せの敵（enemy/ambush.js）。復活直後の保護中は点滅
+      v.root.visible = !t.hidden;                     // 隠れている待ち伏せの敵（enemy/ambush.js）
+      safeShield(t, v, !t.isPlayer && t.safeUntil > B.time && !t.dead && !t.hidden);      // 自分の車両は膜で前が見えにくくなるので出さない
       if (!t.cut && v.broke) { v.root.remove(v.broke); v.broke = null; }      // 修理された
       v.root.position.copy(t.pos); v.root.quaternion.copy(t.quat);
       if (t.cut && !v.broke) brokenTrack(v, t);
@@ -690,6 +730,9 @@ TK.game = (function () {
     // 弾倉式（AMX-50）: 弾倉に残っている発数を同じ場所に出す
     const clip = !guns && !p.dead && B.clipLeft(p);
     if (clip != null && clip !== false) { gd.hidden = false; gd.innerHTML = '<i class="' + (clip ? 'on' : '') + '">弾倉 ' + clip + '/' + p.spec.clip.n + '</i>'; }
+    // 報酬の近未来戦車: レーザーの熱・プラズマ砲の溜め・ガトリングの弾倉
+    const spx = !guns && !p.dead && p.spec.sp && TK.special.hud(p);
+    if (spx) { gd.hidden = false; gd.innerHTML = '<i class="' + (spx.on ? 'on' : '') + '">' + spx.text + '</i>'; }
     const msl = p.spec.atgm, flying = (msl || p.stash) && B.shells.some(s => s.from === p && s.guide), moving = (msl || flying) && Math.abs(p.v) > 0.5;      // 持ち替えても、誘導中は知らせる
     $('fireText').textContent = flying ? '誘導中' : p.reload > 0 ? p.reload.toFixed(1) : moving ? '停車' : '発射';
     // 砲が今向いている先
@@ -697,13 +740,28 @@ TK.game = (function () {
     if (!p.dead && !topAiming()) {
       const m = B.muzzlePoint(p), d = Math.max(8, m.pos.distanceTo(p.input.aim)), tm = d / p.spec.shell / (p.spec.fixShell ? Math.max(0.5, Math.hypot(m.dir.x, m.dir.z)) : 1);      // 臼砲は山なりなので、水平の距離で数える
       const end = m.pos.clone().addScaledVector(m.dir, tm * p.spec.shell); if (!msl) end.y -= 4.9 * tm * tm;
+      // 途中の地面や建物に当たるなら、当たる所に赤い印を出す（照準の先は見えていても、砲の高さからは届かない）
+      let blocked = false;
+      if (!p.spec.arty && !msl) for (let k = 1, a = m.pos; k <= 4; k++) {
+        const u = k / 4, b = m.pos.clone().addScaledVector(m.dir, tm * u * p.spec.shell); b.y -= 4.9 * tm * tm * u * u;
+        const h = W.rayShell(a, b, p.pos);
+        if (h < 1) { const at = a.clone().lerp(b, h); if (at.distanceTo(m.pos) < d - 6) { end.copy(at); blocked = true; } break; }
+        a = b;
+      }
+      g.classList.toggle('blocked', blocked);
       end.project(camera);
       g.style.display = end.z < 1 ? 'block' : 'none';
       g.style.left = (end.x * 0.5 + 0.5) * innerWidth + 'px';
       g.style.top = (-end.y * 0.5 + 0.5) * innerHeight + 'px';
-      g.classList.toggle('on', p.off < 0.02 && p.reload <= 0 && !flying && !moving);      // 緑は、狙いが定まって装填も済んだとき
+      g.classList.toggle('on', !blocked && p.off < 0.02 && p.reload <= 0 && !flying && !moving);      // 緑は、狙いが定まって装填も済んだとき
     } else g.style.display = 'none';
-    $('cross').style.display = p.dead || topAiming() ? 'none' : 'block';
+    $('cross').style.display = p.dead ? 'none' : 'block';
+    // 上から狙う視点: 十字は砲が向いている所。画面の中心の円（狙い）を後から追いかける
+    const cr = $('cross').style;
+    if (topAiming() && top) {
+      const q = TK.foes.gunPoint(p), v = new V3(q.x, W.height(q.x, q.z) + 0.4, q.z).project(camera);
+      cr.left = (v.x * 0.5 + 0.5) * innerWidth + 'px'; cr.top = (-v.y * 0.5 + 0.5) * innerHeight + 'px';
+    } else cr.left = cr.top = '';
     $('spectate').hidden = !(p.dead && B.state === 'fight');
     if (p.dead) { const text = p.down > 0 ? 'やられた。復活まで ' + Math.ceil(p.down) + ' 秒' : '撃破された。味方の戦いを観戦中', n = $('spectate').firstChild; if (n.textContent !== text) n.textContent = text; }
     if (p.dead) C.unlock();                                    // 観戦中はメニューのボタンを押せるように
@@ -718,16 +776,19 @@ TK.game = (function () {
     h.style.transform = 'translate(-50%,-50%) rotate(' + (cam.yaw - hurtAng) + 'rad)';
     drawMini(p);
   }
+  const MINI_LONG = 550;                                       // 縦長の戦場のミニマップに入る半径（m）。自陣からは敵の復活地点が外れる
   function drawMini(p) {
-    const c = mini.canvas, n = c.width, s = n / (W.HALF * 2 * 1.42), edge = W.HALF * s;      // 丸い枠の中で回しても、戦場の四隅まで入る縮尺
+    const long = W.WIDE < W.HALF;                              // 縦長の戦場は全体を出さず、自分を中心に拡大する
+    const c = mini.canvas, n = c.width, s = n / (long ? MINI_LONG * 2 : W.HALF * 2 * 1.42), edge = W.HALF * s;      // 正方形は、回しても四隅まで入る縮尺
     mini.clearRect(0, 0, n, n);
     mini.save();
     mini.translate(n / 2, n / 2); mini.rotate(cam.yaw);          // 見ている方向が上
     const X = x => -x * s, Y = z => -z * s;
+    if (long) mini.translate(-X(p.pos.x), -Y(p.pos.z));
     if (B.map) TK.hmapView.mini(mini, X, Y, s);
     mini.fillStyle = 'rgba(200,200,190,.45)';
     for (const o of W.obstacles) if (!o.ghost) mini.fillRect(X(o.x) - o.hx * s, Y(o.z) - o.hz * s, o.hx * 2 * s, o.hz * 2 * s);
-    mini.strokeStyle = 'rgba(255,211,77,.9)'; mini.lineWidth = 2; mini.strokeRect(-edge, -edge, edge * 2, edge * 2); mini.lineWidth = 1;      // 戦場の端
+    mini.strokeStyle = 'rgba(255,211,77,.9)'; mini.lineWidth = 2; mini.strokeRect(-W.WIDE * s, -edge, W.WIDE * s * 2, edge * 2); mini.lineWidth = 1;      // 戦場の端
     TK.missionMini.draw(mini, X, Y, s, cam.yaw);              // 任務の目標と範囲円（mission/mini_map.js）
     if (B.mission && B.mission.items) { mini.fillStyle = '#4dff6a'; for (const it of B.mission.items) { mini.fillRect(X(it.x) - 5, Y(it.z) - 1.5, 10, 3); mini.fillRect(X(it.x) - 1.5, Y(it.z) - 5, 3, 10); } }
     if (B.train) { mini.strokeStyle = 'rgba(70,50,40,.9)'; mini.lineWidth = 2; mini.beginPath(); mini.moveTo(-edge, Y(B.train.z)); mini.lineTo(edge, Y(B.train.z)); mini.stroke(); mini.lineWidth = 1; }
@@ -745,9 +806,10 @@ TK.game = (function () {
     }
     // 自走砲の上からの視点: 狙っている所を、自分からの線と着弾の円で出す（色は地面の円と同じ）
     if (topAiming() && top) {
-      const nk = p.nukeLeft > 0 && p.input.he, r = nk ? TK.NUKE.r : p.spec.arty.hr + (p.spec.arty.spread || 0), x = X(top.x), y = Y(top.z);
+      const nk = p.nukeLeft > 0 && p.input.he, r = nk ? TK.NUKE.r : p.spec.arty.hr + (p.spec.arty.spread || 0), x = X(top.x), y = Y(top.z), gp = TK.foes.gunPoint(p), gx = X(gp.x), gy = Y(gp.z);      // 円が狙い。白い十字は砲が向いている所で、後から追いかける
       mini.strokeStyle = 'rgba(255,255,255,.6)'; mini.beginPath(); mini.moveTo(X(p.pos.x), Y(p.pos.z)); mini.lineTo(x, y); mini.stroke();
-      mini.strokeStyle = (p.off || 0) > 0.2 ? '#ff5040' : '#6fff8a'; mini.lineWidth = 2.5; mini.beginPath(); mini.arc(x, y, Math.max(6, r * s), 0, Math.PI * 2); mini.stroke(); mini.lineWidth = 1;
+      mini.strokeStyle = (p.off || 0) > TK.foes.OFF ? '#ff5040' : '#6fff8a'; mini.lineWidth = 2.5; mini.beginPath(); mini.arc(x, y, Math.max(6, r * s), 0, Math.PI * 2); mini.stroke(); mini.lineWidth = 1;
+      mini.strokeStyle = '#fff'; mini.beginPath(); mini.moveTo(gx - 5, gy); mini.lineTo(gx + 5, gy); mini.moveTo(gx, gy - 5); mini.lineTo(gx, gy + 5); mini.stroke();
     }
     mini.restore();
   }

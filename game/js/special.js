@@ -1,0 +1,214 @@
+// 戦車戦 - モードクリアの報酬の近未来戦車4両（架空。）: 特別な武器の動きと、もらえる条件
+//  レーザー・プラズマ砲・ドリル・ガトリング砲。レールガン戦車（史実モードの報酬）と同じ扱い（proto: 店に並ばず売れない）
+//  時間あたりの威力はレールガン戦車と同じくらい（今の最強の戦車並み）にして、武器の癖で差をつける
+//  戦いの計算（combat.js）から api を受け取って呼ばれる。画面には触らない（出来事 emit で知らせる）
+window.TK = window.TK || {};
+
+TK.special = (function () {
+  const V3 = THREE.Vector3, DEG = Math.PI / 180;
+  const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+
+  // ------------------------------------------------ 数値（すべてゲーム用に決めた値）
+  //  レーザー: 1発ごとに熱 heat がたまり、毎秒 cool ずつ冷める。100 で過熱し、0 まで冷めるまで（毎秒 hotCool）撃てない
+  //   1.2秒ごとに撃ち続けると約16発（約19秒）で過熱し、約8秒止まる
+  const LASER = { heat: 12, cool: 5, hotCool: 12, range: 450 };
+  //  プラズマ砲: 押している間に full 秒で最大まで溜まり、離すと撃つ。溜めなし lo から最大 hi まで、溜めた割合でなめらかに上がる
+  //   r: 爆発の半径(m)、blast: 爆発の中心の威力（直撃の威力に対する割合。直撃した相手には入れない）
+  const PLASMA = { full: 2.4, gap: 0.2, lo: { pen: 300, dmg: 28, r: 2.5 }, hi: { pen: 1100, dmg: 84, r: 8 }, blast: 0.5 };
+  //  ドリル: 前（左右 arc 度）にいる相手にぶつかると削る。勢いよくぶつかった1回目は hit + perMs×速さ(m/秒)、
+  //   押し当てている間は every 秒ごとに grind。装甲に関係なく効く。ドリルで倒した相手は残骸を残さない
+  const DRILL = { arc: 40, hit: 24, perMs: 5, grind: 9, every: 0.5, fresh: 1.2, min: 3 };
+  //  ガトリング: 押し続けると spin 秒で回り切り、撃つ間隔が slow から fast 秒まで縮む。drum 発で弾倉の交換に swap 秒
+  //   弾かれた弾は chip の割合でだけ1削る。当たった相手は supp 秒のあいだ装填が supK 倍に遅くなる（制圧）
+  const GATLING = { slow: 0.25, fast: 0.07, spin: 1.0, drum: 300, swap: 7, chip: 0.8, supp: 1.5, supK: 0.6, spread: 0.005 };
+  const BORE = { house: 1, shack: 1, wall: 1, rubble: 1, hedge: 1, stonewall: 1, cover: 1 };      // ドリルで突き破れる物（見た目を消せるものだけ）
+
+  const base = t => TK.byId[t.id];
+  const reloadK = (t, A) => (A.aiK(t) ? A.diff().reload : 1) * (t.skill ? t.skill.reload : 1);
+  const human = t => t.isPlayer || t.human;
+  const lerp = (a, b, k) => a + (b - a) * k;
+
+  // ------------------------------------------------ 撃つ（combat.js の fire の最初に呼ぶ。undefined ならふつうの砲として撃つ）
+  function fire(t, A) {
+    const k = t.spec.sp;
+    if (k === 'laser') return laser(t, A);
+    if (k === 'plasma') return plasmaPull(t, A);
+    if (k === 'gatling') return gatling(t, A);
+    return undefined;            // ドリル戦車の小さな機関砲は、ふつうの砲
+  }
+
+  // 砲の付け根（fire と同じ所。砲身が建物にめり込んでいても、そこから先を見る）
+  const gunBase = t => new V3(0, t.p.deck + t.p.gunY, t.p.tz).applyQuaternion(t.quat).add(t.pos);
+  function aimDir(t, A, spread) {
+    const m = A.muzzlePoint(t), sp = spread * (human(t) ? 0.4 : 1);
+    m.dir.x += (A.rand() - 0.5) * sp; m.dir.y += (A.rand() - 0.5) * sp; m.dir.z += (A.rand() - 0.5) * sp;
+    m.dir.normalize();
+    return m;
+  }
+
+  // ---- レーザー: 撃った瞬間に届く（弾を作らない）
+  function laser(t, A) {
+    const B = A.B;
+    if (t.hot) { if (t.isPlayer && !(t.hotSaid > B.time)) { t.hotSaid = B.time + 1.5; A.emit('special', t, 'hot'); } return false; }
+    if (t.ai && t.heat > 100 - LASER.heat * 1.5) return false;      // AI は過熱しないように少し待つ
+    const m = aimDir(t, A, 0.003), a = gunBase(t), b = a.clone().addScaledVector(m.dir, LASER.range + a.distanceTo(m.pos));
+    A.unsafe(t);                         // 撃ったら復活直後の保護は切れる（どの武器でも）
+    const tr = A.sweep(t, a, b, true), point = a.clone().lerp(b, Math.min(1, tr.best));
+    const sh = { from: t, pos: point.clone(), vel: m.dir.clone().multiplyScalar(t.spec.shell), beam: true };
+    A.emit('fire', t, m.pos, m.dir);
+    A.emit('beam', t, m.pos, point);
+    if (tr.best <= 1) {
+      if (tr.onShip) TK.landship.applyHit(sh, tr.ship, point);
+      else if (tr.tank && !tr.tank.dead) A.applyHit(sh, tr.tank, tr.hit, point);
+      else A.emit('impact', point, tr.tank ? 'armor' : 'ground');
+      if (B.ambush && !tr.tank && !tr.onShip) TK.ambush.clear(point.x, point.z, 1.5);
+    }
+    t.heat = (t.heat || 0) + LASER.heat;
+    if (t.heat >= 100) { t.heat = 100; t.hot = true; if (t.isPlayer) { t.hotSaid = B.time + 1.5; A.emit('special', t, 'hot'); } }
+    t.reload = t.reloadMax = t.spec.reload * reloadK(t, A);
+    t.recoil = 0.2;
+    return true;
+  }
+
+  // ---- プラズマ砲: 人は押している間に溜め、離すと撃つ（tick が見る）。AI は狙いが付いて、決めた分まで溜まっていれば撃つ
+  function plasmaPull(t, A) {
+    if (t.reload > 0) return false;
+    if (t.ai) return (t.charge || 0) >= (t.want || 1) ? plasmaShot(t, A) : false;
+    t.holdAt = A.B.time;
+    return false;
+  }
+  function plasmaShot(t, A) {
+    const B = A.B, k = Math.max(0, Math.min(1, t.charge || 0)), S = base(t);
+    const pen = lerp(PLASMA.lo.pen, PLASMA.hi.pen, k) * t.spec.pen / S.pen, dmg = lerp(PLASMA.lo.dmg, PLASMA.hi.dmg, k) * t.spec.dmg / S.dmg, r = lerp(PLASMA.lo.r, PLASMA.hi.r, k);
+    const m = aimDir(t, A, 0.004);
+    A.unsafe(t);
+    B.shells.push({ pos: m.pos.clone(), vel: m.dir.clone().multiplyScalar(t.spec.shell), from: t, life: 4, alt: Object.assign({}, t.spec, { pen, dmg }), boom: { r, dmg: dmg * PLASMA.blast }, plasma: k });
+    A.emit('fire', t, m.pos, m.dir);
+    t.charge = 0; t.holdAt = -9; t.want = 0.55 + A.rand() * 0.45;      // AI の次の溜め（55〜100%）
+    t.reload = t.reloadMax = t.spec.reload * reloadK(t, A);
+    t.recoil = 0.6 + k * 0.6;
+    return true;
+  }
+  // 爆発（updateShells が、弾が何かに当たった所で呼ぶ）。直撃した相手と味方には入れない。壁の向こうには届かない
+  function boom(sh, point, direct, A) {
+    const b = sh.boom, from = sh.from, B = A.B;
+    A.emit('burst', from, point.clone(), b.r);
+    if (B.ambush) TK.ambush.clear(point.x, point.z, b.r);
+    if (B.state !== 'fight') return;
+    const origin = point.clone().addScaledVector(sh.vel.clone().normalize(), -0.5); origin.y += 0.6;
+    for (const o of B.tanks.slice()) {
+      if (o.dead || o.gone || o === direct || o.team === from.team || o.spec.weak) continue;
+      const d = A.boxDist(o, point);
+      if (d <= b.r && A.reaches(origin, o)) A.damage(o, from, b.dmg * (1 - 0.5 * d / b.r));
+    }
+  }
+
+  // ---- ガトリング: 1発ずつ小さな弾を出す（押している間、装填が済むたびに呼ばれる）
+  function gatling(t, A) {
+    const B = A.B;
+    if (t.reload > 0) return false;
+    if (t.drum === undefined) t.drum = GATLING.drum;
+    t.gatAt = B.time; A.unsafe(t);
+    const m = aimDir(t, A, GATLING.spread), S = base(t);
+    B.shells.push({ pos: m.pos.clone(), vel: m.dir.clone().multiplyScalar(t.spec.shell), from: t, life: 3,
+      sec: Object.assign({}, t.spec, { dmg: S.rapid.dmg * t.spec.dmg / S.dmg }), chip: GATLING.chip, supp: GATLING.supp });
+    A.emit('fire', t, m.pos, m.dir);
+    t.recoil = 0.15;
+    if (--t.drum <= 0) { t.drum = GATLING.drum; t.spin = 0; t.reload = t.reloadMax = GATLING.swap * reloadK(t, A); if (t.isPlayer) A.emit('special', t, 'swap'); }
+    else t.reload = t.reloadMax = lerp(GATLING.slow, GATLING.fast, t.spin || 0) * t.spec.reload / S.reload * reloadK(t, A);
+    return true;
+  }
+
+  // ------------------------------------------------ 毎コマ（戦っている間だけ。ホストと1人遊びで呼ぶ）
+  function tick(t, dt, A) {
+    const k = t.spec.sp, B = A.B;
+    if (k === 'laser') {
+      t.heat = Math.max(0, (t.heat || 0) - dt * (t.hot ? LASER.hotCool : LASER.cool));
+      if (t.hot && t.heat <= 0) t.hot = false;
+      t.spv = Math.round(t.heat) + (t.hot ? 1000 : 0);
+    } else if (k === 'plasma') {
+      if (t.reload > 0) t.charge = 0;
+      else if (t.ai) t.charge = Math.min(1, (t.charge || 0) + dt / PLASMA.full);      // AI は装填が済めば溜め始め、決めた分で撃つ
+      else if (B.time - (t.holdAt === undefined ? -9 : t.holdAt) < PLASMA.gap) t.charge = Math.min(1, (t.charge || 0) + dt / PLASMA.full);
+      else if (t.charge > 0) plasmaShot(t, A);                                         // 離したら撃つ
+      t.spv = Math.round((t.charge || 0) * 100);
+    } else if (k === 'gatling') {
+      if (t.drum === undefined) t.drum = GATLING.drum;
+      const firing = B.time - (t.gatAt === undefined ? -9 : t.gatAt) < GATLING.slow + 0.1;
+      t.spin = Math.max(0, Math.min(1, (t.spin || 0) + dt / GATLING.spin * (firing ? 1 : -1.5)));
+      t.spv = t.drum;
+    }
+  }
+  // 制圧: 装填の進む速さ（combat.js の step）
+  const reloadRate = (t, now) => t.supp > now ? GATLING.supK : 1;
+
+  // ------------------------------------------------ ドリル
+  // drive で、ドリル戦車が相手に触れたとき（押し返す前）に呼ぶ。o は生きた戦車か残骸
+  function ram(t, o, A) {
+    const B = A.B;
+    if (B.net && B.net.guest || o.gone || o.spec.fly) return;
+    const ang = Math.abs(wrap(Math.atan2(o.pos.x - t.pos.x, o.pos.z - t.pos.z) - t.heading));
+    if (ang > DRILL.arc * DEG) return;                                                 // 前のドリルだけで削る
+    if (o.dead) { if (!(o.down > 0) && !keep(o, B) && t.v > 1) { o.gone = true; A.emit('remove', o); } return; }      // 残骸は削って片付ける
+    if (o.team === t.team || B.state !== 'fight' || o.spec.boomer) return;
+    if (B.time - (o.drillAt === undefined ? -9 : o.drillAt) < DRILL.every) return;
+    if (t.v < 0.5 && !(t.input.throttle > 0.2)) return;                               // 前へ押しているときだけ
+    const fresh = B.time - (o.drillAt === undefined ? -9 : o.drillAt) > DRILL.fresh && t.v >= DRILL.min;
+    let dmg = (fresh ? DRILL.hit + DRILL.perMs * t.v : DRILL.grind) * t.spec.dmg / base(t).dmg;
+    if (A.aiK(t)) dmg *= A.diff().dmg;
+    o.drillAt = B.time; A.unsafe(t);
+    const at = o.pos.clone().lerp(t.pos, 0.5); at.y += 1.2;
+    A.blast(o, t, dmg, true);
+    A.emit('drill', t, o, { at, dmg: Math.round(dmg), fresh });      // 命中の知らせ（hit）の後に出して、画面の文字をドリルの方にする
+    if (o.dead && !(o.down > 0) && !keep(o, B)) { o.gone = true; A.emit('remove', o); }      // ドリルで倒した相手は残骸を残さない
+  }
+  // 片付けない物: 人の戦車・自分・隊長（観戦と復活のため）、司令部・要塞・列車（任務の判定に使う）
+  const keep = (o, B) => o.human || o.isPlayer || o === B.player || o === B.lead || o.core !== undefined || o.spec.fixed || o.spec.rail || o.spec.weak;
+  // drive で、押し出す前に呼ぶ: 前にある家・塀などを突き破る
+  function bore(t, A) {
+    if (t.v < 1.5) return;
+    const W = A.W, f = t.spec.L * 0.5 + 0.6, x = t.pos.x + Math.sin(t.heading) * f, z = t.pos.z + Math.cos(t.heading) * f, r = t.spec.W * 0.5;
+    for (const o of W.obstacles.slice()) {
+      if (!BORE[o.kind] || o.low || (!o.mesh && o.kind !== 'cover')) continue;
+      if (Math.abs(o.x - x) < o.hx + r && Math.abs(o.z - z) < o.hz + r) { if (o.kind === 'cover') W.removeCover(o); else W.breakIt(o); A.emit('impact', new V3(x, t.pos.y + 1.2, z), 'ground'); }
+    }
+  }
+  // AI: 見えていて近い相手には、まっすぐ突っ込む（火炎放射の chargeAI と同じ条件で、止まらずに押し当てる）
+  function drillAI(t, A) {
+    const o = t.ai.target, inp = t.input, B = A.B;
+    if (!o || o.dead || o.spec.fly || o.spec.weak || o.spec.boomer || t.unit || t.convoy || t.stay || (B.order === 'hold' && t.hold)) return;
+    if (t.ai.back > 0 || (t.amb && !t.amb.free) || (t.squad && t.hp < t.spec.hp * 0.35)) return;
+    const d = t.pos.distanceTo(o.pos);
+    if (d > 160 || !A.canSee(t, o)) return;
+    const dh = wrap(Math.atan2(o.pos.x - t.pos.x, o.pos.z - t.pos.z) - t.heading);
+    inp.steer = Math.max(-1, Math.min(1, -dh * 2.2));
+    inp.throttle = Math.abs(dh) > 1.2 && d > 20 ? 0.2 : 1;
+    t.ai.stuck = 0;
+    if (TK.foes.dodge) TK.foes.dodge(t, B);
+  }
+
+  // ------------------------------------------------ 画面の表示用（自分の戦車の武器の様子。通信のゲストは写しの spv から）
+  function hud(t) {
+    const k = t.spec.sp, v = t.spv || 0;
+    if (k === 'laser') return v >= 1000 ? { text: '過熱 冷却中 ' + (v - 1000) + '%', on: false } : { text: '熱 ' + v + '%', on: v < 70 };
+    if (k === 'plasma') return { text: 'チャージ ' + v + '%', on: v >= 100 };
+    if (k === 'gatling') return { text: '弾倉 ' + v + '/' + GATLING.drum, on: t.reload <= 0 };
+    return null;
+  }
+
+  // ------------------------------------------------ もらえる条件
+  //  8対8の4モードに1両ずつ: 8対8の共通の達人ゲージが GAUGE 以上の戦いで、そのモードに勝つ
+  const GAUGE = 400;
+  const MODE = { dm: 'drill', zone: 'gatling', beacon: 'laser', core: 'plasma' };
+  const NAME = { dm: 'デスマッチ', zone: '陣取り戦', beacon: 'ビーコン戦', core: '司令部戦' };
+  const IDS = ['laser', 'plasma', 'drill', 'gatling'];
+  const HOW = Object.fromEntries(Object.entries(MODE).map(([m, id]) => [id, '迎撃戦の8対8で、達人ゲージ' + GAUGE + '以上の' + NAME[m] + 'に勝つ']));
+  // 8対8の後（siege.js の frontFinish）。level は戦ったときのゲージ
+  function claimWin(mode, level, win) {
+    const st = TK.campaign.state(), id = MODE[mode];
+    if (!id || !win || level < GAUGE || st.garage.some(g => g.id === id)) return null;
+    st.garage.push({ uid: 'g' + st.next++, id }); TK.campaign.save(); return id;
+  }
+
+  return { fire, tick, boom, ram, bore, drillAI, hud, reloadRate, claimWin, IDS, HOW, GAUGE, MODE, LASER, PLASMA, DRILL, GATLING };
+})();

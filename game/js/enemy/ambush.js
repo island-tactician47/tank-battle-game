@@ -32,7 +32,15 @@ TK.ambush = (function () {
   }
 
   function start(b, opt, a) {
-    B = b; api = a; B.ambush = null;
+    B = b; api = a; B.ambush = null; A = null;
+    // 8対8の地雷原の地図: 決まった場所に置く（通信の相手の側でも同じになる）。敵味方どちらが踏んでも効く
+    if (B.versus && B.mission && B.mission.mines) {
+      const fields = B.mission.mines.map(([x, z, r, count]) => ({ x, z, r, known: true, mines: Array.from({ length: count }, (_, k) => {
+        const d = r * Math.sqrt((k + 0.5) / count), u = k * 2.39996; return { x: x + Math.sin(u) * d, z: z + Math.cos(u) * d, live: true }; }) }));
+      A = B.ambush = { units: [], fields, quietAt: 0, out: true, both: true, left: -1, clearAt: 8 };
+      TK.nav.hazard(fields);
+      return;
+    }
     if (!wanted(opt)) return;
     const W = TK.world, rand = api.rand, era = TK.byId[opt.tank].era;
     A = B.ambush = { units: [], fields: [], quietAt: 0, out: false };
@@ -67,9 +75,28 @@ TK.ambush = (function () {
   // 自由になる（隠れるのをやめて普通の敵に戻る）
   function free(t) { t.amb.free = true; t.dorm = false; t.hidden = false; t.home = null; }
 
+  // 8対8の地雷原: 車両ごとに「危険を承知で突っ切るか」を決め、自走砲は性格に応じて撃って道を開ける
+  function versus() {
+    const P = B.mission.persona && TK.PERSONAS[B.mission.persona];
+    for (const t of B.tanks) {
+      if (t.core !== undefined || !t.ai) continue;
+      if (t.risky === undefined) { t.risky = api.rand() < (t.team && P ? P.risk[0] : 0.15); t.clearer = api.rand() < (t.team && P ? P.clear[0] : 0.2); }
+    }
+    let live = 0;
+    for (const f of A.fields) for (const m of f.mines) if (m.live) live++;
+    if (live !== A.left) { A.left = live; TK.nav.hazard(A.fields); }                  // 地雷が減ったら、通れる所を作り直す
+    if (B.time < A.clearAt || B.net && B.net.guest) return;
+    A.clearAt = B.time + 2;
+    for (const t of B.tanks) {
+      if (t.dead || !t.ai || !t.spec.arty || !t.clearer || t.isPlayer || t.human || t.reload > 0 || B.time < (t.clearNext || 0)) continue;
+      let best = null, bd = t.spec.arty.max - 2;      // 撃てる距離にある地雷のうち、いちばん近いもの
+      for (const f of A.fields) for (const m of f.mines) { const d = Math.hypot(m.x - t.pos.x, m.z - t.pos.z); if (m.live && d < bd && d > t.spec.arty.min + 2) { bd = d; best = m; } }
+      if (best) { t.clearNext = B.time + 30; t.clearing = { x: best.x, z: best.z, until: B.time + 8 }; }      // 砲を向けてから撃つ（combat.js）
+    }
+  }
   function update(dt) {
     if (!B || !A || B.ambush !== A || B.state !== 'fight') return;
-    const mine = B.tanks.filter(t => t.team === 0 && !t.dead);
+    const mine = B.tanks.filter(t => (t.team === 0 || A.both) && !t.dead && t.core === undefined && !t.spec.fly);
     if (B.shells.some(s => !(s.from && s.from.spec.fly)) || B.arty.length) A.quietAt = B.time;
     // 地雷
     for (const f of A.fields) for (const m of f.mines) {
@@ -79,9 +106,11 @@ TK.ambush = (function () {
       m.live = false; f.known = true; t.v = 0;
       const at = new THREE.Vector3(m.x, TK.world.height(m.x, m.z), m.z);
       api.emit('impact', at, 'ground'); api.emit('impact', at.clone().setY(at.y + 1), 'pen');
-      api.blast(t, { spec: { name: '地雷' }, pos: at, team: 1, isPlayer: false }, t.spec.hp * MINE_DMG, true);
-      if (t.isPlayer) api.emit('objective', '地雷を踏んだ！　地雷原（赤い円）を避けろ');
+      api.blast(t, { spec: { name: '地雷' }, pos: at, team: 1 - t.team, isPlayer: false }, t.spec.hp * MINE_DMG, true);
+      if (t.isPlayer && !B.net) api.emit('objective', '地雷を踏んだ！　地雷原（赤い円）を避けろ');
+      else if (B.net && (t.isPlayer || t.human)) api.emit('objective', '味方が地雷を踏んだ　赤い円が地雷原');      // 通信プレイは全員に届く
     }
+    if (A.both) return versus();
     // 待ち伏せの敵
     let left = 0;
     for (const t of B.tanks) if (t.team === 1 && !t.dead && !t.spec.rail && !t.spec.fly) left++;

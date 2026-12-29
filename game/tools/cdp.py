@@ -2,7 +2,7 @@
 import asyncio, base64, json, os, pathlib, shutil, subprocess, tempfile, urllib.request
 import websockets
 
-EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
+EDGE = os.environ.get('TK_BROWSER') or r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
@@ -14,7 +14,7 @@ class Page:
         self.profile = tempfile.mkdtemp(prefix="tankcdp")
         self.proc = subprocess.Popen([EDGE, "--headless=new", f"--remote-debugging-port={self.port}",
                                       f"--user-data-dir={self.profile}", "--use-angle=swiftshader", "--enable-unsafe-swiftshader",
-                                      "--allow-file-access-from-files", "--mute-audio", "about:blank"],
+                                      "--allow-file-access-from-files", "--mute-audio", *os.environ.get('TK_ARGS', '').split(), "about:blank"],
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         for _ in range(100):
             try:

@@ -62,7 +62,7 @@ TK.smartAI = (function () {
       const c = cover(t, o, W, hurt ? 60 : 14);
       if (c) { ai.goal.set(c.x, 0, c.z); ai.cover = c; }
     }
-    ai.goal.x = Math.max(-W.HALF + 8, Math.min(W.HALF - 8, ai.goal.x)); ai.goal.z = Math.max(-W.HALF + 8, Math.min(W.HALF - 8, ai.goal.z));
+    ai.goal.x = Math.max(-W.WIDE + 8, Math.min(W.WIDE - 8, ai.goal.x)); ai.goal.z = Math.max(-W.HALF + 8, Math.min(W.HALF - 8, ai.goal.z));
   }
   // 近くの高い遮蔽物の、相手から見て裏側
   function cover(t, o, W, far) {
@@ -89,5 +89,15 @@ TK.smartAI = (function () {
   // 3 止まって向き合うときの車体の向き（正面から少し傾ける）。陰に隠れている間はそのまま
   const angle = t => t.ai.cover || !has(t, 'angle') ? 0 : t.ai.side * ANGLE;
 
-  return { init, foesSmart, pref, goal, aim, angle, START, UNLOCK, SKILLS, has, faceTo, canPen, cover };
+  // 8人戦（陣取り・ビーコン・司令部・デスマッチ）だけで効く1両ごとの改良。ADOPT は採用した案。敵はゲージ300から（低いゲージの敵は強くしない）
+  //  比べるとき（ai-loop/ab.py）は TK.unitAB = { test: 案, side: 入れる陣営 } で、試す1つだけ陣営ごとに切り替える
+  const ADOPT = new Set([]);      // 試した案（2026-12-29: counter・scatter）はどれも採用の判定が出なかった。中身は ai-loop/results/log.md
+  function unit(t, B, key) {
+    const M = B.mission;
+    if (!M || !TK.front || !TK.front.duel(M.kind) || t.team === 1 && (M.g || 0) < 300) return false;
+    const ab = TK.unitAB;
+    return ab && ab.test === key ? t.team === ab.side : ADOPT.has(key);
+  }
+
+  return { unit, ADOPT, init, foesSmart, pref, goal, aim, angle, START, UNLOCK, SKILLS, has, faceTo, canPen, cover };
 })();

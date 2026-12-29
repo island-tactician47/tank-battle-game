@@ -1,4 +1,4 @@
-// 戦車戦 - 特別な敵の予告の絵。自走砲の飛んでくる砲弾（落ちる所の印は出さない）と、装甲列車の線路
+// 戦車戦 - 特別な敵の予告の絵。自走砲の飛んでくる砲弾と、装甲列車の線路。落ちる所と狙いの印は8対8だけ出す（ほかは出さない。）
 window.TK = window.TK || {};
 
 TK.foeView = (function () {
@@ -41,14 +41,56 @@ TK.foeView = (function () {
     return g;
   }
   function dropRails() { scene.remove(rails); for (const c of rails.children) { c.material.dispose(); c.dispose(); } rails.children[0].geometry.dispose(); rails = null; }
+  // ---- 8対8の敵の着弾地点。斉射は、まとめて1つの円にする
+  const marks = new Map(), SEG = 48;
+  function threats(B) {
+    const out = new Map();
+    // 8対8: 敵の自走砲・ロケット砲の狙いは、撃つ前から常に出す（橙。aim）
+    if (B.versus) for (const m of TK.foes.aims(B)) if (m.t.team !== (B.player ? B.player.team : 0)) out.set(m.t, { x: m.x, z: m.z, r: m.r, aim: true });
+    if (B.versus) for (const s of B.arty) {
+      if ((s.from ? s.from.team : s.team) === (B.player ? B.player.team : 0)) continue;
+      const c = s.salvo || s;
+      out.set(c, c);
+    }
+    return out;
+  }
+  // 地面の起伏に沿わせた帯の輪
+  function place(m, c) {
+    const key = c.x.toFixed(1) + ',' + c.z.toFixed(1) + ',' + c.r;
+    if (m.userData.key === key) return;                  // 動いていなければ作り直さない
+    m.userData.key = key;
+    const a = m.geometry.attributes.position;
+    for (let i = 0, n = 0; i <= SEG; i++) {
+      const q = i / SEG * Math.PI * 2;
+      for (const r of [c.r, c.r - 0.9]) { const x = c.x + Math.sin(q) * r, z = c.z + Math.cos(q) * r; a.setXYZ(n++, x, TK.world.height(x, z) + 0.35, z); }
+    }
+    a.needsUpdate = true;
+  }
+  function ringMesh(c) {
+    const idx = [];
+    for (let i = 0; i < SEG; i++) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 2, k + 1, k + 3); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array((SEG + 1) * 6), 3)); g.setIndex(idx);
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: c.aim ? 0xff9a20 : 0xff3020, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false, fog: false }));
+    m.frustumCulled = false;                             // 動かすので、最初の範囲で切り捨てない
+    return m;
+  }
+  function dropMark(m) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); }
+  function mark(B) {
+    const now = threats(B);
+    for (const [k, c] of now) { let m = marks.get(k); if (!m) { m = ringMesh(c); marks.set(k, m); scene.add(m); } place(m, c); }
+    for (const [k, m] of marks) if (!now.has(k)) { dropMark(m); marks.delete(k); }
+  }
   function clear() {
     if (!scene) return;
+    for (const m of marks.values()) dropMark(m);
+    marks.clear();
     for (const v of shots.values()) dropShot(v);
     if (rails) dropRails();
     shots.clear();
   }
   function update(sc, B) {
     scene = sc;
+    mark(B);
     if (B.train && !rails) { rails = layRails(B.train.z); scene.add(rails); }
     for (const s of B.arty) {
       if (s.t < 0) continue;
@@ -88,5 +130,5 @@ TK.foeView = (function () {
     if (big(s)) FX.burst(p, s.r); else FX.explode(p.clone());      // カールや 240mm は爆風の半径に合わせて大きく
     for (let i = 0; i < 6; i++) FX.impact(p.clone().add(new V3((Math.random() - 0.5) * s.r, 0.2, (Math.random() - 0.5) * s.r)), 'ground');
   }
-  return { update, clear, boom, big, launch, rocket, point };
+  return { update, clear, threats, boom, big, launch, rocket, point };
 })();

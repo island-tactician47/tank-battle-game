@@ -7,7 +7,7 @@ TK.net = TK.net || {};
 TK.net.session = (function () {
   const L = TK.net.link, C = TK.net.codec, V3 = THREE.Vector3;
   const SNAP_SEC = 0.05, INPUT_SEC = 1 / 30, LOST_SEC = 3, HOST_LOST_SEC = 6, MAX_PLAYERS = 8;
-  const RELAY = ['spawn', 'remove', 'fire', 'impact', 'hit', 'kill', 'wave', 'cleared', 'objective', 'artyFire', 'artyBoom', 'atgm', 'burst', 'flame', 'jet', 'subFire', 'blast', 'ram', 'shipHit', 'shipMg', 'sunk', 'revive'];
+  const RELAY = ['spawn', 'remove', 'fire', 'impact', 'hit', 'kill', 'wave', 'cleared', 'objective', 'artyFire', 'artyBoom', 'atgm', 'burst', 'flame', 'jet', 'subFire', 'blast', 'ram', 'shipHit', 'shipMg', 'sunk', 'revive', 'beam', 'drill', 'special'];
   const S = { role: null, room: '', link: null, me: '', host: '', players: [], setup: null, inGame: false, opt: null, on: {} };
   const tell = (name, a) => { if (S.on[name]) S.on[name](a); };
   let helloTimer = 0;
@@ -64,7 +64,7 @@ TK.net.session = (function () {
   }
   const cleanCamo = c => typeof c === 'string' && TK.camo.get(c) ? c : null;
   // 防衛線・侵攻戦に連れて行く自分の仲間（3両まで）
-  const cleanAI = list => (Array.isArray(list) ? list : []).slice(0, 3).filter(a => a && Object.prototype.hasOwnProperty.call(TK.byId, a.id) && a.id !== 'hq' && !['fly', 'boomer', 'fixed', 'naval', 'rail'].some(k => TK.byId[a.id][k]))
+  const cleanAI = list => (Array.isArray(list) ? list : []).slice(0, 3).filter(a => a && Object.prototype.hasOwnProperty.call(TK.byId, a.id) && a.id !== 'hq' && TK.campaign.aiCanRide(a.id) && !['fly', 'boomer', 'fixed', 'naval', 'rail'].some(k => TK.byId[a.id][k]))
     .map(a => ({ id: a.id, mod: cleanMod(a.mod), camo: cleanCamo(a.camo), level: Math.max(1, Math.min(TK.CAMPAIGN.MAX_LEVEL || 30, Math.floor(Number(a.level)) || 1)) }));
   function hostMsg(m) {
     const p = S.players.find(x => x.peer === m.from);
@@ -289,7 +289,8 @@ TK.net.session = (function () {
       if (t.stash) { TK.combat.setWeapon(t, !!(r[13] & 64)); if (t.mslLeft !== undefined) t.mslLeft = (r[13] >> 7) & 7; }      // 使っている武器と、ミサイルの残り
       t.reload = r[14]; t.recoil = r[15]; t.kills = r[18];
       if (t.subs && r[21]) { t.subs.forEach((m, i) => { m.ty = r[21][i * 3]; m.pitch = r[21][i * 3 + 1]; m.reload = r[21][i * 3 + 2]; }); t.mainReload = r[22]; }      // 副砲の向きと装填
-      if (t.spec.clip) { t.clip = r[t.subs ? 23 : 21]; t.reloadMax = t.clip > 0 ? t.spec.clip.gap : t.spec.reload; }      // 弾倉式の残りの発数（装填の輪は弾倉の中なら短い間隔で描く）
+      if (t.spec.clip) { t.clip = r[t.subs ? 23 : 21]; t.reloadMax = t.clip > 0 ? t.spec.clip.gap : t.spec.reload; }
+      if (t.spec.sp) t.spv = r[(t.subs ? 23 : 21) + (t.spec.clip ? 1 : 0)] || 0;      // 報酬の近未来戦車の武器の様子（熱・溜め・弾倉の残り）      // 弾倉式の残りの発数（装填の輪は弾倉の中なら短い間隔で描く）
       if (t === B.player && !t.dead && m.ack && m.ack[S.me]) { serverMine = { r, ack: m.ack[S.me] }; if (t.hist) t.hist.length = 0; continue; }
       t.v = r[11]; t.trackL = r[16]; t.trackR = r[17]; t.off = r[19];
       (t.hist || (t.hist = [])).push({ at: clock, r });
@@ -312,11 +313,15 @@ TK.net.session = (function () {
     live.clear();
     for (const a of m.ar) {
       let o = arty.get(a[0]);
-      if (!o) { o = {}; arty.set(a[0], o); if (a[8]) o.salvo = salvos.get(a[8]) || salvos.set(a[8], { x: a[1], z: a[2], r: a[9] }).get(a[8]); }
-      Object.assign(o, { x: a[1], z: a[2], t: a[3], dur: a[4], sx: a[5], sy: a[6], sz: a[7], r: a[9] }); live.add(a[0]);
+      if (!o) { o = {}; arty.set(a[0], o); if (a[8]) o.salvo = salvos.get(a[8]) || salvos.set(a[8], a[11] ? { x: a[11][0], z: a[11][1], r: a[11][2] } : { x: a[1], z: a[2], r: a[9] }).get(a[8]); }
+      Object.assign(o, { x: a[1], z: a[2], t: a[3], dur: a[4], sx: a[5], sy: a[6], sz: a[7], r: a[9], team: a[10] }); live.add(a[0]);
     }
     for (const k of arty.keys()) if (!live.has(k)) arty.delete(k);
     B.arty = Array.from(arty.values());
+    if (m.am) {
+      for (const t of B.tanks) t.netAim = null;
+      for (const [nid, x, z, r] of m.am) { const t = tankOf(nid); if (t) t.netAim = { x: Number(x), z: Number(z), r: Number(r) }; }
+    }
     for (const i of m.br) if (!broke.has(i) && obs0[i]) { broke.add(i); const o = obs0[i]; if (o.kind === 'cover') TK.world.removeCover(o); else TK.world.breakIt(o); }
     const st = m.st;
     if (st.lv != null) { B.lives = Number(st.lv) || 0; const dn = new Map(st.dn); for (const t of B.tanks) t.down = Number(dn.get(t.nid)) || 0; }
@@ -325,7 +330,7 @@ TK.net.session = (function () {
     if (B.player) B.kills = B.player.kills || 0;
     if (st.s !== 'fight' && B.state === 'fight') {
       B.winner = st.w; B.reason = st.r;
-      for (const [nid, d] of st.dl || []) { const t = tankOf(nid); if (t) t.dealt = Number(d) || 0; }
+      for (const [nid, d, m] of st.dl || []) { const t = tankOf(nid); if (t) { t.dealt = Number(d) || 0; t.merit = Number(m) || 0; } }
       if (B.mission && st.mw != null) B.mission.wave = Number(st.mw) || 0;
       B.state = S.opt && S.opt.vs ? (st.w === myReal ? 'win' : 'lose') : st.s;
       if (B.on.end) B.on.end(B.state);

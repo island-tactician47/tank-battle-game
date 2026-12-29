@@ -25,10 +25,10 @@ TK.front = (function () {
   };
   const DM = { limit: 480 };
   // 8人戦の共通の規則: 復活直後の保護の秒数、敵の本拠地（半分の幅の base より奥）には入れない、切れた履帯は repair 秒で直る
-  const SAFE = 5, BASE = 0.78, REPAIR = 20;
+  const SAFE = 5, BASE = 0.78, REPAIR = 20, WRECK = 30;      // WRECK: 防衛線・侵攻戦の残骸が残る秒数
   // at は司令部の位置（半分の幅を1）。shieldSec は両軍の平均の火力の何秒分をシールドにするか。open は撃てる秒数、grace は割れた直後の無効時間
   // arty は曲射の倍率、cap は1発で司令部に入る量の上限（シールドに対する割合）
-  const CORE = { at: 0.5, shieldSec: 11, open: 20, grace: 1, arty: 1.2, cap: 0.15, rest: 8, heal: 0.03 };      // rest 秒撃たれなければ、シールドは毎秒 heal（量との比）ずつ戻る
+  const CORE = { at: 0.5, shieldSec: 6, open: 20, grace: 1, arty: 1.2, cap: 0.15, rest: 12, heal: 0.015 };      // rest 秒撃たれなければ、シールドは毎秒 heal（量との比）ずつ戻る
   // ゴールは自分の出撃位置（0.84）より手前。carry は運んでいる車両の速さ、back は放置されたビーコンが中央へ戻る秒数
   const BEACON = { goal: 0.7, goalR: 16, pickR: 9, carry: 0.55, back: 20, open: 25 };
   const ZONE = { r: 26, take: 12, keep: 150, limit: 600, base: 0.84, revive: 8, kill: 10, half: 220 };
@@ -40,7 +40,9 @@ TK.front = (function () {
 
   let B = null, api = null, M = null;
   const duel = kind => kind === 'zone' || kind === 'beacon' || kind === 'core' || kind === 'dm';          // 8対8の戦い
-  const halfFor = kind => kind === 'hold' ? HOLD.half : kind === 'assault' ? ASSAULT.half : ZONE.half;
+  const mapsOf = kind => kind === 'beacon' ? TK.BEACON_MAPS : kind === 'core' ? TK.CORE_MAPS : TK.ZONE_MAPS;
+  const halfFor = (kind, opt) => kind === 'hold' ? HOLD.half : kind === 'assault' ? ASSAULT.half
+    : (mapsOf(kind).find(m => opt && opt.front && m.id === opt.front.map) || {}).half || ZONE.half;
   const friends = () => B.tanks.filter(t => t.team === 0);
   const foes = () => B.tanks.filter(t => t.team === 1 && !t.hq);
   const pick = list => list[Math.floor(api.rand() * list.length)];
@@ -54,7 +56,7 @@ TK.front = (function () {
 
   function spawn(id, x, z, heading) {
     const W = TK.world, H = W.HALF - 12, r = Math.max(4, TK.byId[id].L ? TK.byId[id].L / 2 : 4);
-    let px = clamp(x, -H, H), pz = clamp(z, -H, H);
+    let px = clamp(x, -(W.WIDE - 12), W.WIDE - 12), pz = clamp(z, -H, H);
     if (W.blocked(px, pz, r)) [px, pz] = W.freeSpot(px, pz, r, (a, b) => !B.tanks.some(o => Math.hypot(o.pos.x - a, o.pos.z - b) < r + o.radius));
     const t = api.spawnAt(id, 1, px, pz, heading);
     if (id === 'musashi_e') { const b = TK.siege.bossStats(M.g); t.spec = Object.assign({}, t.spec, b); t.hp = b.hp; t.reloadMax = b.reload; }
@@ -108,25 +110,37 @@ TK.front = (function () {
       TK.tactics.start(B, M, M.gz, null, api.rand);
       wave();
     } else if (duel(M.kind)) {
-      const maps = M.kind === 'beacon' ? TK.BEACON_MAPS : M.kind === 'core' ? TK.CORE_MAPS : TK.ZONE_MAPS, map = maps.find(m => m.id === opt.front.map) || maps[0], H = TK.world.HALF;
-      B.endless = true; B.lives = 0; M.map = map.name;
+      const maps = mapsOf(M.kind), map = maps.find(m => m.id === opt.front.map) || maps[0], H = TK.world.HALF;
+      TK.world.setWide(map.wide);
+      M.persona = opt.front.lineup.persona;
+      M.mines = map.mines && [].concat(...[1, -1].map(s => map.mines.map(([x, z, r, count]) => [s * x * TK.world.WIDE, s * z * H, r, count])));
+      const X = TK.world.WIDE;
+      if (map.wide) for (const x of [-X - 3, X + 3]) for (let z = -H; z < H; z += 20) block(x, z + 10, 3, 10, 7);      // 縦長の戦場の横の壁
+      B.endless = true; B.lives = 0; M.map = map.name; M.choke = !!map.choke;
       for (const [x0, z0, x1, z1, thick] of map.walls) for (const s of [1, -1]) {
-        const flat = z0 === z1, len = Math.abs(flat ? x1 - x0 : z1 - z0) * H, k = Math.max(1, Math.ceil(len / 16)), wide = thick ? thick * H / 2 : 2.5;
+        const flat = z0 === z1, len = Math.abs(flat ? x1 - x0 : z1 - z0) * (flat ? X : H), k = Math.max(1, Math.ceil(len / 16)), wide = thick ? thick * H / 2 : 2.5;
         for (let i = 0; i < k; i++) {
           const u = (i + 0.5) / k;
-          block(s * (x0 + (x1 - x0) * u) * H, s * (z0 + (z1 - z0) * u) * H, flat ? len / k / 2 : wide, flat ? wide : len / k / 2, 5);
+          block(s * (x0 + (x1 - x0) * u) * X, s * (z0 + (z1 - z0) * u) * H, flat ? len / k / 2 : wide, flat ? wide : len / k / 2, 5);
         }
       }
-      TK.nav.build();
+      if (map.river) {                               // 川: 橋のほかは通れない（弾と視線は通る）。水面は mission_view が描く
+        const R = map.river, edges = [-X].concat(...R.bridges.map(x => [x - R.bw, x + R.bw]), X);
+        for (let e = 0; e < edges.length; e += 2) if (edges[e + 1] - edges[e] > 1) TK.world.addCover({ x: (edges[e] + edges[e + 1]) / 2, z: 0, hx: (edges[e + 1] - edges[e]) / 2, hz: R.half - 2, h: 0.1, moveOnly: true });
+        M.river = R; M.riverX = edges;
+      }
+      TK.nav.build(...(map.nav || []));      // 路地のある街は、道を探す格子を細かく
+      const bogs = TK.STAGES[map.id] && TK.STAGES[map.id].bogs;
+      if (bogs) TK.nav.hazard([].concat(...[1, -1].map(s => bogs.map(([x, z, r]) => ({ x: s * x, z: s * z, r: r - 4, mud: true })))));      // 泥沼は回り道する
       if (M.kind === 'beacon') {
         const [cx, cz] = map.five[0];
-        M.home = clearSpot(cx * H, cz * H, 6);
+        M.home = clearSpot(cx * X, cz * H, 6);
         M.beacon = { x: M.home.x, z: M.home.z, by: -1, t: 0 }; M.best = [0, 0]; M.scored = undefined; M.depth = H * BEACON.goal;
         M.goals = [1, -1].map(s => Object.assign(clearSpot(0, s * H * BEACON.goal, 6), { r: BEACON.goalR }));   // [味方が運ぶ先, 敵が運ぶ先]
       } else if (M.kind === 'zone') {
         const set = crew.length > 6 ? map.five : map.three;
         M.points = [];
-        set.forEach(([x, z], i) => { M.points.push({ x: x * H, z: z * H }); if (i) M.points.push({ x: -x * H, z: -z * H }); });
+        set.forEach(([x, z], i) => { M.points.push({ x: x * X, z: z * H }); if (i) M.points.push({ x: -x * X, z: -z * H }); });
         M.points.sort((a, b) => a.x - b.x || a.z - b.z);
         for (const p of M.points) {
           p.r = ZONE.r; p.owner = -1; p.prog = 0;
@@ -148,8 +162,9 @@ TK.front = (function () {
         // シールドの量は、両軍の火力の平均で決める（どちらも同じ）
         const size = Math.max(200, Math.round((crewAll.concat(foes()).reduce((n, t) => n + dps(t), 0) / 2) * CORE.shieldSec / 10) * 10);
         M.core = [-1, 1].map((s, team) => {
-          const t = api.spawnAt('hq', team, 0, s * H * CORE.at, team ? Math.PI : 0);
-          t.pos.set(0, TK.world.height(0, s * H * CORE.at), s * H * CORE.at); api.orient(t);
+          const cz = s * Math.min(H, ZONE.half) * CORE.at;      // 縦長の戦場でも、司令部は周りの壁との位置が元と同じになる所に置く
+          const t = api.spawnAt('hq', team, 0, cz, team ? Math.PI : 0);
+          t.pos.set(0, TK.world.height(0, cz), cz); api.orient(t);
           t.dorm = true; t.hq = true; t.core = team; t.ai = null;
           // 装甲は薄くして、どの砲でも通る（固さはシールドの量で決める）
           t.spec = Object.assign({}, t.spec, { plates: Object.fromEntries(Object.entries(t.spec.plates).map(([k, f]) => [k, Object.fromEntries(Object.keys(f).map(n => [n, { mm: 5, slope: 0 }]))])) });
@@ -160,6 +175,7 @@ TK.front = (function () {
       const W = ASSAULT.wide;
       B.endless = false; B.lives = 2;
       for (const x of [-W - 3, W + 3]) for (let z = -390; z < 390; z += 20) block(x, z + 10, 3, 10, 7);
+      M.gateZ = ASSAULT.walls; M.gateX = ASSAULT.gates;         // 門の位置（指揮役の待ち伏せで使う）
       for (const z of ASSAULT.walls) wallLine(z, -W, W, ASSAULT.gates, ASSAULT.gate, 5.4);
       for (const z of ASSAULT.hq) for (const s of [-1, 1]) { block(s * 38, z - 75, 9, 2, 3.4); block(s * 75, z - 40, 2, 9, 3.4); }
       TK.nav.build();
@@ -171,7 +187,7 @@ TK.front = (function () {
       M.spawned = [false, false, false, false]; M.done = 0;
       section(0);
     }
-    if (M.kind !== 'hold') TK.tactics.start(B, M, M.gz, duel(M.kind) ? opt.front.lineup.plays : null, api.rand);
+    if (M.kind !== 'hold') TK.tactics.start(B, M, M.gz, duel(M.kind) ? opt.front.lineup.plays : null, api.rand, duel(M.kind) ? opt.front.lineup.persona : null);
   }
 
   // ---------------------------------------------- 防衛線
@@ -233,6 +249,7 @@ TK.front = (function () {
     if (M.queue.length && M.waveT >= M.nextAt) { release(); M.nextAt = M.waveT + HOLD.every; }
     const ground = t => !t.dead && !t.spec.fly && !t.spec.fixed && !t.spec.boomer && Math.hypot(t.pos.x, t.pos.z) < HOLD.zone;
     const inE = foes().filter(ground).length, inA = friends().filter(ground).length;
+    if (inE) for (const t of friends().filter(ground)) merit(t, MERIT.hold * dt);      // 敵が入り込んだ拠点を守っている
     if (inE > inA) M.capture = Math.min(1, M.capture + dt * Math.min(3, inE - inA) / 220);
     else if (!inE) M.capture = Math.max(0, M.capture - dt / (inA ? 25 : 80));
     const left = foes().filter(t => !t.dead && !t.spec.fixed).length;
@@ -281,6 +298,7 @@ TK.front = (function () {
     // 司令部を壊すと、そこが復活の場所になり、やられた仲間も戻る
     let done = 0; while (done < 4 && M.hqs[done].dead) done++;
     if (done > M.done) {
+      for (let i = M.done; i < done; i++) for (const t of friends()) if (!t.dead && t.pos.distanceTo(M.hqs[i].pos) < MERIT.hqR) merit(t, MERIT.hq);
       M.done = done;
       const z = ASSAULT.hq[done - 1] - 20;
       M.anchor = { x: 0, z, h: 0 };
@@ -299,18 +317,23 @@ TK.front = (function () {
   // ---------------------------------------------- 陣取り戦
   const ground = t => !t.dead && !t.spec.fly && !t.spec.fixed && !t.spec.boomer && !t.spec.arty;
   // 「突撃」を命じた仲間の行き先は、指揮役の AI（enemy/tactics.js）が決める
+  // 功績値: 撃破以外の働き（占領・防衛・運搬・護衛・シールド割り）。敵1両を削り切る働きを1とする。勲章に反映する（siege.js）
+  const MERIT = { take: 1, neutral: 0.5, defend: 0.05, defendMax: 4, carry: 6, escort: 2, escortR: 40, goal: 2, stop: 1.5, breach: 1.5, hq: 2, hqR: 80, hold: 0.02 };
+  const merit = (t, v) => { if (t) t.merit = (t.merit || 0) + v; };
   function zone(dt) {
     const counts = [0, 0];
     for (const p of M.points) {
       const n = [0, 0];
       for (const t of B.tanks) if (ground(t) && !t.hq && Math.hypot(t.pos.x - p.x, t.pos.z - p.z) < p.r) n[t.team]++;
       // prog は -1（敵のもの）〜 1（味方のもの）。多い側へ動き、0 を越えると中立、端まで行くと持ち主が変わる
-      const d = n[0] - n[1];
+      const d = n[0] - n[1], here = side => B.tanks.filter(t => t.team === side && ground(t) && !t.hq && Math.hypot(t.pos.x - p.x, t.pos.z - p.z) < p.r);
+      if (p.owner >= 0 && n[1 - p.owner]) for (const t of here(p.owner)) if ((t.guarded || 0) < MERIT.defendMax) { t.guarded = (t.guarded || 0) + MERIT.defend * dt; merit(t, MERIT.defend * dt); }      // 取られかけた地点を守っている
       if (d) {
         p.prog = clamp(p.prog + Math.sign(d) * Math.min(3, Math.abs(d)) * dt / ZONE.take, -1, 1);
         const own = p.prog >= 1 ? 0 : p.prog <= -1 ? 1 : p.owner === 0 && p.prog <= 0 || p.owner === 1 && p.prog >= 0 ? -1 : p.owner;
         if (own !== p.owner) {
           p.owner = own;
+          for (const t of here(own >= 0 ? own : d > 0 ? 0 : 1)) merit(t, own >= 0 ? MERIT.take : MERIT.neutral);
           if (own >= 0) api.emit('objective', '地点' + 'ABCDE'[M.points.indexOf(p)] + (own === 0 ? 'を占領した' : 'を奪われた'));
         }
       }
@@ -347,7 +370,8 @@ TK.front = (function () {
   // 毎ステップ: 保護の切れ目、敵の本拠地の境目、履帯の修理
   // 8対8: 敵の本拠地へ入った車両を境目まで戻す（通信の相手の側の先読みでも使う）
   function fence(t) {
-    const s = t.team ? 1 : -1, edge = TK.world.HALF * BASE;
+    const s = t.team ? 1 : -1, edge = TK.world.HALF * BASE, side = TK.world.WIDE - 2;
+    if (side + 2 < TK.world.HALF && !t.spec.fly && t.core === undefined && Math.abs(t.pos.x) > side) t.pos.x = Math.sign(t.pos.x) * side;      // 縦長の戦場の横の端
     if (-t.pos.z * s <= edge || t.spec.fly || t.core !== undefined) return false;
     t.pos.z = -s * edge; t.v *= 0.5;
     if (t.isPlayer && !(t.toldAt > B.time - 4)) { t.toldAt = B.time; api.emit('objective', '敵の本拠地には入れない'); }
@@ -383,14 +407,14 @@ TK.front = (function () {
     let d = Math.max(1, dmg * (from.spec.arty ? CORE.arty : 1));
     if (c.open > 0) {
       d = M.t < c.since + CORE.grace ? 0 : Math.round(Math.min(d, c.max * CORE.cap));
-      c.hurt += d; from.dealt = (from.dealt || 0) + d / 500;
+      c.hurt += d; from.dealt = (from.dealt || 0) + d / 500; merit(from, d / 500);
       return { dmg: d, shield: false };
     }
     c.hitAt = M.t;
     d = Math.round(Math.min(d, c.shield));
     c.shield -= d; from.dealt = (from.dealt || 0) + d / 1000;
     if (c.shield <= 0) {
-      c.open = CORE.open; c.since = M.t; c.opens++;
+      c.open = CORE.open; c.since = M.t; c.opens++; merit(from, MERIT.breach);
       api.emit('objective', (t.core ? '敵' : '味方') + 'の司令部のシールドが割れた');
       TK.tactics.redo();
     }
@@ -414,16 +438,19 @@ TK.front = (function () {
     const bc = M.beacon, side = ['味方', '敵'];
     let c = carrier();
     if (bc.by >= 0 && (!c || c.dead || c.gone)) {                 // 撃破されたら、その場に落ちる
-      if (c) load(c, false);
+      if (c) { load(c, false); if (c.lastHitBy && c.lastHitBy.team !== c.team) merit(c.lastHitBy, MERIT.stop); }      // 運んでいる敵を止めた
       bc.by = -1; bc.t = 0; c = null; TK.tactics.redo(); api.emit('objective', 'ビーコンが落ちた');
     }
     if (c) {
       load(c, true);
       bc.x = c.pos.x; bc.z = c.pos.z;
       const s = c.team ? -1 : 1;                                  // 運ぶ向き
+      const was = M.best[c.team];
       M.best[c.team] = Math.max(M.best[c.team], clamp(s * c.pos.z, 0, M.depth * 0.99));
+      const step = (M.best[c.team] - was) / M.depth;                 // 前より先へ進んだ分だけ、運び手と護衛の功績
+      if (step > 0) { merit(c, MERIT.carry * step); for (const t of B.tanks) if (t !== c && t.team === c.team && !t.dead && t.core === undefined && t.pos.distanceTo(c.pos) < MERIT.escortR) merit(t, MERIT.escort * step); }
       const g = M.goals[c.team];
-      if (Math.hypot(c.pos.x - g.x, c.pos.z - g.z) < g.r) { M.scored = c.team; M.best[c.team] = M.depth; }
+      if (Math.hypot(c.pos.x - g.x, c.pos.z - g.z) < g.r) { if (M.scored !== c.team) merit(c, MERIT.goal); M.scored = c.team; M.best[c.team] = M.depth; }
       return;
     }
     let near = null, nd = BEACON.pickR;
@@ -442,12 +469,16 @@ TK.front = (function () {
   function sweep(dt) {
     for (let i = B.tanks.length - 1; i >= 0; i--) {
       const t = B.tanks[i];
-      if (!t.dead || t.team !== 1 || t.hq || B.versus) continue;
+      if (!t.dead || t.hq || B.versus) continue;
+      if (t.team !== 1) {                          // 味方の残骸も同じ時間で片付ける（一覧には残す。復活すれば表示は作り直される）
+        if (!t.gone && !t.isPlayer && !t.human && (t.wreckT = (t.wreckT || 0) + dt) > WRECK) { t.gone = true; api.emit('remove', t); }
+        continue;
+      }
       if (t.wreckT === undefined || t.wreckT === 0) {
         if (M.kind === 'assault' && !t.spec.fly && !t.spec.boomer && M.items.length < ASSAULT.items && api.rand() < ASSAULT.drop) M.items.push({ x: t.pos.x, z: t.pos.z });
       }
       t.wreckT = (t.wreckT || 0) + dt;
-      if (t.wreckT > 5) { t.gone = true; api.emit('remove', t); B.tanks.splice(i, 1); }
+      if (t.wreckT > WRECK) { t.gone = true; api.emit('remove', t); B.tanks.splice(i, 1); }
     }
   }
   function update(dt) {

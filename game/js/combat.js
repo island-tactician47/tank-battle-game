@@ -19,7 +19,7 @@ TK.combat = (function () {
   const emit = (name, a, b, c) => { if (B.on[name]) B.on[name](a, b, c); };
   const unsafe = t => { t.safeUntil = t.fresh = 0; };        // 撃ったら復活直後の保護は切れる（どの武器でも）
   // 難しさの倍率をかける AI か（人の操作する戦車にはかけない。対戦モードでは味方の AI にもかける）
-  const aiK = t => !t.isPlayer && !t.human && (t.team !== 0 || B.fairAI);
+  const aiK = t => !B.versus && !t.isPlayer && !t.human && (t.team !== 0 || B.fairAI);      // 8対8は敵も味方も同じ威力と装填
 
   // ------------------------------------------------ 戦車
   // 迎撃戦の旧式の大群: 耐久は6割、弾かれた弾は2割。こちらの弾かれた弾の削りは元の耐久で数える（baseHp）
@@ -30,6 +30,21 @@ TK.combat = (function () {
     t.hp = t.spec.hp;
   }
   const radiusOf = spec => Math.max(spec.W * 0.62, spec.L * 0.36);
+  // 建物・岩との当たりは、車幅の円を前後と中央に並べる（車両どうしや出撃は今までどおり radius の円）。押した向きと量を返す
+  const _body = new THREE.Vector3();
+  function pushBody(t, giant) {
+    const r = t.spec.W * 0.52, o = Math.max(0, t.radius - r);
+    if (giant || t.spec.fixed || r >= t.radius) return TK.world.pushOut(t.pos, t.radius, giant) ? { x: Math.sin(t.heading), z: Math.cos(t.heading) } : null;
+    let hit = null;
+    for (const off of [o, -o, 0]) {
+      const x = t.pos.x + Math.sin(t.heading) * off, z = t.pos.z + Math.cos(t.heading) * off;
+      _body.set(x, t.pos.y, z);
+      if (!TK.world.pushOut(_body, r, giant)) continue;
+      const dx = _body.x - x, dz = _body.z - z; t.pos.x += dx; t.pos.z += dz;
+      hit = hit || { x: 0, z: 0 }; hit.x += dx; hit.z += dz;
+    }
+    return hit;
+  }
   function makeTank(id, team, x, z, heading, isPlayer) {
     const spec = TK.byId[id], p = TK.models.proto(id);
     const t = {
@@ -255,7 +270,7 @@ TK.combat = (function () {
   }
   // 弾が a から b へ進む間に最初に当たるもの（best>1 は何もなし）。飛んでいる弾と AI の予測（selfHarm）で同じものを使う
   function sweep(from, a, b, sec) {      // sec: 副砲の弾（太い榴弾のかすりは無い）
-    let best = W.rayShell(a, b), tank = null, hit = null, grazed = false;          // 木の家・塀は抜ける（updateShells の pierce）
+    let best = W.rayShell(a, b, from && from.pos), tank = null, hit = null, grazed = false;          // 木の家・塀は抜ける（updateShells の pierce）
     for (const t of B.tanks) {
       if (t === from) continue;
       const h = hitTank(t, a, b);
@@ -308,8 +323,10 @@ TK.combat = (function () {
   // 砲口の位置と向き（世界座標）
   function muzzlePoint(t) {
     const p = t.p;
-    const dir = new V3(0, Math.sin(t.pitch), Math.cos(t.pitch));
-    const pos = new V3(0, 0, p.muzzle).applyAxisAngle(new V3(1, 0, 0), -t.pitch);
+    // twin: 左右に離れた砲を交互に撃つ（t.side は次に撃つ側）。弾は狙点で交わるように内へ向ける
+    const off = t.spec.twin ? (t.side ? -t.spec.twin : t.spec.twin) : 0, aim = off && t.input && t.input.aim;
+    const dir = new V3(off ? -off / Math.max(12, aim ? Math.hypot(aim.x - t.pos.x, aim.z - t.pos.z) : 100) : 0, Math.sin(t.pitch), Math.cos(t.pitch)).normalize();
+    const pos = new V3(off, 0, p.muzzle).applyAxisAngle(new V3(1, 0, 0), -t.pitch);
     pos.y += p.gunY; pos.z += p.gunZ;
     pos.applyAxisAngle(_up, t.ty).add(new V3(0, p.deck, p.tz));
     pos.applyQuaternion(t.quat).add(t.pos);
@@ -338,7 +355,13 @@ TK.combat = (function () {
     const dp = wantP - t.pitch;
     t.pitch += clamp(dp, -18 * DEG * dt, 18 * DEG * dt);
     if (t.spec.down) t.pitch = Math.max(t.pitch, -low * DEG);      // 砲塔を回すと下げられる角度が変わる
-    return Math.hypot(wrap(wantY - t.ty), wantP - t.pitch);
+    if (!t.spec.arty) return Math.hypot(wrap(wantY - t.ty), wantP - t.pitch);
+    // 自走砲・ロケット砲は射程を合わせるのにも時間がかかる（秒速80m）。offY と gd は、画面の円（砲が今向いている所）に使う
+    const a = t.spec.arty, h = clamp(Math.hypot(aim.x - t.pos.x, aim.z - t.pos.z), a.min, a.max);
+    if (t.gd == null) t.gd = h;
+    t.gd += clamp(h - t.gd, -80 * dt, 80 * dt);
+    t.offY = wrap(wantY - t.ty);
+    return Math.hypot(t.offY, wantP - t.pitch, (h - t.gd) / h);
   }
 
   // 砲の振れる範囲が限られた車両: 移動も旋回もしていないときに照準が範囲の外なら、車体ごとそちらへ回る
@@ -439,6 +462,7 @@ TK.combat = (function () {
 
   function fire(t) {
     if (t.dead || t.reload > 0) return false;
+    if (t.spec.sp) { const r = TK.special.fire(t, SP); if (r !== undefined) return r; }      // 報酬の近未来戦車の武器（js/special.js）
     if (t.spec.flame || t.spec.jet) return spray(t);
     if (isMulti(t)) { const n = nextGun(t); if (n === undefined) return false; if (n) return fireSub(t, n); }
     const g = t.spec.atgm;
@@ -461,6 +485,7 @@ TK.combat = (function () {
     // 2つの武器を持つ車両は、撃った時の武器の諸元を弾に持たせる（飛んでいる間に切り替えても変わらない）。人の連射は下の sec が持つ
     if (t.stash && !((t.isPlayer || t.human) && t.spec.rapid)) B.shells[B.shells.length - 1].alt = t.spec;
     if (t.useMsl) t.mslLeft--;
+    if (t.spec.twin) t.side = !t.side;
     // 榴弾に切り替えていれば、弾に持たせる（飛んでいる間に切り替えても変わらない）
     if (t.ammoHe && (t.isPlayer || t.human)) Object.assign(B.shells[B.shells.length - 1], TK.HE.load(t.spec));
     // 対空機関砲を人が撃つとき: 押している間、小さい弾を続けて撃つ（改造の威力と装填は同じ割合で掛かる）
@@ -478,7 +503,7 @@ TK.combat = (function () {
     t.recoil = g ? 0 : rapid ? 0.3 : 1;
     // 砲身が建物や地面に食い込んでいるときは、そこで炸裂する
     const base = new V3(0, t.p.deck + t.p.gunY, t.p.tz).applyQuaternion(t.quat).add(t.pos);
-    let best = W.rayShell(base, m.pos), tank = null, hit = null;
+    let best = W.rayShell(base, m.pos, t.pos), tank = null, hit = null;
     for (const o of B.tanks) {
       if (o === t) continue;
       const h = hitTank(o, base, m.pos);
@@ -703,10 +728,12 @@ TK.combat = (function () {
     const weak = from.old && kind === 'bounce';         // 旧式の大群が撃って弾かれた弾は、いつもの弾かれの2割（下限は1）
     if (weak) dmg *= OLD.bounce;
     dmg = (B.strict || s.mgOnly || shell.sec && s.rapid) && kind === 'bounce' ? 1 : Math.max(weak ? 1 : 2, Math.round(dmg));      // 下限は2（史実モードと、人の連射の弾かれた弾は1）
+    if (shell.chip && kind === 'bounce' && rand() > shell.chip) dmg = 0;      // ガトリングの弾かれた弾は、ときどきだけ削る
     if (t.spec.fly && !shell.sec && s.cal >= 57) { kind = 'pen'; dmg = t.hp; }      // ヘリは戦車砲が当たれば一撃
     if (coreHit(t, from, dmg, { face: hit.face, part: hit.part, point: point.clone() })) { emit('impact', point, kind); return; }
     credit(t, from, dmg);
     t.hp -= dmg;
+    if (shell.supp) t.supp = B.time + shell.supp;      // ガトリングの制圧
     const cut = t.hp > 0 && hitTrack(t, s, hit, point);
     if (t.ai && !t.dead) { t.ai.hitBy = from; t.ai.think = Math.min(t.ai.think, 0.3); }
     t.lastHitBy = from; t.lastHitAt = B.time;                             // 仲間が隊長を守るのに使う
@@ -753,6 +780,7 @@ TK.combat = (function () {
           burst(sh, point, !onShip && tank && tank.team !== sh.from.team ? tank : null);   // 大和の部位には爆風を入れない
           if (B.ambush && !tank && !onShip) TK.ambush.clear(point.x, point.z, (sh.sec || sh.alt || sh.from.spec).cal >= 57 ? 3.5 : 1.5);
         }
+        if (sh.boom) TK.special.boom(sh, point, onShip ? null : tank, SP);      // プラズマ弾の爆発
         B.shells.splice(i, 1);
       } else if (sh.life <= 0) B.shells.splice(i, 1);
     }
@@ -776,12 +804,16 @@ TK.combat = (function () {
     const before = t.pos.clone();
     t.pos.x += Math.sin(t.heading) * t.v * dt; t.pos.z += Math.cos(t.heading) * t.v * dt;
     if (s.crusher) W.crush(t.pos.x, t.pos.z, t.radius, t.heading, true);      // 押し返される前に潰す
+    if (s.sp === 'drill' && !(B.net && B.net.guest)) TK.special.bore(t, SP);      // ドリルは前の家・塀を突き破る
     const giant = t.id === 'ratte_p';
-    if (W.pushOut(t.pos, t.radius, giant)) t.v *= 0.9;
+    // 壁にこすっただけでは遅くしない。正面からぶつかるほど強く減速する
+    const hitAt = pushBody(t, giant);
+    if (hitAt) { const head = Math.abs(hitAt.x * Math.sin(t.heading) + hitAt.z * Math.cos(t.heading)) / (Math.hypot(hitAt.x, hitAt.z) || 1); t.v *= Math.pow(1 - 0.12 * head * head, dt * 60); }
     for (const o of B.tanks) {
       if (o === t || o.gone || o.spec.fly) continue;
       const dx = t.pos.x - o.pos.x, dz = t.pos.z - o.pos.z, d = Math.hypot(dx, dz), min = (t.radius + o.radius) * 0.92;
       if (d < min && d > 1e-4) {
+        if (s.sp === 'drill') { TK.special.ram(t, o, SP); if (o.gone) continue; }      // ドリルの体当たり（倒した相手と残骸は消える）
         if (s.crusher && o.dead && !(o.down > 0)) { if (!(B.net && B.net.guest)) { o.gone = true; emit('remove', o); } continue; }      // 通信のゲストはホストの知らせで消す      // 残骸は轢き潰す
         if (t.id === 'ratte_p' && o.id !== 'ratte_p' && !o.dead && !o.spec.fixed && !o.spec.rail) continue;      // 自分で乗るラーテは押し返されない（相手のほうが避ける）
         let k = (min - d) / d * (o.dead || o.cut || o.spec.fixed || o.spec.rail ? 1 : 0.5);   // 要塞砲と列車は押しても動かない
@@ -790,7 +822,7 @@ TK.combat = (function () {
         if (!t.cut) { t.pos.x += dx * k; t.pos.z += dz * k; } t.v *= 0.92;
       }
     }
-    W.pushOut(t.pos, t.radius, giant);
+    pushBody(t, giant);
     t.moved = Math.hypot(t.pos.x - before.x, t.pos.z - before.z);
     if (Math.abs(t.v) > 1) W.crush(t.pos.x, t.pos.z, t.radius, t.heading);
     orient(t);
@@ -808,7 +840,10 @@ TK.combat = (function () {
       const air = o.spec.fly && !t.spec.rapid && !t.spec.fly ? 1.8 : 1;       // 戦車は地上の敵を先に狙う
       const d = t.pos.distanceTo(o.pos), vis = d < 260 && canSee(t, o);
       const sc = d * (vis ? 1 : 2.6) * (t.spec.atgm && d < t.spec.atgm.min + 12 ? 3 : 1) * (o === ai.target ? 0.75 : 1) * (o === ai.hitBy ? 0.6 : 1) * (o === t.focus ? (o.core === undefined ? 0.4 : 0.15) : o.core === undefined ? 1 : 3) * (0.85 + rand() * 0.3) * (t.smart ? TK.smartAI.pref(t, o, B) : 1) * air;
-      if (sc < score) { score = sc; best = o; }
+      // 8人戦: 指揮の的でなければ、もう3両以上が狙っている相手は後回し
+      const crowd = B.mission && o !== t.focus && !o.hq && o.core === undefined && TK.front.KINDS[B.mission.kind] ? B.tanks.reduce((n, m) => n + (m !== t && !m.dead && m.team === t.team && m.ai && m.ai.target === o ? 1 : 0), 0) : 0;
+      const sc2 = sc * (1 + Math.max(0, crowd - 2) * 0.3);
+      if (sc2 < score) { score = sc2; best = o; }
     }
     const same = best === ai.target;
     if (best !== ai.target) { ai.target = best; ai.seen = 0; }
@@ -821,7 +856,7 @@ TK.combat = (function () {
     const want = canSee(t, best) ? 55 + t.spec.armor[0] * 0.02 + (ai.side + 1) * 18 : 12;
     const ang = Math.atan2(t.pos.x - best.pos.x, t.pos.z - best.pos.z) + ai.side * (0.35 + rand() * 0.4);
     ai.goal.set(best.pos.x + Math.sin(ang) * want, 0, best.pos.z + Math.cos(ang) * want);
-    ai.goal.x = clamp(ai.goal.x, -W.HALF + 8, W.HALF - 8); ai.goal.z = clamp(ai.goal.z, -W.HALF + 8, W.HALF - 8);
+    ai.goal.x = clamp(ai.goal.x, -W.WIDE + 8, W.WIDE - 8); ai.goal.z = clamp(ai.goal.z, -W.HALF + 8, W.HALF - 8);
     if (t.smart) TK.smartAI.goal(t, best, B, want);         // 回り込み・挟み撃ち・陰へ下がる
     // 拠点防衛などで攻めてくる敵: 目標が遠いうちは目指す地点（goalPoint）へ向かう
     if (t.goalPoint && d > (t.goalNear ?? 110)) ai.goal.set(t.goalPoint.x + ai.side * 12 + (rand() - 0.5) * 10, 0, t.goalPoint.z + (rand() - 0.5) * 10);
@@ -848,7 +883,7 @@ TK.combat = (function () {
   function clearAhead(t, h, len, wrecks) {
     for (let d = 4; d <= len; d += 3.5) {
       const x = t.pos.x + Math.sin(h) * d, z = t.pos.z + Math.cos(h) * d;
-      if (W.blocked(x, z, t.radius * 0.8)) return false;
+      if (W.blocked(x, z, t.radius * 0.8) || TK.nav && TK.nav.mined(t, x, z)) return false;
       for (const o of wrecks) {
         const gap = Math.hypot(x - o.pos.x, z - o.pos.z);
         if (gap < (t.radius + o.radius) * 0.92 + 0.6 && gap < Math.hypot(t.pos.x - o.pos.x, t.pos.z - o.pos.z)) return false;
@@ -861,7 +896,7 @@ TK.combat = (function () {
     ai.think -= dt;
     if (ai.think <= 0 || (ai.target && ai.target.dead)) {
       think(t); ai.think = (1.2 + rand() * 1.2) * (t.skill ? t.skill.react : 1) * (t.smart ? 0.6 : 1);
-      if (B.mission && t.crew === 'player') TK.missions.botGoal(t);       // 確認スクリプトで自分の車両を AI が動かすときだけ
+      if (B.mission && t.crew === 'player' && !t.standIn) TK.missions.botGoal(t);       // 確認スクリプトで自分の車両を AI が動かすときだけ
     }
     if (t.haul && t.tac) ai.goal.set(t.tac.x, 0, t.tac.z);      // ビーコンを拾う・運ぶ車両は、撃ち合いで行き先を変えない
     if (t.rush) TK.foes.rushGoal(t, dt, B);                 // 迎撃戦の突撃（回り込み中は、止まって撃つ動きをしない）
@@ -897,7 +932,7 @@ TK.combat = (function () {
       const keep = t.spec.atgm.min + 45, dx = ai.goal.x - o.pos.x, dz = ai.goal.z - o.pos.z;
       if (Math.hypot(dx, dz) < keep) {
         const a = Math.hypot(dx, dz) < 1 ? Math.atan2(t.pos.x - o.pos.x, t.pos.z - o.pos.z) : Math.atan2(dx, dz);
-        ai.goal.x = clamp(o.pos.x + Math.sin(a) * keep, -W.HALF + 8, W.HALF - 8); ai.goal.z = clamp(o.pos.z + Math.cos(a) * keep, -W.HALF + 8, W.HALF - 8);
+        ai.goal.x = clamp(o.pos.x + Math.sin(a) * keep, -W.WIDE + 8, W.WIDE - 8); ai.goal.z = clamp(o.pos.z + Math.cos(a) * keep, -W.HALF + 8, W.HALF - 8);
       }
     }
     // 固定地図: 川の向こうへは橋を通る。建物は経路探索でよける
@@ -966,7 +1001,7 @@ TK.combat = (function () {
     if (g && (d < g.min + 12 || Math.abs(t.v) > STILL || guiding(t))) return;
     const end = m.pos.clone().addScaledVector(m.dir, d);
     const tm = d / t.spec.shell; if (!g) end.y -= 0.5 * G * tm * tm;
-    const block = W.rayWorld(m.pos, end);
+    const block = W.rayWorld(m.pos, end, t.pos);
     if (block * d < d - 6) return;
     for (const f of B.tanks) {
       if (f === t || f.team !== t.team && !(g && f.pos.distanceTo(t.pos) < g.min)) continue;     // ミサイルは、手前の近すぎる敵に当たる向きでも撃たない
@@ -1088,9 +1123,9 @@ TK.combat = (function () {
     for (let i = 0; i < n; i++) {
       const a = rand() * Math.PI * 2, d = 110 + rand() * 40;
       let x = c.x + Math.sin(a) * d, z = c.z + Math.cos(a) * d;
-      if (Math.abs(x) > W.HALF - 15) x = c.x - Math.sin(a) * d;
+      if (Math.abs(x) > W.WIDE - 15) x = c.x - Math.sin(a) * d;
       if (Math.abs(z) > W.HALF - 15) z = c.z - Math.cos(a) * d;
-      x = clamp(x, -W.HALF + 15, W.HALF - 15); z = clamp(z, -W.HALF + 15, W.HALF - 15);
+      x = clamp(x, -W.WIDE + 15, W.WIDE - 15); z = clamp(z, -W.HALF + 15, W.HALF - 15);
       spawnAt(pick(i === 0 && spg.length ? spg : foes).id, 1, x, z, Math.atan2(c.x - x, c.z - z));
     }
     emit('wave', B.wave, n);
@@ -1127,6 +1162,8 @@ TK.combat = (function () {
   }
 
   // 通信プレイ中は net/session.js が間に入る（ホストは入力を流し込んでから計算、ゲストは届いた写しを描くだけ）
+  // 報酬の近未来戦車（js/special.js）に渡す道具
+  const SP = { B, W, emit, applyHit, sweep, muzzlePoint, damage, blast, boxDist, reaches, canSee, aiK, unsafe, diff: () => diff, rand: () => rand() };
   const PJ = { damage, kill: (t, from) => killed(t, from, false), orient: t => orient(t), remove: t => { t.gone = true; emit('remove', t); } };
   function update(dt) { if (B.net) B.net.update(dt, step); else step(dt); }
   function step(dt) {
@@ -1146,7 +1183,7 @@ TK.combat = (function () {
         continue;
       }
       if (t.dead) continue;
-      t.reload = Math.max(0, t.reload - dt);
+      t.reload = Math.max(0, t.reload - dt * (t.supp > B.time ? TK.special.GATLING.supK : 1));      // ガトリングに制圧されている間は装填が遅い
       // 弾の種類を切り替えたら、主砲を装填し直す（人の操作だけ）
       const he = !t.ai && !!t.input.he && TK.HE.canSwitch(t);
       if (he !== !!t.ammoHe) {
@@ -1169,6 +1206,9 @@ TK.combat = (function () {
       if (t.ace != null && t.ai && B.state === 'fight' && !t.dorm && !t.spec.boomer) TK.ace.post(t, B, dt);      // 腕前に応じた動き（enemy/ace.js）
       if (t.spec.atgm && t.ai && B.state === 'fight') missileAI(t, dt);
       if (t.ai && (t.spec.jet || t.flameAI) && B.state === 'fight' && !t.dorm) chargeAI(t);
+      if (t.ai && t.spec.sp === 'drill' && B.state === 'fight' && !t.dorm) TK.special.drillAI(t, SP);
+      const clr = t.clearing && t.ai && !t.dead ? t.clearing : null;      // 地雷原を撃って開ける自走砲（enemy/ambush.js）
+      if (clr) { if (B.time > clr.until) t.clearing = null; else { t.input.aim.set(clr.x, W.height(clr.x, clr.z), clr.z); t.input.throttle = t.input.steer = 0; } }
       if (t.spec.fixed) { t.v = 0; t.moved = 0; t.input.throttle = t.input.steer = 0; orient(t); }
       else if (t.spec.rail) t.input.throttle = t.input.steer = 0;       // 列車の位置は trainUpdate が決める
       else move(t, dt);
@@ -1176,7 +1216,9 @@ TK.combat = (function () {
       t.off = off;
       if (isMulti(t)) aimSubs(t, dt); else if (t.subs) subs(t, dt, B.state === 'fight');
       if (B.state !== 'fight') continue;
-      if (t.spec.arty && t.ai) TK.foes.launch(t, off, B, rand, diff, emit);
+      if (t.spec.sp) TK.special.tick(t, dt, SP);
+      if (clr && t.clearing) { if (TK.foes.launchAt(t, off, B, rand, emit)) t.clearing = null; }
+      else if (t.spec.arty && t.ai) TK.foes.launch(t, off, B, rand, diff, emit);
       else if (t.ai && (t.spec.flame || t.spec.jet)) { if (t.spec.flame || jetWant(t)) fire(t); }      // 砲弾ではないので、砲の狙いを待たない
       else if (t.ai && !t.spec.unarmed && !(B.yamato && t.team === 0 && TK.landship.aiFire(t, off))) aiFire(t, off);
       else if (t.input.fire) { if (t.spec.arty) TK.foes.launchAt(t, off, B, rand, emit); else fire(t); t.input.fire = false; }

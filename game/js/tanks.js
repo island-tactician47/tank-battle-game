@@ -33,6 +33,21 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
   T('railgun', 'jp', 'modern', 2035, '試製レールガン戦車（架空）', 7.6, 3.5, 2.7, 65, 6.0, 40,
     { n: 5, wr: 0.36, rr: 2, tt: 'wedge', ts: [3.8, 3.0, 0.8], tz: -0.15, muzzle: 'sleeve', skirt: 1, color: 0x4b5560 });
   list[list.length - 1].proto = true;
+  // モードクリアの報酬の近未来戦車4両（架空。）。レールガン戦車と同じ扱い: proto（店に並ばず売れない、敵の顔ぶれに入らない）。
+  //  sp: 特別な武器の種類（動きは js/special.js、もらえる条件も同じ所）。形は render/scripts/stock/t_<id>.py、遠景は models/far/<id>.js（stock: 出撃前に読む）
+  const SP = (kind, o) => Object.assign(list[list.length - 1], { proto: true, stock: true, sp: kind }, o);
+  T('laser', 'jp', 'modern', 2037, '試製レーザー戦車（架空）', 7.6, 3.4, 2.7, 65, 3.4, 40,
+    { n: 5, wr: 0.36, rr: 2, tt: 'wedge', ts: [3.6, 3.0, 0.85], tz: -0.25, skirt: 1, color: 0x34393f });
+  SP('laser', { fixHp: 245, fixDmg: 20, fixReload: 1.2, noBlow: true });
+  T('plasma', 'jp', 'modern', 2038, '試製プラズマ砲戦車（架空）', 7.7, 3.8, 3.0, 60, 5.2, 36,
+    { n: 7, wr: 0.34, rr: 3, tt: 'box', ts: [3.8, 3.2, 0.9], tz: -0.1, skirt: 1, color: 0x55505e });
+  SP('plasma', { fixHp: 235, fixDmg: 84, fixReload: 6, noBlow: true });
+  T('drill', 'jp', 'modern', 2038, '試製超電磁ドリル戦車（架空）', 9.6, 3.2, 2.6, 75, 2.0, 60,
+    { n: 5, wr: 0.36, rr: 2, tt: 'round', ts: [1.9, 1.9, 0.62], tz: -1.95, skirt: 1, color: 0x5e5a46 });
+  SP('drill', { fixHp: 260, fixDmg: 10, fixReload: 1.5, noBlow: true });
+  T('gatling', 'jp', 'modern', 2037, '試製ガトリング砲戦車（架空）', 7.5, 3.4, 2.8, 65, 3.6, 60,
+    { n: 5, wr: 0.42, rr: 2, tt: 'box', ts: [3.4, 3.0, 0.85], tz: -0.4, color: 0x7d7350 });
+  SP('gatling', { fixHp: 245, fixDmg: 2, fixReload: 0.1, noBlow: true, rapid: { reload: 0.1, dmg: 2 } });
   // 超重戦車（架空）。迎撃戦の達人ゲージ400で勝った報酬。subs: 自分で敵を狙って撃つ副砲（台座の位置 [x, y, z, 左右]）、
   //  crusher: 建物と山のほかは轢き潰す、down: 主砲を下げられる角度 [正面±20度, ほか, 真後ろ±20度]（砲身が自分の車体に当たらない所まで）
   //  baseHp: 弾かれた弾の削りはこの耐久で計算する（耐久が大きいので、そのままだと弾かれた弾のほうが効いてしまう）
@@ -450,6 +465,14 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
   add(['s2s38', 'su', 'modern', 2018, '2S38 デリヴァーツィヤ', 7.2, 3.3, 3.0, 70, 3.0, 40,
     { n: 6, wr: 0.33, rr: 3, tt: 'box', ts: [2.2, 2.4, 0.9], tz: -0.25, color: 0x4a5232, camo: NCAMO }], { shopOnly: true, fixDmg: 18, fixReload: 1.3, rapid: { reload: 0.45, dmg: 16 } });
 
+  // 現代で戦えるように盛った駆逐戦車の「改」3両。店は勲章ショップだけ。迎撃戦の敵には siege.js の makeWaves が足す
+  add(['vt1k', 'de', 'modern', 1975, 'VT1改', 7.3, 3.54, 2.2, 70, 5.3, 40,
+    { n: 7, wr: 0.34, rr: 4, tt: 'casemate', ts: [3.4, 3.2, 0.6], tz: 0, skirt: 1, color: 0x4f5a32 }], { casemate: true, arc: [4, 4], noBlow: true, clip: { n: 2, gap: 0.45 }, fixReload: 12, twin: 0.85 });
+  add(['udes20k', 'se', 'modern', 1982, 'UDES XX20改', 7.4, 2.9, 2.15, 60, 5.3, 28,
+    { n: 4, wr: 0.34, rr: 2, tt: 'casemate', ts: [2.4, 1.8, 0.7], tz: 0.8, color: 0x4b5538 }], { casemate: true, arc: [20, 20], noBlow: true });
+  add(['obj268k', 'su', 'modern', 1956, 'Object 268改', 6.9, 3.27, 2.68, 48, 5.6, 14,
+    { n: 7, wr: 0.3, rr: 3, tt: 'casemate', ts: [3.3, 3.0, 1.1], tz: -0.7, color: 0x46522e }], { casemate: true, arc: [6, 6], noBlow: true });
+
   // 第3段: 新しい攻撃。クロコダイルは砲と火炎を切り替える（諸元の flame）。プログヴェイTは砲が無く、撃つと前へジェットの爆風（諸元の jet）
   add(['crocodile', 'uk', 'ww2', 1944, 'チャーチル・クロコダイル', 7.44, 3.25, 2.74, 24, 2.6, 22,
     { n: 11, wr: 0.17, rr: 0, allround: 1, tt: 'square', ts: [2.3, 2.1, 0.7], tz: 0.1, muzzle: 'brake', color: BRD, camo: [0x3a3826, 0x7a6a42] }]);
@@ -568,6 +591,8 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
   }
   // 単色でのっぺりして見えた車両の迷彩。ソ連は控えめの2色、米は4色迷彩ふう、西ドイツは NATO の3色
   const SCAMO = [0x5c4c30, 0x38402a], USCAMO = [0x6a4a30, 0x948258];
+  // 砲身が左右に離れている車両は交互に撃つ（値はモデルの砲身の位置）
+  for (const [id, x] of [['gepard', 1.5], ['type87aa', 1.5], ['zsu234', 0.2]]) { const t = list.find(o => o.id === id); if (t) t.twin = x; }
   for (const [ids, camo] of [['t35 s2b1 s2a3 s2s4 zu23', SCAMO], ['m728 m60a2 m551 m163', USCAMO], ['gepard', NCAMO], ['type87aa', JCAMO]])
     for (const t of list) if (ids.split(' ').includes(t.id)) t.m.camo = camo;
   TK.TANKS = list.filter(t => !t.hist && !t.foe && !t.shopOnly);

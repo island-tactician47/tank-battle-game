@@ -21,6 +21,7 @@ TK.missionMini = (function () {
     g.restore();
   }
   function draw(g, X, Y, s, yaw) {
+    for (const c of TK.foeView.threats(TK.combat).values()) ring(g, X, Y, s, c.x, c.z, c.r, c.aim ? '#ff9a20' : '#ff3020', true);      // 8対8の敵の着弾地点（赤）と狙い（橙）
     const A = TK.combat.ambush;                                  // 踏んで分かった地雷原（赤）
     if (A) for (const f of A.fields) if (f.known) { ring(g, X, Y, s, f.x, f.z, f.r, '#ff5540', true); label(g, X, Y, f.x, f.z, '地雷', '#ff5540', yaw); }
     const M = TK.missions && TK.missions.current;
@@ -41,7 +42,7 @@ TK.missionMini = (function () {
       ring(g, X, Y, s, p.x, p.z, 14, col, true); label(g, X, Y, p.x, p.z, (i ? '敵' : '味方') + '司令部', col, yaw, 14 * s < 14 ? 14 * s + 8 : 0);
     });
     if (TK.front.duel(M.kind)) for (const i of [0, 1]) {
-      const z = (i ? 1 : -1) * TK.world.HALF * TK.front.BASE, x = TK.world.HALF;
+      const z = (i ? 1 : -1) * TK.world.HALF * TK.front.BASE, x = TK.world.WIDE;
       g.strokeStyle = i ? '#ff5540' : BLUE; g.lineWidth = 1.5; g.beginPath(); g.moveTo(X(-x), Y(z)); g.lineTo(X(x), Y(z)); g.stroke();
     }
     if (M.kind === 'zone') M.points.forEach((p, i) => {

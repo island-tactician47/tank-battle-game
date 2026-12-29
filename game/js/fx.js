@@ -4,7 +4,7 @@ window.TK = window.TK || {};
 TK.fx = (function () {
   let scene = null, puffTex = null, smokeTex = null, flash = null, flashT = 0, scarMat = null;
   const scars = [];                                       // 地面の焦げ跡（古い物から消す）
-  const parts = [], tracers = new Map();
+  const parts = [], tracers = new Map(), beams = [];      // beams: レーザーの光線（短い間だけ光る）
   let tracerGeo, tracerMat, emgMat, mslGeo, mslMat, flameMat;
 
   function init(sc) {
@@ -61,6 +61,28 @@ TK.fx = (function () {
     puff(pos.clone().addScaledVector(dir, 0.4), 0xbfefff, 5, 0.12, null, { add: true });
     puff(pos.clone().addScaledVector(dir, 1.6), 0x3fa8ff, 3.4, 0.22, null, { add: true });
     for (let i = 0; i < 18; i++) puff(pos.clone().addScaledVector(dir, -i * 0.2), 0x8fdcff, 0.3, 0.18 + Math.random() * 0.2, V(R(14), R(10) + 2, R(14)), { add: true, grow: 0 });
+  }
+  // レーザーの光線: 砲口から当たった所まで、赤く光る細い柱を一瞬だけ出す
+  let beamGeo = null;
+  function beam(from, to) {
+    if (!beamGeo) beamGeo = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.5);
+    const len = from.distanceTo(to);
+    for (const [w, color, op] of [[0.09, 0xfff0f0, 1], [0.32, 0xff3030, 0.55]]) {
+      const m = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+      m.position.copy(from); m.lookAt(to); m.scale.set(w, w, len); scene.add(m);
+      beams.push({ m, age: 0, life: 0.16, op });
+    }
+    puff(from.clone(), 0xff6060, 1.6, 0.12, null, { add: true });
+    puff(to.clone(), 0xffa080, 2.2, 0.18, null, { add: true });
+    for (let i = 0; i < 6; i++) puff(to.clone(), 0xff7040, 0.25, 0.3 + Math.random() * 0.3, V(R(8), 2 + Math.random() * 5, R(8)), { add: true, grow: 0, gravity: 9 });      // 焼けて散る火花
+    light(to, 3);
+  }
+  // プラズマ砲の発射: 紫の閃光（溜めの量は写しでは分からないので一定）
+  function plasma(pos, dir) {
+    puff(pos.clone().addScaledVector(dir, 0.5), 0xf0c0ff, 5, 0.14, null, { add: true });
+    puff(pos.clone().addScaledVector(dir, 1.8), 0xb040ff, 3.6, 0.25, null, { add: true });
+    for (let i = 0; i < 12; i++) puff(pos.clone(), 0xd080ff, 0.35, 0.25 + Math.random() * 0.2, V(R(12) + dir.x * 6, R(8) + 2, R(12) + dir.z * 6), { add: true, grow: 0 });
+    light(pos, 6);
   }
   function impact(pos, kind) {
     if (kind === 'ground') {
@@ -149,6 +171,11 @@ TK.fx = (function () {
     }
   }
   function update(dt, shells) {
+    for (let i = beams.length - 1; i >= 0; i--) {
+      const b = beams[i]; b.age += dt;
+      if (b.age >= b.life) { scene.remove(b.m); b.m.material.dispose(); beams.splice(i, 1); continue; }
+      b.m.material.opacity = b.op * (1 - b.age / b.life);
+    }
     if (flash && flash.intensity > 0) { flashT += dt; flash.intensity = Math.max(0, flash.intensity * Math.pow(0.0005, dt) - dt * 2); }
     for (let i = parts.length - 1; i >= 0; i--) {
       const p = parts[i];
@@ -163,7 +190,7 @@ TK.fx = (function () {
     const live = new Set(shells);
     for (const s of shells) {
       let m = tracers.get(s);
-      const emg = s.from && s.from.spec && s.from.spec.emg;
+      const emg = s.from && s.from.spec && s.from.spec.emg, pl = s.from && s.from.spec && s.from.spec.sp === 'plasma';
       if (s.atgm || s.guide || s.from && s.from.spec && s.from.spec.atgm && !s.from.stash) {
         if (!m) { m = missile(s); tracers.set(s, m); scene.add(m); }
         m.position.copy(s.pos); m.lookAt(s.pos.clone().add(s.vel)); trail(m, s);
@@ -173,6 +200,7 @@ TK.fx = (function () {
       m.position.copy(s.pos); m.lookAt(s.pos.clone().add(s.vel));
       if (s.rocket) { m.scale.set(2, 2, 0.7); puff(s.pos.clone(), 0xffb060, 0.7, 0.1, null, { add: true }); puff(s.pos.clone(), 0xd8d4cc, 0.8, 0.9, null, { opacity: 0.55 }); }
       if (emg) puff(s.pos.clone(), 0x66ccff, 1.3, 0.35, null, { add: true, opacity: 0.8 });   // 青白い尾
+      if (pl) { m.visible = false; puff(s.pos.clone(), 0xffe0ff, 1.6, 0.06, null, { add: true }); puff(s.pos.clone(), 0xb050ff, 1.4, 0.3, null, { add: true, opacity: 0.8 }); }      // プラズマ弾は光の玉
       // 大口径の榴弾は口径に合わせて太く見せる（380mm は煙の尾も引く）
       if (s.from && TK.HE.table[s.from.id]) {
         const k = s.from.spec.cal / 75; m.scale.set(k, k, Math.max(1, k * 0.6));
@@ -188,10 +216,12 @@ TK.fx = (function () {
     parts.length = 0;
     for (const m of tracers.values()) scene.remove(m);
     tracers.clear();
+    for (const b of beams) { scene.remove(b.m); b.m.material.dispose(); }
+    beams.length = 0;
     for (const o of scars) { scene.remove(o); o.geometry.dispose(); }
     scars.length = 0; if (flash) flash.intensity = 0;
   }
-  return { init, flame, jet, burning, muzzle, emg, impact, explode, burst, smoke, dust, update, clear, puff, count: () => parts.length };
+  return { init, flame, jet, burning, muzzle, emg, beam, plasma, impact, explode, burst, smoke, dust, update, clear, puff, count: () => parts.length };
 })();
 
 TK.audio = (function () {

@@ -15,6 +15,7 @@ body.scoped #vignette{display:block}
 #cross:before{width:2px;height:9px}#cross:after{width:9px;height:2px}
 #gunmark{position:fixed;width:18px;height:18px;margin:-9px 0 0 -9px;border:2px solid #ffb03a;transform:rotate(45deg);pointer-events:none;box-shadow:0 0 3px #000}
 #gunmark.on{border-color:#6fe35a}
+#gunmark.blocked{border-color:#ff4a3a;background:rgba(255,74,58,.45)}
 #hurt{position:fixed;left:50%;top:50%;width:46vmin;height:46vmin;pointer-events:none;opacity:0}
 #hurt i{position:absolute;left:50%;top:0;margin-left:-22px;border:22px solid transparent;border-top:0;border-bottom:26px solid #ff3b25}
 

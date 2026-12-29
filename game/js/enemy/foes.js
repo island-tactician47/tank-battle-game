@@ -18,16 +18,17 @@ TK.foes = (function () {
       const busy = a.salvo && t.reload > t.reloadMax * 0.4;          // ロケット砲車は撃った後しばらく動けない（叩く隙）
       if (best && bd < 75 && !busy) {
         const a = Math.atan2(t.pos.x - best.pos.x, t.pos.z - best.pos.z), H = TK.world.HALF - 10;
-        ai.goal.set(clamp(t.pos.x + Math.sin(a) * 40, -H, H), 0, clamp(t.pos.z + Math.cos(a) * 40, -H, H));
+        ai.goal.set(clamp(t.pos.x + Math.sin(a) * 40, 10 - TK.world.WIDE, TK.world.WIDE - 10), 0, clamp(t.pos.z + Math.cos(a) * 40, -H, H));
       } else ai.goal.copy(t.pos);
     }
     if (t.tac && !(ai.target && t.pos.distanceTo(ai.target.pos) < 75)) ai.goal.set(t.tac.x, 0, t.tac.z);      // 8人戦: 指揮役の AI の位置取り（近づかれたら退避が先）
     steer(t, dt);
   }
+  const OFF = 0.035;      // 砲の向きのずれ（rad、約2度）がこれより大きい間は撃てない。人も AI も同じ
   function launch(t, off, B, rand, diff, emit) {
     const mate = t.squad && t.skill, a = t.spec.arty;      // 仲間は、撃つ正確さと装填が階位で決まる
     const o = t.ai.target || (mate && B.yamato && TK.landship.artyMark(t));
-    if (!o || o.dead || t.reload > 0 || off > 0.12) return;
+    if (!o || o.dead || t.reload > 0 || off > OFF) return;
     const d = t.pos.distanceTo(o.pos);
     if (d < a.min || d > (t.id === 's2b1' && a.max === 450 ? 320 : a.max)) return;
     // 砲兵陣地の面: 一斉に降ってくると避けようがないので、飛んでいる弾の数を抑えて、撃つ間をずらす
@@ -46,8 +47,37 @@ TK.foes = (function () {
     const a = range(t), p = t.input.aim, d = Math.hypot(p.x - t.pos.x, p.z - t.pos.z) || 1, k = clamp(d, a.min, a.max) / d;
     return { x: t.pos.x + (p.x - t.pos.x) * k, z: t.pos.z + (p.z - t.pos.z) * k };
   }
+  // いま自走砲・ロケット砲が狙っている所（8対8で敵の分を常に出す。）。ゲストはホストから届いた値（netAim）を使う
+  function aims(B) {
+    const out = [];
+    for (const t of B.tanks) {
+      const a = t.spec.arty;
+      if (!a || t.dead || t.gone) continue;
+      if (t.netAim !== undefined) { if (t.netAim) out.push(Object.assign({ t }, t.netAim)); continue; }
+      const man = t.human || t.isPlayer;
+      let p;
+      if (man || t.clearing) p = aimAt(t);
+      else {
+        const o = t.ai && t.ai.target;
+        if (!o || o.dead) continue;
+        const d = t.pos.distanceTo(o.pos);
+        if (d < a.min || d > a.max) continue;
+        p = o.pos;
+      }
+      const r = man && t.nukeLeft > 0 && t.input.he ? TK.NUKE.r : (man || B.versus ? a.hr : a.r) + (a.n ? a.spread : 0);
+      out.push({ t, x: p.x, z: p.z, r });
+    }
+    return out;
+  }
+  // 砲が今向いている所。照準（aimAt）を向きと距離の遅れの分だけ後から追いかける
+  function gunPoint(t) {
+    const p = aimAt(t), d = Math.hypot(p.x - t.pos.x, p.z - t.pos.z), q = Math.atan2(p.x - t.pos.x, p.z - t.pos.z) - (t.offY || 0), r = t.gd != null ? t.gd : d;
+    return { x: t.pos.x + Math.sin(q) * r, z: t.pos.z + Math.cos(q) * r };
+  }
+  // 決まった地点へ1回撃つ（地雷原を開ける）
+  const shell = (t, x, z, B, rand, emit) => shoot(t, x, z, B, rand, emit, t.spec.reload * (t.skill ? t.skill.reload : 1));
   function launchAt(t, off, B, rand, emit) {
-    if (t.reload > 0 || off > 0.2) return false;
+    if (t.reload > 0 || off > OFF) return false;
     const p = aimAt(t);
     shoot(t, p.x, p.z, B, rand, emit, t.spec.reload * (t.skill ? t.skill.reload : 1));
     return true;
@@ -60,7 +90,8 @@ TK.foes = (function () {
     t.recoil = 1;
     t.safeUntil = t.fresh = 0;                    // 撃ったら復活直後の保護は切れる
     const base = { r: a.r, dmg: a.dmg * (t.squad && a.n ? 1.5 : 1), dur: flight(t, x, z), from: t, sx: m.x, sy: m.y, sz: m.z };
-    if (t.human || t.isPlayer) Object.assign(base, { r: a.hr, dmg: TK.ARTY_HIST.dmg(a), hist: { r: a.r, dmg: a.dmg } });   // 人の砲は史実の法則の威力。hist: 元の値
+    if (t.human || t.isPlayer || B.versus) Object.assign(base, { r: a.hr, dmg: TK.ARTY_HIST.dmg(a), hist: { r: a.r, dmg: base.dmg } });   // 人の砲（8対8の4モードは AI の砲も）は史実の法則の威力。hist: 元の値
+    if (B.versus) base.dmg *= 0.5;      // 8対8は人の砲も AI の砲も半分
     if (!a.n) {
       const shot = Object.assign({ x, z, t: 0 }, base);
       if (t.nukeOn && t.nukeLeft > 0) { t.nukeLeft--; Object.assign(shot, { r: TK.NUKE.r, nuke: true }); }
@@ -94,6 +125,7 @@ TK.foes = (function () {
         const d = Math.hypot(t.pos.x - s.x, t.pos.z - s.z);
         if (t.spec.fly) { if (s.hist && d <= s.r) B.shootDown(t, s.from); continue; }      // 人の撃った曲射は、真上の空中で炸裂してヘリを落とす
         if (t.spec.oldArty && s.hist) { if (d <= s.hist.r + t.radius * 0.5) damage(t, s.from, s.hist.dmg); }      // ラーテは元の威力で受ける（車体が大きいので半径の半分を足す）
+        else if (t.core !== undefined && s.hist) { if (d <= s.hist.r) damage(t, s.from, s.hist.dmg * (1 - 0.4 * d / s.hist.r)); }      // 司令部は元の威力で受ける（史実の威力だと斉射1回で壊れる）
         else {
           const e = t.spec.weak ? Math.max(0, d - t.radius * 0.5) : d;      // ドーラは車体が大きいので、端に落ちても当たる
           if (e > s.r) continue;
@@ -189,5 +221,5 @@ TK.foes = (function () {
       if (k === 7 || !TK.world.blocked(x, z, t.radius)) { t.ai.goal.set(x, 0, z); return; }
     }
   }
-  return { wheeledGoal, rushGoal, spgAI, launch, launchAt, aimAt, range, update, dodge, railZ, trainStart, trainUpdate };
+  return { shell, OFF, gunPoint, aims, wheeledGoal, rushGoal, spgAI, launch, launchAt, aimAt, range, update, dodge, railZ, trainStart, trainUpdate };
 })();

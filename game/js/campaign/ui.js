@@ -175,7 +175,7 @@ TK.campaignUI = (function () {
         // 技は戦車に乗ったときに使うもの。自走砲などに乗っていても、近距離の階位の分を出す
         (far ? skills(D.levelOf(c.xp || 0), '戦車で使う技') : skills(lv, '覚えた技')) +
         '<small>戦車: ' + (c.tank ? tname(K.tankOf(c.tank).id) : 'なし') + '　出撃 ' + c.battles + '回・撃破 ' + c.kills + '両</small>' +
-        (c.tank ? '' : '<small class="warn">戦車が選ばれていないので留守番です</small>') + '</div>';
+        (!c.tank ? '<small class="warn">戦車が選ばれていないので留守番です</small>' : K.aiCanRide(K.tankOf(c.tank).id) ? '' : '<small class="warn">この車両は AI が乗れないので留守番です</small>') + '</div>';
     }
     for (const m of D.CREW) if (!s.crew.some(c => c.name === m.name)) h += '<div class="card dimc"><b>' + m.name + '</b><small>' + m.after + '面をクリアすると加わります</small></div>';
     return h + '</div>';

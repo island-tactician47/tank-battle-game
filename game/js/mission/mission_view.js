@@ -118,11 +118,15 @@ TK.missionView = (function () {
     if (M.kind === 'recon') { for (const p of M.points) { ring(p.x, p.z, p.r, 0x49b6ff); flags.push(flag(p.x, p.z, 0x49b6ff)); } }
     if (M.kind === 'capture') for (const p of M.points) { ring(p.x, p.z, p.r, 0xe8b53a); flags.push(flag(p.x, p.z, 0xe8b53a)); }
     if (M.walls) walls(M.walls);
+    if (M.river) for (let e = 0; e < M.riverX.length; e += 2) {      // 川の水面
+      const w = M.riverX[e + 1] - M.riverX[e], mesh = new THREE.Mesh(new THREE.BoxGeometry(w, 0.3, M.river.half * 2 - 2), new THREE.MeshStandardMaterial({ color: lin(0x3a6f8f), roughness: 0.2, metalness: 0.2 }));
+      mesh.position.set((M.riverX[e] + M.riverX[e + 1]) / 2, TK.world.height((M.riverX[e] + M.riverX[e + 1]) / 2, 0) + 1.2, 0); group.add(mesh);
+    }
     marks = M.kind === 'zone' ? M.points.map(p => { const r = ring(p.x, p.z, p.r, 0xdddddd); return [r, group.children[group.children.length - 1], flag(p.x, p.z, 0xdddddd).userData.cloth]; }) : [];
     mark = null; domes = [];
     if (TK.front.duel(M.kind)) for (const i of [0, 1]) {                 // 本拠地の境目（敵は入れない）
       const H = TK.world.HALF, z = (i ? 1 : -1) * H * TK.front.BASE, mat = new THREE.MeshBasicMaterial({ color: lin(i ? 0xff5540 : 0x49b6ff), transparent: true, opacity: 0.3, depthWrite: false });
-      for (let x = -H + 5; x < H; x += 10) { const d = new THREE.Mesh(new THREE.BoxGeometry(9, 1.2, 0.3), mat); d.position.set(x, TK.world.height(x, z) + 0.6, z); group.add(d); }
+      for (let x = 5 - TK.world.WIDE; x < TK.world.WIDE; x += 10) { const d = new THREE.Mesh(new THREE.BoxGeometry(9, 1.2, 0.3), mat); d.position.set(x, TK.world.height(x, z) + 0.6, z); group.add(d); }
     }
     if (M.kind === 'core') domes = M.core.map((c, i) => {
       const p = c.unit.pos, d = new THREE.Mesh(new THREE.SphereGeometry(14, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: lin(i ? 0xff5540 : 0x49b6ff), transparent: true, opacity: 0.25, depthWrite: false, side: THREE.DoubleSide }));

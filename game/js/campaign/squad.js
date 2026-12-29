@@ -144,7 +144,7 @@ TK.squad = (function () {
         if (c && Math.hypot(c.x - lead.pos.x, c.z - lead.pos.z) < 80) { g.set(c.x, g.y, c.z); ai.cover = c; }
       }
     }
-    g.x = Math.max(-W.HALF + 8, Math.min(W.HALF - 8, g.x)); g.z = Math.max(-W.HALF + 8, Math.min(W.HALF - 8, g.z));
+    g.x = Math.max(-W.WIDE + 8, Math.min(W.WIDE - 8, g.x)); g.z = Math.max(-W.HALF + 8, Math.min(W.HALF - 8, g.z));
     ai.goal.copy(g);
   }
 
@@ -197,7 +197,7 @@ TK.squad = (function () {
         g = lead.pos.clone().add(fwd(h).multiplyScalar(-45)).add(right(h).multiplyScalar(((t.slot || 2) - 2) * 18));
         g.add(fwd(h).multiplyScalar(Math.max(0, lead.v) * 1.5));
       }
-      g.x = Math.max(-W.HALF + 8, Math.min(W.HALF - 8, g.x)); g.z = Math.max(-W.HALF + 8, Math.min(W.HALF - 8, g.z));
+      g.x = Math.max(-W.WIDE + 8, Math.min(W.WIDE - 8, g.x)); g.z = Math.max(-W.HALF + 8, Math.min(W.HALF - 8, g.z));
       a.goal.copy(g);
       const o = best || threat;
       a.face = o ? Math.atan2(o.pos.x - t.pos.x, o.pos.z - t.pos.z) : h;

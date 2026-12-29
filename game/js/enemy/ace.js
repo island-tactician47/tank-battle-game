@@ -32,7 +32,7 @@ TK.ace = (function () {
   function drive(B, t, x, z) {
     // 壁の向こうへは門を回る。経路は舵取りの本体（steer）とは別に覚える
     if (TK.nav && TK.nav.on) {
-      const via = { pos: t.pos, navMem: t.ai.aceNav }, w = TK.nav.way(via, { x, z }, B.time);
+      const via = { pos: t.pos, navMem: t.ai.aceNav, risky: t.risky }, w = TK.nav.way(via, { x, z }, B.time);
       t.ai.aceNav = via.navMem;
       if (w) { x = w[0]; z = w[1]; }
     }
@@ -56,7 +56,7 @@ TK.ace = (function () {
     if (!foes.length) return null;
     const cx = foes.reduce((s, o) => s + o.pos.x, 0) / foes.length, cz = foes.reduce((s, o) => s + o.pos.z, 0) / foes.length, a = Math.atan2(t.pos.x - cx, t.pos.z - cz);
     const H = TK.world.HALF - 12, clamp = v => Math.max(-H, Math.min(H, v));
-    return { x: clamp(t.pos.x + Math.sin(a) * 45), z: clamp(t.pos.z + Math.cos(a) * 45) };
+    return { x: Math.max(12 - TK.world.WIDE, Math.min(TK.world.WIDE - 12, t.pos.x + Math.sin(a) * 45)), z: clamp(t.pos.z + Math.cos(a) * 45) };
   }
 
   // combat.js が、AI の戦車を動かす直前に毎フレーム呼ぶ
