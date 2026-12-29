@@ -41,7 +41,7 @@ TK.nav = (function () {
     return c;
   }
   function search(from, to) {
-    const g = new Float32Array(n * n).fill(Infinity), prev = new Int32Array(n * n).fill(-1), heap = [];
+    const done = new Uint8Array(n * n), g = new Float64Array(n * n).fill(Infinity), prev = new Int32Array(n * n).fill(-1), heap = [];
     const h = c => Math.hypot(c % n - to % n, ((c / n) | 0) - ((to / n) | 0));
     const push = (c, f) => { let i = heap.push([f, c]) - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
     const pop = () => {
@@ -52,10 +52,12 @@ TK.nav = (function () {
     g[from] = 0; push(from, h(from));
     while (heap.length) {
       const c = pop(); if (c === to) break;
+      if (done[c]) continue;      // 調べ終えたマスは開き直さない（丸めの差で何度も開き直すと、候補が爆発して固まる）
+      done[c] = 1;
       const x = c % n, z = (c / n) | 0;
       for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
         const i = x + dx, j = z + dz, d = j * n + i;
-        if ((!dx && !dz) || i < 0 || j < 0 || i >= n || j >= n || wall[d]) continue;
+        if ((!dx && !dz) || i < 0 || j < 0 || i >= n || j >= n || wall[d] || done[d]) continue;
         if (dx && dz && (wall[z * n + i] || wall[j * n + x])) continue;       // 角はすり抜けない
         const cost = g[c] + (dx && dz ? 1.414 : 1);
         if (cost < g[d]) { g[d] = cost; prev[d] = c; push(d, cost + h(d)); }
