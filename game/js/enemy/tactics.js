@@ -40,7 +40,7 @@ TK.tactics = (function () {
     ]
   };
   Object.assign(PLAY_NAME, { escort: '護送', rush: '総取り', flank: '側道突破', decoy: '陽動', ambush: '先回り', all: '総攻撃', split: '二正面', reserve: '温存突入', counter: '守って反撃', hunt: '各個撃破', wall: '防衛陣地', bait: 'おびき出し', push: '一点突破', pincer: '挟み撃ち' });
-  Object.assign(PLAY_NAME, { trap: '待ち伏せ', hold3: '要所固め', column: '縦隊突撃', kite: '引き撃ち', smash: '砲撃突入', screen: '先行掃討', lure: '囮の包囲', suppress: '制圧と迎撃', raid: '急襲', fake: '偽装攻撃', backdoor: '裏門攻め', gate: '門の待ち伏せ', withdraw: '後退して反撃', bound: '交互躍進' });
+  Object.assign(PLAY_NAME, { trap: '待ち伏せ', hold3: '要所固め', column: '縦隊突撃', kite: '引き撃ち', smash: '砲撃突入', screen: '先行掃討', lure: '囮の包囲', suppress: '制圧と迎撃', raid: '急襲', fake: '偽装攻撃', backdoor: '裏門攻め', gate: '門の待ち伏せ', withdraw: '後退して反撃', bound: '交互躍進', volley: '一斉射撃', stall: '時間稼ぎ' });
   // 敵が使える戦法（モードと任務の編成ごと）に、ゲージで足していく
   const EXTRA = { dm: [[150, 'column'], [300, 'kite'], [450, 'smash']], core: [[150, 'suppress'], [350, 'raid']], beacon: [[150, 'screen'], [350, 'lure']], hold: [[150, 'fake'], [350, 'backdoor']], zone: [], assault: [[150, 'gate'], [350, 'withdraw']] };
   const extra = (mode, g) => (EXTRA[mode] || []).filter(e => g >= e[0]).map(e => e[1]);
@@ -69,17 +69,37 @@ TK.tactics = (function () {
   function start(b, mission, gauge, plays, r, persona) {
     B = b; M = mission; rand = r;
     shots.clear();
-    state = [0, 1].map(team => ({ team, g: team ? gauge : 1000, plays: team ? plays : null, play: null, until: 0, next: 0, since: 0, goals: [], focus: null, w: {}, at: 0, men: 0, lost: 0 }));
+    state = [0, 1].map(team => ({ team, g: team || TK.evenMatch ? gauge : TK.front.duel(M.kind) && !TK.oldAllies ? 400 : 1000, plays: team ? plays : null, play: null, until: 0, next: 0, since: 0, goals: [], focus: null, w: {}, at: 0, men: 0, lost: 0, log: { volley: 0, ready: 0, bound: 0, stall: 0 } }));
     for (const S of state) S.p = TK.personaTeam && TK.personaTeam[S.team] !== undefined ? TK.personaTeam[S.team] : S.team && persona || null;     // 性格（enemy/persona.js）。personaTeam は比べる試験用
     // 調整の試験用（ai-loop/tune.py）: 味方の一部を、盤面しか見えない別の指揮役（人の代わり）にする
-    if (TK.standIns) state.push({ team: 0, stand: true, g: 1000, plays: null, play: null, until: 0, next: 0, since: 0, goals: [], focus: null, w: {}, at: 0, men: 0, lost: 0, p: TK.standIns.persona });
-    for (const t of B.tanks) { t.tac = null; t.focus = null; t.standIn = false; }
+    if (TK.standIns) state.push({ team: 0, stand: true, g: state[0].g, plays: TK.standIns.persona && TK.PERSONAS[TK.standIns.persona].plays[M.kind] || null, play: null, until: 0, next: 0, since: 0, goals: [], focus: null, w: {}, at: 0, men: 0, lost: 0, p: TK.standIns.persona });
+    for (const t of B.tanks) { t.tac = null; t.focus = null; t.standIn = false; t.holdFire = false; }
+    const A = state[0];
+    if (!own(A) && !(TK.personaTeam && TK.personaTeam[0] !== undefined)) A.p = personaFor(0);
+    if (!own(A) && A.p) A.plays = TK.PERSONAS[A.p].plays[M.kind] || null;
+    if (TK.evenMatch) for (const S of state) if (!S.p) S.plays = null;      // バランス同士もそろえる
   }
   const mineOf = (S, t) => t.team === S.team && !!t.standIn === !!S.stand;
   // 人（自分・通信の相手・試験用の代わり）
-  const isPartner = t => t.team === 0 && (t.isPlayer || t.human || t.standIn);
+  const isPartner = t => t.team === 0 && !t.botLead && (t.isPlayer || t.human || t.standIn);      // botLead は調整の試合の自分の車両
   const num = (S, key, def) => S.p ? TK.PERSONAS[S.p][key][0] : def;
-  const rule = (S, key, def) => S.p && TK.PERSONA_RULES[M.kind] ? TK.PERSONA_RULES[M.kind][key][0] : def;
+  const rule = (S, key, def) => { const R = TK.rulesTeam && TK.rulesTeam[S.team] || TK.PERSONA_RULES; return S.p && R[M.kind] ? R[M.kind][key][0] : def; };   // rulesTeam は調整の試合用
+  // 8対8の味方は、敵と同じ考え方で動く（その上に、人に合わせる・命令を聞くが乗る）。防衛線と侵攻戦の味方は、前のまま
+  const own = S => !S.team && !(TK.front.duel(M.kind) && !TK.oldAllies);      // oldAllies は前の味方と比べる試験用
+  // 味方の性格は、編成の役割がいちばん近いもの（人が自由に組んでも、調整した数字が使われるように）
+  function personaFor(team) {
+    const have = {};
+    const kind = t => Object.keys(TK.PERSONA_POOL).find(k => TK.PERSONA_POOL[k].includes(t.id)) ||      // 型に無い車両は、性能から役割を決める
+      (t.spec.arty ? t.spec.salvo ? 'rocket' : 'spg' : t.spec.rapid ? 'gun' : t.spec.wheels ? 'wheeled' : t.spec.casemate ? 'td' : t.spec.ton >= 55 ? 'heavy' : 'tank');
+    for (const t of B.tanks) if (t.team === team && t.core === undefined) { const r = kind(t); have[r] = (have[r] || 0) + 1; }
+    let best = null, top = 0;
+    for (const [name, P] of Object.entries(TK.PERSONAS)) {
+      const left = Object.assign({}, have), n = P.roles.reduce((n, r) => n + (left[r] > 0 ? (left[r]--, 1) : 0), 0);
+      if (n > top) { top = n; best = name; }
+    }
+    return best;
+  }
+  const personaOf = team => state && state[team] ? state[team].p : null;
   const low = (S, t) => t.hp < t.spec.hp * num(S, 'retreat', 0.35);
   // 性格の動き: i 番目（n 両中）の行き先 p を、横の道を回る・手前で構える に直す
   function styled(S, t, i, n, p) {
@@ -166,7 +186,7 @@ TK.tactics = (function () {
     if (M.kind === 'zone') {
       const want = M.points.filter(p => p.owner !== team);
       // 味方は、人がもう向かっている地点は任せて、ほかを優先する
-      const men = team ? [] : B.tanks.filter(t => t.team === 0 && !t.dead && t.human);
+      const men = team ? [] : B.tanks.filter(t => t.team === 0 && !t.dead && t.human && !t.botLead);
       return (want.length ? want : M.points).slice().sort((a, b) => near(foes, a, 60) - near(foes, b, 60) + (near(men, a, 90) - near(men, b, 90)) * 2 + (rand() - 0.5));
     }
     if (M.kind === 'hold') {
@@ -182,15 +202,17 @@ TK.tactics = (function () {
   function choose(S) {
     const goals = objectives(S.team), ours = M.kind === 'zone' && M.points.filter(p => p.owner === S.team).length > M.points.length / 2;
     // 味方は、編成に合う戦法を軸に、ほかの手も混ぜる（結果の悪い手は選ばれにくくなる）
-    let list = S.team ? unlocked(S.g).concat(extra(M.kind, S.g)) : [bestPlay(S), bestPlay(S), 'push', 'split', 'pincer'].concat(M.kind === 'zone' ? ['trap', 'hold3'] : []);
+    let list = !own(S) ? unlocked(S.g).concat(extra(M.kind, S.g)) : [bestPlay(S), bestPlay(S), 'push', 'split', 'pincer'].concat(M.kind === 'zone' ? ['trap', 'hold3'] : []);
     if (M.kind === 'assault' && !S.team) list = list.concat('bound', 'bound');
-    if (S.p && !S.team) list = TK.PERSONAS[S.p].plays[M.kind] || list;
+    if (S.p && own(S)) list = TK.PERSONAS[S.p].plays[M.kind] || list;
+    if (S.plays) list = list.concat(S.plays.filter(k => k === 'volley' || k === 'bound'));      // 一斉射撃・交互躍進は、性格の手にあるときだけ
+    list = usable(S, list);
     if (S.plays) { const like = list.filter(k => S.plays.includes(k)); if (like.length && rand() < 0.6) list = like.concat(extra(M.kind, S.g)); }
     if (M.kind !== 'zone') list = list.filter(k => k !== 'hold3' && k !== 'trap');      // 地点のある陣取り戦だけ
     if (M.kind !== 'zone') list = list.filter(k => k !== 'defend');
     if (M.kind === 'hold' && !S.team) { S.play = 'defend'; S.goals = goals; S.since = B.time; S.until = B.time + 30; return; }   // 防衛線の味方は拠点の中で守る
     // 陣取り戦で過半数を持つ味方は、守りの手から選ぶ
-    S.play = pick(S, S.team && ours && S.g >= 150 && rand() < 0.6 ? ['defend'] : !S.team && ours ? ['defend', 'defend', 'trap', 'hold3'] : list);
+    S.play = pick(S, !own(S) && ours && S.g >= 150 && rand() < 0.6 ? ['defend'] : own(S) && ours ? ['defend', 'defend', 'trap', 'hold3'] : list.length ? list : ['push']);
     S.goals = S.play === 'defend' ? M.points.filter(p => p.owner === S.team) : goals;
     if (!S.goals.length) S.goals = goals;
     S.since = B.time;
@@ -261,7 +283,8 @@ TK.tactics = (function () {
           const h = home(1 - S.team), rear = M.kind === 'zone' ? M.points.slice().sort((x, y) => Math.abs(x.z - h.z) - Math.abs(y.z - h.z))[0] : { x: a.x, z: a.z + (h.z > a.z ? 45 : -45) };
           p = flank(t, rear, S.team ? 1 : -1);
         }
-      } else if (S.play === 'feint') p = i < 2 ? a : age < 14 ? stage(S, b, 110) : b;
+      } else if (S.play === 'bound') { p = leap(S, t, i, a); r = 0; }
+      else if (S.play === 'feint') p = i < 2 ? a : age < 14 ? stage(S, b, 110) : b;
       else if (S.play === 'trap') {                               // 取りに来る敵を、地点の手前で待ち構える
         const own = M.kind === 'zone' && M.points.find(q => q.owner === S.team) || a;
         p = i < 2 ? own : stage(S, own, 55); r = 22;
@@ -288,12 +311,13 @@ TK.tactics = (function () {
     const n = { arty: 0, gun: 0, wheel: 0, heavy: 0, tank: 0 };
     for (const t of B.tanks) if (t.team === S.team && !t.dead && t.core === undefined) n[roleOf(t)]++;
     let list;
-    if (S.team) list = S.g >= 150 && S.plays ? S.plays : (S.plays || []).slice(0, 1);
+    if (!own(S) && S.plays) list = S.g >= 150 ? S.plays : (S.plays || []).slice(0, 1);
     else if (M.kind === 'dm') list = [n.wheel >= 2 ? 'pincer' : n.arty >= 2 || n.heavy >= 4 ? 'bait' : 'hunt', 'hunt', 'column', 'kite'].concat(n.arty ? ['smash'] : []);
     else if (M.kind === 'beacon') list = [n.wheel >= 2 ? 'flank' : n.heavy >= 4 ? 'escort' : n.arty >= 2 ? 'ambush' : 'decoy', 'escort', 'screen', 'lure'];
     else list = [n.gun >= 2 ? 'all' : n.arty >= 2 || n.heavy >= 4 ? 'reserve' : n.wheel >= 2 ? 'flank' : 'split', 'all', 'split'].concat(n.wheel >= 2 ? ['raid'] : []);
-    if (S.p && !S.team) list = TK.PERSONAS[S.p].plays[M.kind] || list;
-    if (S.team && S.g >= 150) list = list.concat(extra(M.kind, S.g));
+    if (S.p && own(S)) list = TK.PERSONAS[S.p].plays[M.kind] || list;
+    if (!own(S) && S.g >= 150) list = list.concat(extra(M.kind, S.g));
+    list = usable(S, list);
     if (!list.length) list = [M.kind === 'beacon' ? 'escort' : M.kind === 'dm' ? 'hunt' : 'all'];
     S.play = pick(S, list); S.since = B.time; S.until = B.time + 35 + rand() * 15;
     return S.play;
@@ -440,7 +464,8 @@ TK.tactics = (function () {
       } else if (play === 'kite') {                                // 速い2両が誘い出して、本隊の前まで引く
         const line = stage(S, them, 95), out = (B.time - S.since) % 16 < 7;
         p = i < 2 ? (out ? stage(S, them, 45) : line) : line; r = i < 2 ? 10 : 30;
-      } else if (play === 'smash') { p = B.time - S.since < 14 ? stage(S, them, 100) : them; r = B.time - S.since < 14 ? 26 : 12; }
+      } else if (play === 'bound') { p = leap(S, t, i, them); r = 0; }
+      else if (play === 'smash') { p = B.time - S.since < 14 ? stage(S, them, 100) : them; r = B.time - S.since < 14 ? 26 : 12; }
       if (play === 'hunt' || play === 'push') p = styled(S, t, i, tanks.length, p);
       t.tac = spread(p, i, r * num(S, 'pack', 1));
     });
@@ -564,6 +589,80 @@ TK.tactics = (function () {
     }
   }
 
+
+  // ---------------------------------------------- 一斉射撃・交互躍進・時間稼ぎ（8対8。敵味方で同じ）
+  // 調整の試合で、陣営ごとに戦法を止める（TK.tacOff = {0: ['volley'], 1: []} など）。'stall' は性格の手の中だけにあって、選ぶのではなく条件で入る
+  const off = (S, k) => !!(TK.tacOff && (TK.tacOff[S.team] || []).includes(k));
+  const usable = (S, list) => list.filter(k => k !== 'stall' && !off(S, k));
+  const opt = (S, key, def) => { const R = TK.rulesTeam && TK.rulesTeam[S.team] || TK.PERSONA_RULES; return S.p && R[M.kind] && R[M.kind][key] ? R[M.kind][key][0] : def; };
+  const VOLLEY_WAIT = 4, VOLLEY_OPEN = 0.7, LEAP = 45;
+  // 交互躍進: 2組に分かれ、bound 秒ごとに交代。進む組は p へ LEAP m 出て止まり、もう一方はその場で撃って支える
+  function leap(S, t, i, p) {
+    const sec = opt(S, 'bound', 8), ph = Math.floor((B.time - S.since) / sec), key = S.since + ':' + ph;
+    if (S.leapSince !== S.since) { S.leapSince = S.since; S.leapPh = ph; }
+    else if (ph > S.leapPh) { S.leapPh = ph; S.log.bound++; }
+    if (flat(t.pos, p) < 50) return p;                        // 着いたら組に関係なく目標へ
+    if (t.leapKey !== key) {
+      t.leapKey = key;
+      const go = ph % 2 === t.nid % 2, dx = p.x - t.pos.x, dz = p.z - t.pos.z, d = Math.hypot(dx, dz) || 1, k = go ? Math.min(1, LEAP / d) : 0;
+      t.leapTo = { x: t.pos.x + dx * k, z: t.pos.z + dz * k };
+    }
+    return t.leapTo;
+  }
+  // 一斉射撃（毎フレーム）: 同じ敵を狙う車両は、そろうまで撃たずに待つ。待つのは VOLLEY_WAIT 秒まで。そろったら VOLLEY_OPEN 秒だけ撃てる
+  function volley(S) {
+    const mine = B.tanks.filter(t => mineOf(S, t) && !t.dead && t.ai);
+    for (const t of mine) t.holdFire = false;
+    const o = S.play === 'volley' && !S.stalling && (M.kind === 'dm' || M.kind === 'zone') ? S.focus : null;
+    if (!o || o.dead) { S.vWait = 0; return; }
+    if (B.time < S.vOpen) return;
+    const close = foesOf(S.team).filter(f => f !== o && f.core === undefined);
+    const g = mine.filter(t => !t.spec.arty && !t.haul && t.ai.target === o && t.pos.distanceTo(o.pos) < (t.spec.range || 270) && !close.some(f => flat(f.pos, t.pos) < 35));      // すぐそばに別の敵がいる車両は待たない
+    if (g.length < 2) { S.vWait = 0; return; }
+    const ready = g.filter(t => t.ai.ready && t.reload <= 0 && t.off < 0.06).length, need = Math.min(Math.round(opt(S, 'volley', 3)), g.length);
+    if (ready >= need || S.vWait && B.time - S.vWait > VOLLEY_WAIT) { S.vOpen = B.time + VOLLEY_OPEN; S.vWait = 0; S.log.volley++; S.log.ready += ready; return; }
+    if (ready && !S.vWait) S.vWait = B.time;
+    for (const t of g) t.holdFire = true;
+  }
+  // 時間稼ぎ: 終盤（stall 秒から）に勝っていれば、撃ち合いを避けて隠れる。勝ち負けはルールごと
+  function winning(S) {
+    const a = S.team, b = 1 - a;
+    if (M.kind === 'dm') return M.kills[a] - M.kills[b] >= 2;
+    if (M.kind === 'zone') return M.points.filter(p => p.owner === a).length > M.points.length / 2 && M.score[a] >= M.score[b];      // 過半数を持ち、点でも負けていない
+    if (M.kind === 'beacon') { const c = TK.front.carrier(); return M.best[a] > M.best[b] && !(c && c.team === a); }                 // 深く運んでいて、自分で運んでいる最中ではない（運べば勝てる）
+    if (M.kind === 'core') return M.core[b].hurt > M.core[a].hurt;
+    return false;
+  }
+  const stallNow = S => !!(S.p && !S.stand && (S.plays || TK.PERSONAS[S.p].plays[M.kind] || []).includes('stall') && !off(S, 'stall') && M.t >= opt(S, 'stall', 240) && winning(S));
+  // at のまわり R m で、敵の真ん中から見えない場所（見えない所が無ければ、敵から遠い所）
+  function cover(S, at, R) {
+    const W = TK.world, mid = middle(foesOf(S.team).filter(o => o.core === undefined)), list = [];
+    const from = mid && new THREE.Vector3(mid.x, W.height(mid.x, mid.z) + 2.5, mid.z);
+    for (let k = 0; k < 12; k++) {
+      const a = k / 12 * Math.PI * 2, x = Math.max(10 - W.WIDE, Math.min(W.WIDE - 10, at.x + Math.sin(a) * R)), z = Math.max(10 - W.HALF, Math.min(W.HALF - 10, at.z + Math.cos(a) * R));
+      if (W.blocked(x, z, 3.5)) continue;
+      const hid = !from || W.rayWorld(from, new THREE.Vector3(x, W.height(x, z) + 2.5, z)) < 0.95;
+      list.push({ x, z, hid, far: mid ? Math.hypot(x - mid.x, z - mid.z) : 0 });
+    }
+    return list.sort((p, q) => q.hid - p.hid || q.far - p.far);
+  }
+  function stall(S, tick) {
+    const mine = members(S).filter(t => !t.spec.arty && !t.haul && !(S.team === 0 && orderOf(t) === 'hold'));
+    if (!mine.length) return;
+    const H = TK.world.HALF, s = S.team ? 1 : -1;
+    let at;
+    if (M.kind === 'zone') at = M.points.filter(p => p.owner === S.team).map(p => ({ p, R: p.r * 0.55 }));      // 持っている地点の中で（地点は取られない）
+    else if (M.kind === 'beacon') at = [{ p: M.goals[1 - S.team], R: 28 }];                                  // 敵が運び込む目印の手前
+    else if (M.kind === 'core') { const c = M.core[S.team].unit.pos; at = [{ p: { x: c.x, z: c.z + s * 30 }, R: 24 }]; }      // 自分の司令部の後ろ
+    else at = [{ p: { x: 0, z: s * H * 0.8 }, R: 30 }];                                                       // デスマッチ: 自分の本拠地（敵は入れない）
+    const spots = at.map(x => cover(S, x.p, x.R));
+    mine.forEach((t, i) => {
+      const k = i % at.length, l = spots[k], q = l[Math.floor(i / at.length) % Math.max(1, Math.min(3, l.length))] || at[k].p;
+      t.tac = spread(q, i, 5); t.focus = null;
+    });
+    S.log.stall += tick;
+  }
+
   // 味方は、人の人数に合わせて動きを直す（enemy/persona.js の TEAMWORK。全部0なら何もしない）。見るのは盤面だけ: 位置・向き・耐久
   function teamwork(S) {
     const men = B.tanks.filter(t => isPartner(t) && !t.dead && !t.gone);
@@ -595,15 +694,21 @@ TK.tactics = (function () {
     for (const t of B.tanks) { if (t.dead && !t.counted && t.core === undefined) { state[t.team].lost++; if (t.standIn && state[2]) state[2].lost++; } t.counted = t.dead; }
     for (const S of state) {
       if (B.time < S.next) continue;
-      S.next = B.time + (M.kind === 'beacon' || M.kind === 'core' || M.kind === 'dm' ? (S.team && S.g < 150 ? 2 : 1) : S.team && S.g < 150 ? 4 : 2);
+      const tick = M.kind === 'beacon' || M.kind === 'core' || M.kind === 'dm' ? (S.team && S.g < 150 ? 2 : 1) : S.team && S.g < 150 ? 4 : 2;
+      S.next = B.time + tick;
       // 指揮から外れた車両（命令が変わった仲間など）は、自分の判断に戻す
       for (const t of B.tanks) if (mineOf(S, t)) { t.tac = null; t.focus = null; t.guarding = false; }
       command(S);
+      S.stalling = TK.front.duel(M.kind) && stallNow(S);
+      if (S.stalling) stall(S, tick);
       if (!S.team && !S.stand) teamwork(S);
       for (const t of B.tanks) if (mineOf(S, t) && t.tac && TK.world.blocked(t.tac.x, t.tac.z, 3)) { const [x, z] = TK.world.freeSpot(t.tac.x, t.tac.z, 3); t.tac = { x, z }; }      // 建物の中を行き先にしない
     }
+    if (TK.front.duel(M.kind)) for (const S of state) volley(S);
   }
+  // 確かめ用: 陣営ごとの発動の回数（volley: 一斉に撃った回数, ready: そのときそろっていた両数の合計, bound: 交代の回数, stall: 隠れていた秒数）
+  const stats = () => state ? state.slice(0, 2).map(S => Object.assign({ p: S.p }, S.log)) : null;
   const playOf = team => state && state[team].play ? PLAY_NAME[state[team].play] : '';
 
-  return { LINEUPS, lineup, start, update, redo, playOf };
+  return { LINEUPS, lineup, start, update, redo, playOf, personaOf, stats };
 })();

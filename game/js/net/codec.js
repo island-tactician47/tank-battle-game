@@ -36,6 +36,7 @@ TK.net.codec = (function () {
     if (B.lives != null) { st.lv = B.lives; st.dn = B.tanks.filter(t => t.down > 0).map(t => [t.nid, Math.ceil(t.down)]); }      // 残機と、復活までの秒数
     if (B.state !== 'fight') {      // 決着したら、ゲストが自分の報酬を計算するための数も送る（与ダメージ・迎撃戦の波）
       st.dl = B.tanks.filter(t => t.team === 0 && t.crew).map(t => [t.nid, r2(t.dealt || 0), r2(t.merit || 0)]);
+      if (TK.scoreboard) st.sb = TK.scoreboard.pack(B);      // 結果の表（撃破・やられた数・貢献度・表彰の数）
       if (B.mission) st.mw = B.mission.wave;
     }
     const broken = [];

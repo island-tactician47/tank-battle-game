@@ -14,6 +14,7 @@ TK.ace = (function () {
   const enemyRank = g => g < 100 ? 0 : g < 300 ? 1 : g < 550 ? 2 : 3;
   const allyRank = level => level < 4 ? 1 : level < 10 ? 2 : 3;
   function assign(t, rank) {
+    if (TK.evenMatch) rank = 2;      // 調整の試合: 敵味方とも同じ腕前
     t.ace = rank;
     t.smart = t.team === 0 || rank >= 2;            // 弱点狙い・斜め構え・陰に隠れる（enemy/smart.js）
   }

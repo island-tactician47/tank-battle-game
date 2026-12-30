@@ -331,6 +331,7 @@ TK.net.session = (function () {
     if (st.s !== 'fight' && B.state === 'fight') {
       B.winner = st.w; B.reason = st.r;
       for (const [nid, d, m] of st.dl || []) { const t = tankOf(nid); if (t) { t.dealt = Number(d) || 0; t.merit = Number(m) || 0; } }
+      if (TK.scoreboard && st.sb) TK.scoreboard.unpack(st.sb, tankOf);
       if (B.mission && st.mw != null) B.mission.wave = Number(st.mw) || 0;
       B.state = S.opt && S.opt.vs ? (st.w === myReal ? 'win' : 'lose') : st.s;
       if (B.on.end) B.on.end(B.state);

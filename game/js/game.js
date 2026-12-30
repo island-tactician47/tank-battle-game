@@ -278,7 +278,7 @@ TK.game = (function () {
   }
   let bannerT = 0, missionT = 0, nextTip = '';
   // 負けた理由（任務ごと）
-  const REASON = { knockout: '敵が先に40両を撃破した（ノックアウト）', kills: '時間切れ。撃破数で負けた', core: '時間切れ。司令部に与えたダメージが少なかった', carried: '敵がビーコンを運び込んだ', depth: '時間切れ。敵より深く運べなかった', zones: '敵が地点の過半数を持ち続けた', points: '時間切れ。得点で負けた', overrun: '中央の拠点が占拠された', lives: '残機がなくなった（3回やられた）', idle: '自分の砲弾が1発も当たっていない', lead: '隊長車がやられ、隊は撤退した', captured: '拠点を奪われた', absent: '拠点を守り切れなかった（拠点にいた時間が足りない）', convoy: 'トラックを2台失った', engineers: '工兵のトラックを失い、橋を落とせなかった', breach: '陣地を突破された', late: '時間切れ', surrounded: '退路を断たれ、包囲された', net: 'ホストとの通信が切れた' };
+  const REASON = { knockout: '敵が先に40両を撃破した（ノックアウト）', kills: '時間切れ。撃破数で負けた', core: '時間切れ。司令部に与えたダメージが少なかった', coreko: '味方の司令部の耐久を削り切られた（ノックアウト）', carried: '敵がビーコンを運び込んだ', depth: '時間切れ。敵より深く運べなかった', zones: '敵が地点の過半数を持ち続けた', points: '時間切れ。得点で負けた', overrun: '中央の拠点が占拠された', lives: '残機がなくなった（3回やられた）', idle: '自分の砲弾が1発も当たっていない', lead: '隊長車がやられ、隊は撤退した', captured: '拠点を奪われた', absent: '拠点を守り切れなかった（拠点にいた時間が足りない）', convoy: 'トラックを2台失った', engineers: '工兵のトラックを失い、橋を落とせなかった', breach: '陣地を突破された', late: '時間切れ', surrounded: '退路を断たれ、包囲された', net: 'ホストとの通信が切れた' };
   function banner(text, sec) { $('banner').textContent = text; $('banner').classList.add('show'); bannerT = sec; }
 
   // ------------------------------------------------ 開始と終了
@@ -353,7 +353,7 @@ TK.game = (function () {
     if (camp && camp.campaign) nextTip = TK.CAMPAIGN.STAGES[camp.campaign.stage].tip;   // 新しい敵が出る面は、続けて倒し方を1行
     $('mission').hidden = !B.mission; missionT = 0;
     const front = camp && camp.siege && camp.siege.front;
-    $('orders').hidden = !(camp && !isGuest() && camp.roster.allies.length); orderLabels(front);
+    $('orders').hidden = !(camp && !isGuest() && camp.roster.allies.length) || TK.front.duel(front); orderLabels(front);      // 8対8は命令なし（味方は自分で人に合わせる）
     setOrder(front ? 'auto' : 'follow', true);
     $('againBtn').textContent = net ? (net.role === 'host' && net.from ? { campaign: 'キャンペーンへ', siege: camp && camp.siege && camp.siege.front ? '8人戦の画面へ' : '迎撃戦の画面へ', history: '史実モードへ', sandbox: 'サンドボックスへ' }[net.from] : '部屋へ戻る') : camp ? (camp.history ? '史実モードへ' : camp.siege ? (camp.siege.front ? '8人戦の画面へ' : '迎撃戦の画面へ') : 'キャンペーンへ') : 'もう一度';
     C.lock();
@@ -405,6 +405,7 @@ TK.game = (function () {
     // 撃破されたときは、何にやられたかを結果にも出す
     const P = B.player, by = P && P.dead && (P.ownBlast || P.lastHitBy);
     if (by && by.spec) $('resText').insertAdjacentHTML('afterbegin', (by === P ? '自分の爆風に巻き込まれて' : P.ownBlast ? by.spec.name + ' の爆風に巻き込まれて' : P.ramHit !== undefined && P.ramHit === P.lastHitAt ? by.spec.name + ' に轢かれて' : by.spec.name + (by.spec.blast ? 'に巻き込まれて' : (by.spec.arty ? ' の砲撃' : ' の弾') + 'で')) + '撃破された<br>');
+    $('resBoard').innerHTML = TK.scoreboard.html(B);           // 参加者ごとの撃破・キルレ・貢献度と表彰（scoreboard.js）
     C.unlock();
     $('result').hidden = false;
     A.engine(-1);
@@ -509,7 +510,7 @@ TK.game = (function () {
     aimed = null;
     for (const o of B.tanks) {
       if (o === t) continue;
-      const h = B.hitTank(o, a, b);
+      const h = B.shotHit(o, a, b, t);      // 敵の司令部のシールドは、見えている丸屋根で照準が止まる
       if (h && h.t < k) { k = h.t; aimed = o; }
     }
     return a.lerp(b, Math.min(1, k));
@@ -689,6 +690,7 @@ TK.game = (function () {
         }
         if (emitDust && t.hp < t.spec.hp * 0.4 && Math.random() < 0.35) FX.smoke(t.pos.clone().setY(t.pos.y + v.p.deck));
       }
+      if (t.id === 'hq') TK.missionView.hq(v, t, dt, !!B.player && t.team === B.player.team);      // 司令部: レーダーを回し、陣営の色の灯りをつける（壊れたら消す）
       TK.hitfx.update(v, t, dt, emitDust, camera.position.distanceTo(t.pos));    // 弾痕の表示、残骸の炎と煙、飛んだ砲塔
       if (v.marker.visible) { const md = depthOf(t.pos.x, t.pos.y + 3, t.pos.z); v.marker.scale.setScalar(Math.max(1, md / 55) * Math.min(1, Math.max(0.4, md / 26)) * (t.flag || t.leader ? 2 : 1)); }   // 近くの目印が画面をふさがないように小さくする
       if (v.bar) updateBar(v, t);

@@ -260,3 +260,33 @@ body.playing #menuSound{display:none}
 #count.roster i.haul { outline: 2px solid #ffd24a; background: rgba(255, 210, 74, .45); }
 #count.roster .kinds u { text-decoration: none; font-size: 12px; font-weight: 700; margin: 0 4px 0 1px; }
 #count.roster i.safe { box-shadow: 0 0 0 2px #fff inset; }
+/* トップのメニューのバージョン（js/version.js） */
+#ver{position:fixed;left:calc(12px + env(safe-area-inset-left));bottom:calc(8px + env(safe-area-inset-bottom));margin:0;font-size:12px;color:rgba(255,255,255,.6);text-shadow:0 1px 3px #000;pointer-events:none}
+/* 試合のリザルト: 表彰と参加者の表（js/scoreboard.js） */
+#result>div{max-height:94vh;overflow-y:auto;touch-action:pan-y;max-width:min(860px,96vw)}
+#resBoard:empty{display:none}
+#resBoard{margin:4px 0 10px;text-align:left}
+#resBoard .awards{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-bottom:10px}
+#resBoard .award{display:flex;align-items:center;gap:8px;min-width:170px;padding:7px 12px 7px 8px;border-radius:10px;background:linear-gradient(135deg,rgba(255,214,102,.22),rgba(120,70,10,.35));border:1px solid rgba(255,214,102,.6);box-shadow:0 0 14px rgba(255,190,60,.25);opacity:0;animation:awardIn .55s cubic-bezier(.2,1.4,.4,1) forwards}
+#resBoard .award>i{flex:none;width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:20px;color:#3a2400;background:radial-gradient(circle at 35% 30%,#fff6c8,#ffd25e 45%,#c8871a);box-shadow:0 0 0 2px rgba(255,230,150,.7),0 0 12px rgba(255,200,80,.7);animation:awardShine 2.4s ease-in-out infinite}
+#resBoard .award.a-mvp{background:linear-gradient(135deg,rgba(255,120,60,.35),rgba(150,30,20,.45));border-color:#ffb070;box-shadow:0 0 20px rgba(255,120,50,.45)}
+#resBoard .award.a-mvp>i{background:radial-gradient(circle at 35% 30%,#fff,#ffcf6a 40%,#e0581f)}
+#resBoard .award div{display:flex;flex-direction:column;line-height:1.25}
+#resBoard .award em{font-style:normal;font-weight:800;font-size:15px;color:#ffe08a;letter-spacing:.05em}
+#resBoard .award span{font-size:13px}
+#resBoard .award span small,#resBoard td small{color:rgba(255,255,255,.65)}
+#resBoard .award>div>small{font-size:11px;color:rgba(255,255,255,.7)}
+@keyframes awardIn{0%{opacity:0;transform:scale(.6) translateY(10px)}100%{opacity:1;transform:none}}
+@keyframes awardShine{0%,100%{filter:brightness(1)}50%{filter:brightness(1.35)}}
+#resBoard .sbWrap{display:flex;flex-wrap:wrap;gap:10px}
+#resBoard .sbSide{flex:1 1 300px;min-width:0}
+#resBoard h4{margin:0 0 3px;font-size:13px}
+#resBoard table.sb{width:100%;border-collapse:collapse;font-size:12px}
+#resBoard .sb th{font-weight:600;color:rgba(255,255,255,.6);text-align:right;padding:2px 4px;border-bottom:1px solid rgba(255,255,255,.2)}
+#resBoard .sb th:first-child,#resBoard .sb td:first-child{text-align:left}
+#resBoard .sb td{text-align:right;padding:2px 4px;white-space:nowrap;border-bottom:1px solid rgba(255,255,255,.07)}
+#resBoard .sb td:first-child{white-space:normal}
+#resBoard .sb tr.me td{background:rgba(120,200,255,.16)}
+#resBoard .sb td.pt span{display:inline-block;width:40px;height:5px;margin-right:5px;vertical-align:middle;background:rgba(255,255,255,.12);border-radius:3px;overflow:hidden}
+#resBoard .sb td.pt i{display:block;height:100%;background:linear-gradient(90deg,#e8b53a,#ffe08a)}
+#resBoard .sbNote{margin:6px 0 0;font-size:11px;color:rgba(255,255,255,.55)}

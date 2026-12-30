@@ -129,7 +129,7 @@ TK.missionView = (function () {
       for (let x = 5 - TK.world.WIDE; x < TK.world.WIDE; x += 10) { const d = new THREE.Mesh(new THREE.BoxGeometry(9, 1.2, 0.3), mat); d.position.set(x, TK.world.height(x, z) + 0.6, z); group.add(d); }
     }
     if (M.kind === 'core') domes = M.core.map((c, i) => {
-      const p = c.unit.pos, d = new THREE.Mesh(new THREE.SphereGeometry(14, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: lin(i ? 0xff5540 : 0x49b6ff), transparent: true, opacity: 0.25, depthWrite: false, side: THREE.DoubleSide }));
+      const p = c.unit.pos, d = new THREE.Mesh(new THREE.SphereGeometry(TK.front.DOME, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: lin(i ? 0xff5540 : 0x49b6ff), transparent: true, opacity: 0.25, depthWrite: false, side: THREE.DoubleSide }));
       d.position.set(p.x, TK.world.height(p.x, p.z), p.z); group.add(d); flag(p.x + 16, p.z, i ? 0xff5540 : 0x49b6ff);
       return d;
     });
@@ -178,9 +178,33 @@ TK.missionView = (function () {
     });
     if (M.kind === 'recon' || M.kind === 'capture') M.points.forEach((p, i) => { if (p.done && flags[i]) flags[i].userData.cloth.material.color.copy(lin(0x6fe35a)); });
   }
+  // 司令部（render/scripts/t_hq.py）: 屋上のレーダーを回し、通信塔の先と屋上に陣営の色の灯りをつける（味方は青、敵は赤）
+  //  灯りは光る点（加算合成のスプライト）。材質は色ごとに1つを共有し、点滅は大きさで見せる
+  const HQ = { radar: 0.9, masts: [[8.5, 0], [7.0, 1], [8.5, 2], [7.0, 3]].map(([h, k]) => { const a = Math.PI / 4 + k * Math.PI / 2; return [Math.sin(a) * 5, 2.6 + h + 1.75, Math.cos(a) * 5]; }) };
+  let hqTex = null; const hqMats = {};
+  function hqMat(c) {
+    if (!hqTex) {
+      const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+      const g = cv.getContext('2d'), r = g.createRadialGradient(32, 32, 1, 32, 32, 31);
+      r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.25, 'rgba(255,255,255,0.75)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = r; g.fillRect(0, 0, 64, 64); hqTex = new THREE.CanvasTexture(cv);
+    }
+    return hqMats[c] || (hqMats[c] = new THREE.SpriteMaterial({ map: hqTex, color: lin(c), transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }));
+  }
+  function hq(v, t, dt, friendly) {
+    if (!v.hq) {
+      const mat = hqMat(friendly ? 0x49b6ff : 0xff5540), lights = HQ.masts.map(([x, y, z]) => { const s = new THREE.Sprite(mat); s.position.set(x, y, z); v.root.add(s); return s; });
+      const top = new THREE.Sprite(mat); top.position.set(0, v.p.deck + v.p.th + 0.6, 0); v.root.add(top);
+      v.hq = { lights, top, friendly };
+    }
+    const h = v.hq, on = !t.dead, now = performance.now() / 1000;
+    if (on) v.gun.rotation.y += dt * HQ.radar;
+    h.lights.forEach((s, i) => { s.visible = on; s.scale.setScalar(Math.sin(now * 3 + i * 1.6) > -0.2 ? 2.6 : 0.9); });
+    h.top.visible = on; h.top.scale.setScalar(4 + 2.2 * Math.abs(Math.sin(now * 2.2)));
+  }
   function detach() {
     if (group && scene) { scene.remove(group); group.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }
     group = null; M = null; flags = []; mark = null; domes = []; items.clear();
   }
-  return { naval, attach, update, detach };
+  return { naval, attach, update, detach, hq };
 })();

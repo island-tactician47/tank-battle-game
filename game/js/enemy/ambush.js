@@ -77,10 +77,10 @@ TK.ambush = (function () {
 
   // 8対8の地雷原: 車両ごとに「危険を承知で突っ切るか」を決め、自走砲は性格に応じて撃って道を開ける
   function versus() {
-    const P = B.mission.persona && TK.PERSONAS[B.mission.persona];
+    const of = team => TK.PERSONAS[TK.tactics.personaOf(team)];
     for (const t of B.tanks) {
       if (t.core !== undefined || !t.ai) continue;
-      if (t.risky === undefined) { t.risky = api.rand() < (t.team && P ? P.risk[0] : 0.15); t.clearer = api.rand() < (t.team && P ? P.clear[0] : 0.2); }
+      if (t.risky === undefined) { const P = of(t.team); t.risky = api.rand() < (P ? P.risk[0] : 0.15); t.clearer = api.rand() < (P ? P.clear[0] : 0.2); }
     }
     let live = 0;
     for (const f of A.fields) for (const m of f.mines) if (m.live) live++;

@@ -6,10 +6,11 @@
 //  毎フレームの進行（update）は部屋主だけ。壁と最初の敵は start で作るので、通信のゲストも同じになる
 window.TK = window.TK || {};
 
-// 司令部: 要塞砲（重）の形を借りた、撃たない目標
+// 司令部: 撃たない目標。諸元は要塞砲（重）を借り、見た目は専用の形（render/scripts/t_hq.py。管制塔・回るレーダー・通信塔）
+//  大きさ（幅12.8・奥行14・甲板2.6）は前に借りていた要塞砲（重）の2倍と同じなので、当たり判定とシールドの大きさは変わらない
 (function () {
   const base = TK.byId.fort_h_m;
-  TK.byId.hq = Object.assign({}, base, { id: 'hq', name: '作戦司令部', hp: 1600, model: base.model || 'fort_h_m' });
+  TK.byId.hq = Object.assign({}, base, { id: 'hq', name: '作戦司令部', hp: 1600, model: TK.FAR && TK.FAR.hq ? 'hq' : base.model, scale: TK.FAR && TK.FAR.hq ? undefined : base.scale });
   if (TK.SPECS.fort_h_m) TK.SPECS.hq = TK.SPECS.fort_h_m;
 })();
 
@@ -18,9 +19,9 @@ TK.front = (function () {
   const KINDS = {
     hold: { name: '防衛線', short: '中央を占拠させるな', goal: '中央の拠点を占拠されるな。味方は何度でも復活する。波はどこまでも強くなる' },
     assault: { name: '侵攻戦', short: '敵の司令部を4つ壊せ', goal: '敵の司令部を4つ（途中の3つと最奥）壊せ。3回やられたら終わり' },
-    zone: { name: '陣取り戦', short: '地点の過半数を持ち続けろ', goal: '地点の過半数を2分持ち続けた側の勝ち。決まらなければ5分後のポイントで決まる。何度でも復活する' },
+    zone: { name: '陣取り戦', short: '地点の過半数を持ち続けろ', goal: '地点の過半数を1分半持ち続けた側の勝ち。決まらなければ5分後のポイントで決まる。何度でも復活する' },
     beacon: { name: 'ビーコン戦', short: 'ビーコンを敵陣の奥へ運べ', goal: '中央のビーコンを拾って敵陣の奥の目印まで運んだ側の勝ち。5分たったら、深くまで運んだ側の勝ち。何度でも復活する' },
-    core: { name: '司令部戦', short: 'シールドを割って敵の司令部を撃て', goal: '敵の司令部のシールドを割ると、20秒だけ司令部を撃てる。5分で与えたダメージが多い側の勝ち。何度でも復活する' },
+    core: { name: '司令部戦', short: 'シールドを割って敵の司令部を撃て', goal: '敵の司令部のシールドを割ると、20秒だけ司令部を撃てる。司令部の耐久を削り切ればその場で勝ち。5分たったら与えたダメージが多い側の勝ち。何度でも復活する' },
     dm: { name: 'デスマッチ', short: '時間内に多く倒した側の勝ち', goal: '5分で敵を多く倒した側の勝ち（先に40両でノックアウト）。同数なら次の1両で決着。何度でも復活する' }
   };
   const DM = { limit: 300, ko: 40 };         // 5分。先に ko 両撃破した側は、その場で勝ち
@@ -28,12 +29,15 @@ TK.front = (function () {
   const SAFE = 5, BASE = 0.78, REPAIR = 20, WRECK = 30;      // WRECK: 防衛線・侵攻戦の残骸が残る秒数
   // at は司令部の位置（半分の幅を1）。shieldSec は両軍の平均の火力の何秒分をシールドにするか。open は撃てる秒数、grace は割れた直後の無効時間
   // arty は曲射の倍率、cap は1発で司令部に入る量の上限（シールドに対する割合）
-  const CORE = { at: 0.5, shieldSec: 6, open: 20, grace: 1, arty: 1.2, cap: 0.15, rest: 12, heal: 0.015 };      // rest 秒撃たれなければ、シールドは毎秒 heal（量との比）ずつ戻る
+  const CORE = { at: 0.5, shieldSec: 6, open: 20, grace: 1, arty: 1.2, cap: 0.15, rest: 12, heal: 0.015, ko: 4 };      // rest 秒撃たれなければ、シールドは毎秒 heal（量との比）ずつ戻る
+  // ko: 司令部の耐久はシールドの量の ko 倍。露出中に撃ち込んだ分が耐久に届いたら、その場でノックアウト
+  // シールドの丸屋根の半径。mission_view が描く半球と同じ大きさで、張っている間は敵の弾が丸屋根に当たった所で司令部に当たる（combat.js の domeHit）
+  const DOME = 14;
   // ゴールは自分の出撃位置（0.84）より手前。carry は運んでいる車両の速さ、back は放置されたビーコンが中央へ戻る秒数
   const BEACON = { goal: 0.7, goalR: 16, pickR: 9, carry: 0.55, back: 20, open: 25 };
-  const ZONE = { r: 26, take: 12, keep: 120, limit: 300, base: 0.84, revive: 8, kill: 10, half: 220 };
+  const ZONE = { r: 26, take: 12, keep: 90, limit: 300, base: 0.84, revive: 8, kill: 10, half: 220 };
   const HOLD = { half: 230, zone: 34, ring: 72, edge: 200, waveSec: 85, batch: 4, every: 5, heal: 0.3, fixed: 4 };
-  const ASSAULT = { half: 400, wide: 110, start: -372, hq: [-185, -15, 170, 345], walls: [-290, -105, 60, 250], gate: 46, gates: [-55, 55], wake: 110, drop: 0.22, items: 6 };
+  const ASSAULT = { half: 400, wide: 110, start: -372, hq: [-185, -15, 170, 345], walls: [-290, -105, 60, 250], gate: 46, gates: [-55, 55], wake: 110, drop: 0.22, items: 6, midCap: 2400 };
   const SPECIAL = ['heli', 'goliath', 'panjan', 'long', 'fort', 'naval'], GIANTS = ['oi', 'musashi_e', 'ratte'];
   // 始めに形を読んでおく車両（戦車はいつも読み込み済みのものを使う）
   const POOL = ['mi24', 'ah1', 'ah64', 'ka52', 'goliath', 'panjan', 'zu23', 'fort_n', 'oi', 'musashi_e', 'ratte', 'hq'];
@@ -50,7 +54,7 @@ TK.front = (function () {
   // 敵の両数は、味方4両を超える分の半分だけ増やす
   const scale = () => clamp((friends().length + 4) / 8, 1, 1.5);
   // 敵の強化（勲章で改造した戦車と同じ計算）。ゲージ50から20ごとに1段
-  const foeMod = () => { const n = Math.round(Math.max(0, Math.min(400, M.gz) - 50) / 15 + Math.max(0, M.gz - 400) / 8); return n ? { reload: n, power: n, armor: n, speed: Math.round(n / 2) } : null; };
+  const foeMod = () => { if (TK.evenMatch) return null; const n = Math.round(Math.max(0, Math.min(400, M.gz) - 50) / 15 + Math.max(0, M.gz - 400) / 8); return n ? { reload: n, power: n, armor: n, speed: Math.round(n / 2) } : null; };
   const suffix = g => g >= 260 ? '_m' : g >= 120 ? '_c' : '';
   const eraOf = g => g >= 260 ? 'modern' : g >= 120 ? 'cold' : 'ww2';
 
@@ -62,7 +66,7 @@ TK.front = (function () {
     if (id === 'musashi_e') { const b = TK.siege.bossStats(M.g); t.spec = Object.assign({}, t.spec, b); t.hp = b.hp; t.reloadMax = b.reload; }
     const mod = foeMod();
     if (mod) { api.modify(t, mod); t.reloadMax = t.spec.reload; }
-    if (M.gz >= 100) t.skill = TK.CAMPAIGN.skill(Math.min(20, 1 + Math.round(M.gz / 55)));      // 照準と反応の腕も上がる
+    if (M.gz >= 100 && !TK.evenMatch) t.skill = TK.CAMPAIGN.skill(Math.min(20, 1 + Math.round(M.gz / 55)));      // 照準と反応の腕も上がる
     TK.ace.assign(t, TK.ace.enemyRank(M.gz));
     return t;
   }
@@ -94,6 +98,7 @@ TK.front = (function () {
     const g = Math.min(400, opt.front.gauge), crew = friends();
     M.g = g; M.gz = opt.front.gauge; M.walls = []; M.items = []; M.fought = false;
     if (B.player) B.player.human = true;                           // 一人で遊ぶときも、復活の対象にする
+    if (TK.evenMatch) for (const t of crew) { t.skill = null; t.level = 0; }      // 調整の試合（ai-loop/tune.py）: 敵味方どちらにも補正を掛けない
     for (const t of crew) t.smart = true;
     for (const t of crew) if (t.ai) TK.ace.assign(t, TK.ace.allyRank(t.level || 1));
     B.order = 'auto';                                            // 始めは指揮役の AI に任せる                          // 味方の AI は、ここでは賢い方の動きをする
@@ -182,8 +187,8 @@ TK.front = (function () {
       crew.forEach((t, i) => put(t, ((i % 4) - 1.5) * 16, ASSAULT.start - Math.floor(i / 4) * 16, 0));
       M.anchor = { x: 0, z: ASSAULT.start, h: 0 };
       M.hqs = ASSAULT.hq.map(z => { const t = api.spawnAt('hq', 1, 0, z, Math.PI); t.pos.set(0, TK.world.height(0, z), z); api.orient(t); t.dorm = true; t.hq = true; t.flag = true; return t; });
-      // 司令部の耐久は、難易度と味方の数で上がる
-      for (const t of M.hqs) { const hp = Math.round(t.spec.hp * (1 + M.g / 200) * scale()); t.spec = Object.assign({}, t.spec, { hp }); t.hp = hp; }
+      // 司令部の耐久は、難易度と味方の数で上がる（増え方は前の半分。途中の3つは2400で打ち止め、最奥だけ上限なしでゲージ400より上も増える）
+      M.hqs.forEach((t, i) => { const last = i === M.hqs.length - 1, grow = Math.round(t.spec.hp * (1 + (last ? M.gz : M.g) / 400) * scale()), hp = last ? grow : Math.min(ASSAULT.midCap, grow); t.spec = Object.assign({}, t.spec, { hp }); t.hp = hp; });
       M.spawned = [false, false, false, false]; M.done = 0;
       section(0);
     }
@@ -428,7 +433,9 @@ TK.front = (function () {
       if (c.open <= 0) { c.open = 0; c.shield = c.max; api.emit('objective', (i ? '敵' : '味方') + 'のシールドが戻った'); TK.tactics.redo(); }
     }
   }
-  const shieldText = c => c.open > 0 ? '露出中 あと' + Math.ceil(c.open) + '秒' : 'シールド ' + Math.ceil(c.shield / c.max * 100) + '%';
+  // 司令部の丸屋根が今あれば、その半径（無ければ 0）。割れて露出している間は丸屋根が消え、司令部の箱で当たる
+  const domeOf = t => { const c = t.core !== undefined && M && M.core && M.core[t.core]; return c && c.open <= 0 ? DOME : 0; };
+  const shieldText = c => (c.open > 0 ? '露出中 あと' + Math.ceil(c.open) + '秒' : 'シールド ' + Math.ceil(c.shield / c.max * 100) + '%') + '・耐久 ' + Math.max(0, Math.ceil(100 - c.hurt / (c.max * CORE.ko) * 100)) + '%';
 
   // ---------------------------------------------- ビーコン戦
   const carrier = () => M.beacon && M.beacon.by >= 0 ? B.tanks.find(t => t.nid === M.beacon.by) : null;
@@ -508,8 +515,10 @@ TK.front = (function () {
       return M.kills[0] > M.kills[1] ? { state: 'win' } : { state: 'lose', reason: ko ? 'knockout' : 'kills' };
     }
     if (M.kind === 'core') {
+      const [mine, theirs] = M.core, dead = c => c.hurt >= c.max * CORE.ko;
+      if (dead(theirs) || dead(mine)) return theirs.hurt / theirs.max >= mine.hurt / mine.max ? { state: 'win' } : { state: 'lose', reason: 'coreko' };
       if (M.t < ZONE.limit) return null;
-      const [mine, theirs] = M.core, left = c => c.open > 0 ? 0 : c.shield / c.max;
+      const left = c => c.open > 0 ? 0 : c.shield / c.max;
       // 与えたダメージが同じなら、敵のシールドを多く削っている方
       return theirs.hurt > mine.hurt || theirs.hurt === mine.hurt && left(theirs) < left(mine) ? { state: 'win' } : { state: 'lose', reason: 'core' };
     }
@@ -578,5 +587,5 @@ TK.front = (function () {
     ai.free = true;
   }
 
-  return { KINDS, POOL, SAFE, BASE, respawn, fence, duel, coreHit, pct, carrier, halfFor, start, update, judge, status, botGoal, snap, apply };
+  return { KINDS, POOL, SAFE, BASE, DOME, domeOf, respawn, fence, duel, coreHit, pct, carrier, halfFor, start, update, judge, status, botGoal, snap, apply };
 })();

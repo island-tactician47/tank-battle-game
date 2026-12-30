@@ -89,7 +89,7 @@ TK.foes = (function () {
     t.reload = t.reloadMax = reload;
     t.recoil = 1;
     t.safeUntil = t.fresh = 0;                    // 撃ったら復活直後の保護は切れる
-    const base = { r: a.r, dmg: a.dmg * (t.squad && a.n ? 1.5 : 1), dur: flight(t, x, z), from: t, sx: m.x, sy: m.y, sz: m.z };
+    const base = { r: a.r, dmg: a.dmg * (t.squad && a.n && !TK.evenMatch ? 1.5 : 1), dur: flight(t, x, z), from: t, sx: m.x, sy: m.y, sz: m.z };
     if (t.human || t.isPlayer || B.versus) Object.assign(base, { r: a.hr, dmg: TK.ARTY_HIST.dmg(a), hist: { r: a.r, dmg: base.dmg } });   // 人の砲（8対8の4モードは AI の砲も）は史実の法則の威力。hist: 元の値
     if (B.versus) base.dmg *= 0.5;      // 8対8は人の砲も AI の砲も半分
     if (!a.n) {
@@ -122,7 +122,8 @@ TK.foes = (function () {
       if (s.nuke) { nuke(s, B, damage); emit('artyBoom', s); continue; }
       for (const t of B.tanks) {
         if (t.dead || t.team === s.from.team) continue;
-        const d = Math.hypot(t.pos.x - s.x, t.pos.z - s.z);
+        const R = t.core !== undefined && TK.front ? TK.front.domeOf(t) : 0;      // シールドを張った司令部は、丸屋根の縁からの距離
+        const d = Math.max(0, Math.hypot(t.pos.x - s.x, t.pos.z - s.z) - R);
         if (t.spec.fly) { if (s.hist && d <= s.r) B.shootDown(t, s.from); continue; }      // 人の撃った曲射は、真上の空中で炸裂してヘリを落とす
         if (t.spec.oldArty && s.hist) { if (d <= s.hist.r + t.radius * 0.5) damage(t, s.from, s.hist.dmg); }      // ラーテは元の威力で受ける（車体が大きいので半径の半分を足す）
         else if (t.core !== undefined && s.hist) { if (d <= s.hist.r) damage(t, s.from, s.hist.dmg * (1 - 0.4 * d / s.hist.r)); }      // 司令部は元の威力で受ける（史実の威力だと斉射1回で壊れる）

@@ -1,11 +1,21 @@
 # index.html と css・js を1つの HTML にまとめる（スマホへ渡す用）。出力: dist/戦車戦.html
-import pathlib, re
+import pathlib, re, subprocess
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 html = (ROOT / "index.html").read_text(encoding="utf-8")
 read = lambda p: (ROOT / p).read_text(encoding="utf-8")
 html = re.sub(r'<link rel="stylesheet" href="([^"]+)">', lambda m: "<style>\n" + read(m[1]) + "</style>", html)
-html = re.sub(r'<script src="([^"]+)"></script>', lambda m: "<script>\n" + read(m[1]).replace("</script", "<\\/script") + "\n</script>", html)
+# バージョン: コミットの通し番号と短い番号を js/version.js の build に入れる（git が無ければ空のまま）
+def git(*a):
+    try: return subprocess.run(["git", *a], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
+    except Exception: return ""
+build = git("rev-list", "--count", "HEAD")
+build = ("r" + build + " " + git("rev-parse", "--short", "HEAD")) if build else ""
+def script(p):
+    s = read(p)
+    if p == "js/version.js": s = s.replace("build: ''", "build: '" + build + "'")
+    return s
+html = re.sub(r'<script src="([^"]+)"></script>', lambda m: "<script>\n" + script(m[1]).replace("</script", "<\\/script") + "\n</script>", html)
 # 店を開いたときに読む絵は、1ファイル版では中に入れる
 html = html.replace("</body>", "<script>\nTK.stockImages = true;\n" + read("js/stock/img.js") + "</script>\n</body>")
 out = ROOT / "dist" / "戦車戦.html"

@@ -16,7 +16,7 @@ TK.combat = (function () {
     on: {}, DIFF
   };
   let rand = Math.random, diff = DIFF.normal, cfg = null, nextWaveAt = 0;
-  const emit = (name, a, b, c) => { if (B.on[name]) B.on[name](a, b, c); };
+  const emit = (name, a, b, c) => { if (TK.scoreboard) TK.scoreboard.note(name, a, b, c); if (B.on[name]) B.on[name](a, b, c); };      // リザルトの記録（scoreboard.js）も出来事から数える
   const unsafe = t => { t.safeUntil = t.fresh = 0; };        // 撃ったら復活直後の保護は切れる（どの武器でも）
   // 難しさの倍率をかける AI か（人の操作する戦車にはかけない。対戦モードでは味方の AI にもかける）
   const aiK = t => !B.versus && !t.isPlayer && !t.human && (t.team !== 0 || B.fairAI);      // 8対8は敵も味方も同じ威力と装填
@@ -166,6 +166,27 @@ TK.combat = (function () {
     const out = (v, a, b) => Math.max(a - v, 0, v - b);
     return Math.hypot(out(l.x, -s.W / 2, s.W / 2), out(l.y, 0, o.p.deck + o.p.th), out(l.z, -z, z));
   }
+  // 司令部戦のシールド（地面に伏せた半球、front.js の DOME）: 外から入ってくる線分 a→b が丸屋根の表面に着く所。当たりは司令部に当たったのと同じ
+  //  丸屋根の中から撃った弾と、割れて露出している間は、今までどおり司令部の箱で当てる
+  function domeHit(t, a, b) {
+    const R = t.core !== undefined && TK.front ? TK.front.domeOf(t) : 0;
+    if (!R) return null;
+    const c = t.pos, dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, fx = a.x - c.x, fy = a.y - c.y, fz = a.z - c.z;
+    const A = dx * dx + dy * dy + dz * dz, Bq = 2 * (fx * dx + fy * dy + fz * dz), C = fx * fx + fy * fy + fz * fz - R * R;
+    if (C <= 0 || A < 1e-9) return null;
+    const D = Bq * Bq - 4 * A * C;
+    if (D < 0) return null;
+    const u = (-Bq - Math.sqrt(D)) / (2 * A);
+    if (u < 0 || u > 1 || a.y + dy * u < c.y) return null;            // 地面より下は丸屋根ではない
+    return { t: u, face: 'top', sign: 0, dir: new V3(0, -1, 0), part: 'hull', dome: true };      // 向きは面に垂直（装甲は薄いので必ず通る）
+  }
+  // 撃った弾が相手に当たるか。敵の司令部のシールドは丸屋根で受ける（味方の弾は自分の丸屋根を素通りする）
+  const shotHit = (o, a, b, from) => (from && from.team !== o.team && domeHit(o, a, b)) || hitTank(o, a, b);
+  // 爆風が届く距離。シールドを張った司令部は、丸屋根の表面からの距離
+  function splashDist(o, p) {
+    const d = boxDist(o, p), R = o.core !== undefined && TK.front ? TK.front.domeOf(o) : 0;
+    return R ? Math.min(d, Math.max(0, Math.hypot(p.x - o.pos.x, Math.max(0, p.y - o.pos.y), p.z - o.pos.z) - R)) : d;
+  }
   // 壁や地形の裏には爆風を通さない。炸裂点の少し手前・少し上から、車両の何か所かが1つでも見えれば届く
   function reaches(origin, o) {
     const fx = Math.sin(o.heading) * o.spec.L * 0.4, fz = Math.cos(o.heading) * o.spec.L * 0.4, h = o.p.deck;
@@ -229,7 +250,7 @@ TK.combat = (function () {
     const fl = t.spec.jet || TK.byId[t.id].flameAlt, o = t.ai.target, inp = t.input;
     if (!o || o.dead || o.spec.fly || o.spec.weak || t.unit || t.convoy || t.stay || (B.order === 'hold' && t.hold)) return;
     // 下がっている最中・待ち伏せ中・弱った隊の仲間は、ふつうの動きのまま
-    if (t.ai.back > 0 || (t.amb && !t.amb.free) || (t.squad && t.hp < t.spec.hp * 0.35)) return;
+    if (t.ai.back > 0 || (t.amb && !t.amb.free) || (t.squad && !t.duelAI && t.hp < t.spec.hp * 0.35)) return;
     const d = t.pos.distanceTo(o.pos);
     if (d > 130 || !reachesAir(core(t), o)) return;
     const dh = wrap(Math.atan2(o.pos.x - t.pos.x, o.pos.z - t.pos.z) - t.heading), stop = fl.range * 0.55 + o.radius;
@@ -261,7 +282,7 @@ TK.combat = (function () {
     origin.y += 0.6;
     for (const t of B.tanks.slice()) {
       if (t.dead || t.gone || t === skip || t.spec.weak || (!TK.HE.friendly && t.team === from.team)) continue;
-      const d = boxDist(t, point);
+      const d = splashDist(t, point);
       if (d > he.r || !reaches(origin, t)) continue;
       // 切り替えた榴弾の爆風は、爆風の来る向きの装甲が榴弾の貫徹より厚い相手には効かない
       if (sh.he && blastPlate(t, point) > he.pen) continue;
@@ -273,7 +294,7 @@ TK.combat = (function () {
     let best = W.rayShell(a, b, from && from.pos), tank = null, hit = null, grazed = false;          // 木の家・塀は抜ける（updateShells の pierce）
     for (const t of B.tanks) {
       if (t === from) continue;
-      const h = hitTank(t, a, b);
+      const h = shotHit(t, a, b, from);
       if (h && h.t < best) { best = h.t; tank = t; hit = h; }
     }
     const ship = B.yamato ? TK.landship.hit(a, b) : null;      // 陸上大和: 艦に当たったか
@@ -479,17 +500,18 @@ TK.combat = (function () {
     }
     const m = muzzlePoint(t);
     unsafe(t);
-    const sp = t.isPlayer || t.human ? 0.0015 : 0.004;
+    const hand = (t.isPlayer || t.human) && !t.bot;      // bot は調整の試合で AI が動かす自分の車両（人だけの有利を付けない）
+    const sp = hand ? 0.0015 : 0.004;
     m.dir.x += (rand() - 0.5) * sp; m.dir.y += (rand() - 0.5) * sp; m.dir.z += (rand() - 0.5) * sp;
     B.shells.push({ pos: m.pos.clone(), vel: m.dir.normalize().multiplyScalar(t.spec.shell), from: t, life: B.yamato || t.spec.fixShell ? 7 : 4 });   // 大和の戦いは遠くまで届くように
     // 2つの武器を持つ車両は、撃った時の武器の諸元を弾に持たせる（飛んでいる間に切り替えても変わらない）。人の連射は下の sec が持つ
-    if (t.stash && !((t.isPlayer || t.human) && t.spec.rapid)) B.shells[B.shells.length - 1].alt = t.spec;
+    if (t.stash && !(hand && t.spec.rapid)) B.shells[B.shells.length - 1].alt = t.spec;
     if (t.useMsl) t.mslLeft--;
     if (t.spec.twin) t.side = !t.side;
     // 榴弾に切り替えていれば、弾に持たせる（飛んでいる間に切り替えても変わらない）
-    if (t.ammoHe && (t.isPlayer || t.human)) Object.assign(B.shells[B.shells.length - 1], TK.HE.load(t.spec));
+    if (t.ammoHe && hand) Object.assign(B.shells[B.shells.length - 1], TK.HE.load(t.spec));
     // 対空機関砲を人が撃つとき: 押している間、小さい弾を続けて撃つ（改造の威力と装填は同じ割合で掛かる）
-    const rapid = (t.isPlayer || t.human) && t.spec.rapid, base0 = rapid && TK.byId[t.id];
+    const rapid = hand && t.spec.rapid, base0 = rapid && TK.byId[t.id];
     if (rapid) B.shells[B.shells.length - 1].sec = Object.assign({}, t.spec, { dmg: rapid.dmg * t.spec.dmg / base0.dmg });
     if (g) Object.assign(B.shells[B.shells.length - 1], { atgm: g, guide: true, life: Math.min(g.max / g.speed, 10), start: m.pos.clone(), o: new V3(t.pos.x, m.pos.y, t.pos.z),
       mark: t.ai && t.ai.target || null, part: t.ai && !t.ai.target && t.ai.part || null, err: t.ai ? t.ai.err.clone() : null, last: t.input.aim.clone() });     // 10秒は「ゲームの値」（戦場より長く飛ばさない）
@@ -688,7 +710,7 @@ TK.combat = (function () {
   const TRACK_HP = 0.3;                                     // 切れるまでにためる威力（耐久に対する割合）
   function hitTrack(t, s, hit, point) {
     const p = t.spec;
-    if (p.fly || t.cut || cfg.vs || t.crossing || t.team === 0 || t.human || p.wheels || p.fixed || p.rail || p.weak || hit.part !== 'hull' || hit.face === 'top') return false;
+    if (p.fly || t.cut || cfg.vs || t.crossing || !TK.evenMatch && (t.team === 0 || t.human) || p.wheels || p.fixed || p.rail || p.weak || hit.part !== 'hull' || hit.face === 'top') return false;
     const lp = point.clone().sub(t.pos).applyQuaternion(t.quat.clone().invert());
     if (lp.y > t.p.deck * 0.7 || Math.abs(lp.x) < p.W / 2 - Math.min(0.66, p.W * 0.17) * 1.5) return false;
     t.trackDmg = (t.trackDmg || 0) + s.dmg;
@@ -751,7 +773,7 @@ TK.combat = (function () {
     const origin = point.clone().setY(point.y + 0.6);
     for (const t of B.tanks.slice()) {
       if (t.dead || t.gone || t.team === from.team) continue;
-      const d = boxDist(t, point);
+      const d = splashDist(t, point);
       if (d <= b.r && reaches(origin, t)) damage(t, from, b.dmg * (1 - 0.4 * d / b.r));
     }
   }
@@ -850,7 +872,7 @@ TK.combat = (function () {
     if (!best) return;
     const d = t.pos.distanceTo(best.pos);
     // 仲間（キャンペーン）は難しさに関係なく、本人の腕前で狙う
-    const jitter = (t.skill ? DIFF.normal.err * t.skill.aim : diff.err) * (1 + d / 90) * (t.team === 0 ? 1.1 : 1);
+    const jitter = (t.skill ? DIFF.normal.err * t.skill.aim : diff.err) * (1 + d / 90) * (t.team === 0 && !t.duelAI ? 1.1 : 1);
     if (!(t.smart && same)) ai.err.set((rand() - 0.5) * jitter, (rand() - 0.4) * jitter * 0.45, (rand() - 0.5) * jitter);   // 強いAIは同じ相手なら撃つたびに詰めた狙いを捨てない
     // 行き先：相手から少し離れた横。見えないときは相手の方へ詰める
     const want = canSee(t, best) ? 55 + t.spec.armor[0] * 0.02 + (ai.side + 1) * 18 : 12;
@@ -891,6 +913,12 @@ TK.combat = (function () {
     }
     return true;
   }
+  // 8対8の仲間は、敵と同じ思考（runAI・spgAI）で動く。ほかのモードは隊長に付く仲間のAI（campaign/squad.js）
+  function role(t) {
+    const core = !!(B.mission && TK.front.duel(B.mission.kind)) && !TK.oldAllies;
+    if (core === !!t.duelAI) return;
+    t.duelAI = core; t.ai.free = !core; t.ai.near = core ? undefined : 5; t.ai.think = 0;
+  }
   function runAI(t, dt) {
     const ai = t.ai;
     ai.think -= dt;
@@ -900,7 +928,7 @@ TK.combat = (function () {
     }
     if (t.haul && t.tac) ai.goal.set(t.tac.x, 0, t.tac.z);      // ビーコンを拾う・運ぶ車両は、撃ち合いで行き先を変えない
     if (t.rush) TK.foes.rushGoal(t, dt, B);                 // 迎撃戦の突撃（回り込み中は、止まって撃つ動きをしない）
-    else if (t.spec.foe === 'wheeled' && t.team === 1 && !t.guard && !t.haul) TK.foes.wheeledGoal(t, dt, B);    // 護衛の装甲車は持ち場を離れない
+    else if (t.spec.foe === 'wheeled' && (t.team === 1 || t.duelAI) && !t.guard && !t.haul) TK.foes.wheeledGoal(t, dt, B);    // 護衛の装甲車は持ち場を離れない
     steer(t, dt);
   }
   // 目標（ai.target）と行き先（ai.goal）に向けて、照準・移動・引っかかりの処理をする。
@@ -947,7 +975,7 @@ TK.combat = (function () {
     let want = turn ? Math.atan2(turn[0] - t.pos.x, turn[1] - t.pos.z) : Math.atan2(dx, dz), thr = gd > near ? (ai.free && !(via && !via.last) ? clamp(gd / 18, 0.35, 1) * (ai.pace || 1) : 1) : 0;
     if (via && via.wait) thr = 0;
     // 在庫の車両と、迎撃戦の置き換えで敵に出るようになった固定戦闘室の車両は、相手が見えて届く距離なら止まって車体を向ける（回り込み続けると一度も撃てない）。前から敵に出る車両は変えない
-    if (t.spec.arc && !t.unit && !t.squad && !t.rush && !t.haul && (t.spec.stock || t.spec.casemate || t.team === 1 && (t.spec.shopOnly || t.spec.hist)) && !t.spec.jet && o && ai.vis && !(via && via.direct) && t.pos.distanceTo(o.pos) < 170) thr = 0;
+    if (t.spec.arc && !t.unit && (!t.squad || t.duelAI) && !t.rush && !t.haul && (t.spec.stock || t.spec.casemate || (t.team === 1 || t.duelAI) && (t.spec.shopOnly || t.spec.hist)) && !t.spec.jet && o && ai.vis && !(via && via.direct) && t.pos.distanceTo(o.pos) < 170) thr = 0;
     if (thr && !(via && via.direct)) {
       if (ai.detour > 0) { ai.detour -= dt; want += ai.detourDir * 1.3; }
       // 行き先そのものが残骸に重なるときは、近くではそれを避けない（周りを回り続けないように）
@@ -990,6 +1018,7 @@ TK.combat = (function () {
     t.recoil = 0.3;
   }
   function aiFire(t, off) {
+    if (t.holdFire) return;                                   // 指揮役の一斉射撃: そろうまで撃たない（enemy/tactics.js）
     if (t.spec.barrage) return barrageFire(t, off);
     const ai = t.ai, o = ai.target;
     if (!o || !ai.ready || t.reload > 0 || off > 0.05) return;
@@ -1163,12 +1192,13 @@ TK.combat = (function () {
 
   // 通信プレイ中は net/session.js が間に入る（ホストは入力を流し込んでから計算、ゲストは届いた写しを描くだけ）
   // 報酬の近未来戦車（js/special.js）に渡す道具
-  const SP = { B, W, emit, applyHit, sweep, muzzlePoint, damage, blast, boxDist, reaches, canSee, aiK, unsafe, diff: () => diff, rand: () => rand() };
+  const SP = { B, W, emit, applyHit, sweep, muzzlePoint, damage, blast, boxDist: splashDist, reaches, canSee, aiK, unsafe, diff: () => diff, rand: () => rand() };
   const PJ = { damage, kill: (t, from) => killed(t, from, false), orient: t => orient(t), remove: t => { t.gone = true; emit('remove', t); } };
   function update(dt) { if (B.net) B.net.update(dt, step); else step(dt); }
   function step(dt) {
     if (B.state === 'idle') return;
     if (B.state === 'fight') B.time += dt;
+    if (TK.scoreboard) TK.scoreboard.tick(B, dt);
     if (B.state === 'fight') for (const t of B.tanks) if (t.down > 0 && (t.down -= dt) <= 0) revive(t);
     TK.foes.trainUpdate(B, dt, orient, emit);
     for (const t of B.tanks) {
@@ -1202,7 +1232,7 @@ TK.combat = (function () {
       }
       const sh = t.spec.atgm && t.ai && guiding(t);
       if (sh) t.ai.think = Math.max(t.ai.think, 0.2);          // 着弾まで目標を変えない
-      if (t.ai) { if (B.state === 'fight' && !t.dorm) (t.unit ? TK.scenario.ai(t, dt) : t.convoy ? TK.missions.truckAI(t, dt) : t.squad && t.spec.arty ? TK.squad.arty(t, dt) : B.dora && t.team === 0 ? TK.dora.ai(t, dt) : B.yamato && t.team === 0 ? TK.landship.ai(t, dt) : t.spec.arty ? TK.foes.spgAI(t, dt, B, steer) : t.squad ? TK.squad.ai(t, dt, B) : runAI(t, dt)); else { t.input.throttle = t.input.steer = 0; } }
+      if (t.ai) { if (t.squad) role(t); if (B.state === 'fight' && !t.dorm) (t.unit ? TK.scenario.ai(t, dt) : t.convoy ? TK.missions.truckAI(t, dt) : t.squad && !t.duelAI && t.spec.arty ? TK.squad.arty(t, dt) : B.dora && t.team === 0 ? TK.dora.ai(t, dt) : B.yamato && t.team === 0 ? TK.landship.ai(t, dt) : t.spec.arty ? TK.foes.spgAI(t, dt, B, steer) : t.squad && !t.duelAI ? TK.squad.ai(t, dt, B) : runAI(t, dt)); else { t.input.throttle = t.input.steer = 0; } }
       if (t.ace != null && t.ai && B.state === 'fight' && !t.dorm && !t.spec.boomer) TK.ace.post(t, B, dt);      // 腕前に応じた動き（enemy/ace.js）
       if (t.spec.atgm && t.ai && B.state === 'fight') missileAI(t, dt);
       if (t.ai && (t.spec.jet || t.flameAI) && B.state === 'fight' && !t.dorm) chargeAI(t);
@@ -1232,6 +1262,6 @@ TK.combat = (function () {
 
   // 弾倉式の残りの発数（撃ち切ったあと装填が済めば満タン）。画面とゲストの表示用。弾倉式でなければ null
   const clipLeft = t => !t.spec.clip ? null : t.clip > 0 ? t.clip : t.reload <= 0 ? t.spec.clip.n : 0;
-  Object.assign(B, { clipLeft, shootDown, heroes, downed, modSpec, setWeapon, arty: [], start, update, fire, guns, muzzlePoint, hitTank, canSee, expect, makeTank, makeOld, drive, move, layGun });
+  Object.assign(B, { clipLeft, shootDown, heroes, downed, modSpec, setWeapon, arty: [], start, update, fire, guns, muzzlePoint, hitTank, shotHit, canSee, expect, makeTank, makeOld, drive, move, layGun });
   return B;
 })();
