@@ -36,6 +36,12 @@ TK.front = (function () {
   // ゴールは自分の出撃位置（0.84）より手前。carry は運んでいる車両の速さ、back は放置されたビーコンが中央へ戻る秒数
   const BEACON = { goal: 0.7, goalR: 16, pickR: 9, carry: 0.55, back: 20, open: 25 };
   const ZONE = { r: 26, take: 12, keep: 90, limit: 300, base: 0.84, revive: 8, kill: 10, half: 220 };
+  // 侵攻戦の配置: 門の x・門の幅・遮蔽物 [x, 司令部からの z, 半幅, 半奥行]（左右対称）
+  const LAYOUTS = [
+    { gates: [-55, 55], gate: 46, cover: [[38, -75, 9, 2], [75, -40, 2, 9]] },
+    { gates: [0], gate: 64, cover: [[22, -80, 6, 2], [58, -62, 12, 2], [84, -32, 2, 12], [30, -34, 2, 6]] },
+    { gates: [-72, 0, 72], gate: 30, cover: [[36, -70, 2, 14], [72, -96, 8, 2], [96, -40, 6, 6]] }
+  ];
   const HOLD = { half: 300, zone: 34, lives: 15, back: -80, bonus: 3, ring: 72, edge: 260, waveSec: 85, batch: 4, every: 5, heal: 0.3, fixed: 4 };
   const ASSAULT = { half: 400, wide: 110, start: -372, hq: [-185, -15, 170, 345], walls: [-290, -105, 60, 250], gate: 46, gates: [-55, 55], wake: 110, drop: 0.22, items: 6, hqHp: 720 };      // hqHp: 戦車3両分。難易度では増やさない
   const SPECIAL = ['heli', 'goliath', 'panjan', 'long', 'fort', 'naval'], GIANTS = ['oi', 'musashi_e', 'ratte'];
@@ -181,9 +187,11 @@ TK.front = (function () {
       const W = ASSAULT.wide;
       B.endless = false; B.lives = 2;
       for (const x of [-W - 3, W + 3]) for (let z = -390; z < 390; z += 20) block(x, z + 10, 3, 10, 7);
-      M.gateZ = ASSAULT.walls; M.gateX = ASSAULT.gates;         // 門の位置（指揮役の待ち伏せで使う）
-      for (const z of ASSAULT.walls) wallLine(z, -W, W, ASSAULT.gates, ASSAULT.gate, 5.4);
-      for (const z of ASSAULT.hq) for (const s of [-1, 1]) { block(s * 38, z - 75, 9, 2, 3.4); block(s * 75, z - 40, 2, 9, 3.4); }
+      // 配置は3通り（field/themes.js が戦場ごとに選ぶ）: 左右の門・中央の1つの大門・3つの狭い門
+      const L = LAYOUTS[(TK.STAGES[opt.stage] || {}).layout || 0];
+      M.gateZ = ASSAULT.walls; M.gateX = L.gates;               // 門の位置（指揮役の待ち伏せで使う）
+      for (const z of ASSAULT.walls) wallLine(z, -W, W, L.gates, L.gate, 5.4);
+      for (const z of ASSAULT.hq) for (const [x, dz, hx, hz] of L.cover) for (const s of [-1, 1]) block(s * x, z + dz, hx, hz, 3.4);
       TK.nav.build();
       crew.forEach((t, i) => put(t, ((i % 4) - 1.5) * 16, ASSAULT.start - Math.floor(i / 4) * 16, 0));
       M.anchor = { x: 0, z: ASSAULT.start, h: 0 };

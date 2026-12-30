@@ -269,7 +269,7 @@ TK.siege = (function () {
     const picked = K.eight().slice(3).filter(x => x.g).map(x => x.g), fill = fillers(st, team, me, TEAM - 1 - allies.length, mode);
     allies.push(...fill.map((f, k) => { const g = picked[k]; return g ? Object.assign({}, f, { id: g.id, mod: g.mod, camo: g.camo }) : f; }));
     return {
-      mode: 'team', stage: map || mode + '_field', difficulty: 'easy', tank: me.id, size: 1 + allies.length, mission: mode, seed,
+      mode: 'team', stage: map || (TK.FIELD_VARIANTS[mode] ? TK.FIELD_VARIANTS[mode][Math.floor(rand() * TK.FIELD_VARIANTS[mode].length)] : mode + '_field'), difficulty: 'easy', tank: me.id, size: 1 + allies.length, mission: mode, seed,
       siege: { gauge, front: mode, fixed }, front: { mode, gauge: power, map, lineup }, pool: TK.front.POOL.concat(lineup ? lineup.ids : []),
       roster: { playerMod: me.mod, playerCamo: me.camo, foes: [], allies }
     };

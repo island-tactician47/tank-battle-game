@@ -484,7 +484,7 @@ TK.models = (function () {
       s.onload = () => {
         const data = TK.NEAR && TK.NEAR[file];              // 同じ形を使う車両があるので、待つ前に手元に取る
         if (!TK.byId[id].model && TK.NEAR) delete TK.NEAR[id];
-        unpack(data).then(d => { proto(id).near = decodeAll(d, proto(id)); })
+        unpack(data).then(d => { proto(id).near = close(id, decodeAll(d, proto(id))); })
           .catch(e => console.warn('近景モデルを読めませんでした: ' + id, e))      // 遠景のまま続ける
           .then(done);
       };
@@ -494,11 +494,21 @@ TK.models = (function () {
     return loading[id];
   }
 
+  // ストライカー MGS は車体の下面(1.3m)がタイヤの上(1.12m)より高く、すき間が見える。読み込んだ形の下面を下げてふさぐ
+  const LOWER = { mgs: { from: 1.3, to: 1.02 } };
+  function close(id, parts) {
+    const l = LOWER[id], g = l && parts && parts.hull;
+    if (!g || !g.attributes.position) return parts;
+    const a = g.attributes.position;
+    for (let i = 0; i < a.count; i++) if (Math.abs(a.getY(i) - l.from) < 0.05) a.setY(i, l.to);
+    a.needsUpdate = true; g.computeBoundingBox(); g.computeBoundingSphere();
+    return parts;
+  }
   function proto(id) {
     const t = TK.byId[id], made = TK.FAR && TK.FAR[t.model || id];
     if (cache[id] && !(made && cache[id].fallback)) return cache[id];     // 読み込む前に作った簡易版は、読めたら作り直す
     if (made) {
-      const p = Object.assign({ far: decodeAll(made.far, made.meta), near: null, mat: material(t.m) }, made.meta), k = t.scale;
+      const p = Object.assign({ far: close(id, decodeAll(made.far, made.meta)), near: null, mat: material(t.m) }, made.meta), k = t.scale;
       if (k) {                                          // 大きさを変えた車両（巨大要塞砲）: 形と、弾・当たり判定に使う寸法を同じ倍率にする
         for (const g of Object.values(p.far)) { const a = g.attributes.position.array; for (let i = 0; i < a.length; i++) a[i] *= k; }
         for (const key of ['deck', 'th', 'tz', 'gunY', 'gunZ', 'muzzle', 'top']) if (p[key] != null) p[key] *= k;

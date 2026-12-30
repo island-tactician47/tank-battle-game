@@ -561,7 +561,7 @@ TK.tactics = (function () {
           mine.forEach((t, i) => {
             if (t.spec.arty || t.spec.fixed) return;
             if (lead.pos.z > S.gateZ) { t.tac = { x: lead.pos.x, z: lead.pos.z }; t.focus = lead; }
-            else t.tac = { x: M.gateX[i % 2] + (i % 2 ? 34 : -34), z: S.gateZ + 16 + Math.floor(i / 2) * 7 };
+            else t.tac = { x: M.gateX[i % M.gateX.length] + (i % 2 ? 34 : -34), z: S.gateZ + 16 + Math.floor(i / 2) * 7 };
           });
           return;
         }
