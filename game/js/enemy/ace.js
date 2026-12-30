@@ -75,8 +75,8 @@ TK.ace = (function () {
     if (spec.fixed || spec.rail || t.haul) return;
 
     if (spec.arty) {                                  // 撃ったら場所を変える（達人）
-      if (rank < 3) return;
-      if (t.reload > t.reloadMax - 0.3 && !a.scoot) a.scoot = { x: t.pos.x + (a.side || 1) * 22, z: t.pos.z + (t.nid % 3 - 1) * 8, until: B.time + 4 };
+      if (rank < 3 && !(rank === 2 && TK.smartAI.unit(t, B, 'scoot'))) return;
+      if (t.reload > t.reloadMax - 0.3 && !a.scoot) { a.scoot = { x: t.pos.x + (a.side || 1) * 22, z: t.pos.z + (t.nid % 3 - 1) * 8, until: B.time + 4 }; if (rank === 2 && TK.roles) TK.roles.count('scoot', t); }
       if (a.scoot) { if (B.time > a.scoot.until) { a.scoot = null; a.side = -(a.side || 1); } else drive(B, t, a.scoot.x, a.scoot.z); }
       return;
     }

@@ -50,7 +50,7 @@ TK.tactics = (function () {
     const plain = TK.TANKS.filter(t => t.era === era && !t.proto && !t.stock && !t.hist && !t.arty && !t.fly && t.id !== 'maus').sort((a, b) => TK.CAMPAIGN.power(a) - TK.CAMPAIGN.power(b));
     const foes = f => TK.FOE_TANKS.filter(t => t.foe === f && t.era === era);
     // 現代戦車の難易度では、敵は4つの性格のどれか（enemy/persona.js）。戦法の名前は画面に出さない
-    const persona = era === 'modern' && TK.PERSONAS ? (TK.forcePersona !== undefined ? TK.forcePersona : pick(Object.keys(TK.PERSONAS).concat(null))) : null, P = persona && TK.PERSONAS[persona];
+    const persona = era === 'modern' && TK.PERSONAS ? (TK.forcePersona !== undefined ? TK.forcePersona : pick(Object.keys(TK.PERSONAS).concat(null))) : null, P = persona && TK.personaData(persona, g >= TK.HARD_GAUGE && TK.front.duel(mode));      // 敵だけ: 高難易度版
     const comp = P ? { name: '混成', roles: P.roles, plays: P.plays[mode] } : pick(MODE_LINEUPS[mode] || LINEUPS);
     const one = role => {
       if (P) return TK.personaPick(role, rand) || TK.siege.tankFor(L, rand);
@@ -82,16 +82,17 @@ TK.tactics = (function () {
     for (const S of state) S.p = TK.personaTeam && TK.personaTeam[S.team] !== undefined ? TK.personaTeam[S.team] : S.team && persona || null;     // 性格（enemy/persona.js）。personaTeam は比べる試験用
     // 調整の試験用（ai-loop/tune.py）: 味方の一部を、盤面しか見えない別の指揮役（人の代わり）にする
     if (TK.standIns) state.push({ team: 0, stand: true, g: state[0].g, plays: TK.standIns.persona && TK.PERSONAS[TK.standIns.persona].plays[M.kind] || null, play: null, until: 0, next: 0, since: 0, goals: [], focus: null, w: {}, at: 0, men: 0, lost: 0, p: TK.standIns.persona });
-    for (const t of B.tanks) { t.tac = null; t.focus = null; t.standIn = false; t.holdFire = false; }
+    for (const t of B.tanks) { t.tac = null; t.focus = null; t.standIn = false; t.holdFire = false; t.backUntil = 0; }
     const A = state[0];
     if (!own(A) && !(TK.personaTeam && TK.personaTeam[0] !== undefined)) A.p = personaFor(0);
     if (!own(A) && A.p) A.plays = TK.PERSONAS[A.p].plays[M.kind] || null;
     if (TK.evenMatch) for (const S of state) if (!S.p) S.plays = null;      // バランス同士もそろえる
+    for (const S of state) S.P = S.p ? TK.personaData(S.p, S.team === 1 && TK.front.duel(M.kind) && gauge >= TK.HARD_GAUGE) : null;      // この陣営が使う性格の数字
   }
   const mineOf = (S, t) => t.team === S.team && !!t.standIn === !!S.stand;
   // 人（自分・通信の相手・試験用の代わり）
   const isPartner = t => t.team === 0 && !t.botLead && (t.isPlayer || t.human || t.standIn);      // botLead は調整の試合の自分の車両
-  const num = (S, key, def) => S.p ? TK.PERSONAS[S.p][key][0] : def;
+  const num = (S, key, def) => S.p ? S.P[key][0] : def;
   const rule = (S, key, def) => { const R = TK.rulesTeam && TK.rulesTeam[S.team] || TK.PERSONA_RULES; return S.p && R[M.kind] ? R[M.kind][key][0] : def; };   // rulesTeam は調整の試合用
   // 8対8の味方は、敵と同じ考え方で動く（その上に、人に合わせる・命令を聞くが乗る）。防衛線と侵攻戦の味方は、前のまま
   const own = S => !S.team && !(TK.front.duel(M.kind) && !TK.oldAllies);      // oldAllies は前の味方と比べる試験用
@@ -451,6 +452,7 @@ TK.tactics = (function () {
     // 獲物: 弱っていて、そばに味方が少ない敵から
     const prey = enemies.slice().sort((a, b) => score(a) - score(b));
     function score(o) { return o.hp / o.spec.hp * (S.p ? 1.6 / num(S, 'weak', 1.6) : 1) - (S.p && o.spec.arty ? (num(S, 'arty', 1.8) - 1) * 0.3 : 0) + near(enemies, o.pos, 40) * 0.22 + flat(o.pos, middle(mine)) / 400; }
+    S.now = play;                                    // 実際にとっている手（終盤の切り替えを含む。noChase が見る）
     const us = middle(mine), them = prey[0] ? prey[0].pos : { x: 0, z: -s * H * 0.3 };
     const guard = S.team ? [] : mine.filter(t => orderOf(t) === 'hold');
     guard.forEach((t, i) => { t.tac = { x: (i - (guard.length - 1) / 2) * 30, z: s * H * 0.55 }; });
@@ -696,6 +698,22 @@ TK.tactics = (function () {
     if (marks.length) mine.filter(t => flat(t.pos, marks[0].pos) < 200).slice(0, n).forEach((t, i) => { t.focus = marks[i % marks.length]; });
   }
 
+  // 深追いしない（デスマッチの各個撃破・一点突破だけ。おびき出しや引き撃ちは、わざと前へ出る手なので止めない）: 行き先の敵が、そばの味方より2両以上多ければ、5秒ほど味方の固まりへ引く。撃つ相手は変えない
+  //  残り時間が少なくて負けているときと、突撃などの命令があるときは追う
+  function noChase(S) {
+    if (M.kind !== 'dm' || S.now !== 'hunt' && S.now !== 'push' || M.t > rule(S, 'late', 225) && M.kills[S.team] <= M.kills[1 - S.team]) return;
+    const mine = members(S), enemies = foesOf(S.team), s = S.team ? 1 : -1;
+    for (const t of mine) {
+      if (!t.tac || t.haul || t.guarding || t.spec.arty || !S.team && B.order && B.order !== 'auto' || !TK.smartAI.unit(t, B, 'nochase')) continue;
+      const mates = mine.filter(o => o !== t && flat(o.pos, t.pos) < 60);
+      if (flat(t.pos, t.tac) < 120 && near(enemies, t.tac, 60) >= mates.length + 3) { t.backUntil = B.time + 5; TK.roles.count('noChase', t); }
+      if (!(B.time < t.backUntil)) continue;
+      const group = mine.filter(o => o !== t && flat(o.pos, t.pos) < 110 && near(enemies, o.pos, 50) <= near(mine, o.pos, 50));
+      const c = middle(group.length ? group : mine.filter(o => o !== t)) || home(S.team);
+      t.tac = { x: c.x, z: c.z + s * 14 };
+    }
+  }
+
   // 命令が変わったら、すぐ考え直す
   function redo() { if (state) { state[0].next = 0, state[0].until = 0, state[1].next = 0; if (state[2]) state[2].next = 0; } }
   function update() {
@@ -708,6 +726,8 @@ TK.tactics = (function () {
       // 指揮から外れた車両（命令が変わった仲間など）は、自分の判断に戻す
       for (const t of B.tanks) if (mineOf(S, t)) { t.tac = null; t.focus = null; t.guarding = false; }
       command(S);
+      noChase(S);
+      if (TK.residual) TK.residual(S, B, M);      // 強化学習の上乗せ（ai-loop/rl/env.js が差し込む。ふだんは何も無い）
       S.stalling = TK.front.duel(M.kind) && stallNow(S);
       if (S.stalling) stall(S, tick);
       if (!S.team && !S.stand) teamwork(S);
@@ -716,7 +736,7 @@ TK.tactics = (function () {
     if (TK.front.duel(M.kind)) for (const S of state) volley(S);
   }
   // 確かめ用: 陣営ごとの発動の回数（volley: 一斉に撃った回数, ready: そのときそろっていた両数の合計, bound: 交代の回数, stall: 隠れていた秒数）
-  const stats = () => state ? state.slice(0, 2).map(S => Object.assign({ p: S.p }, S.log)) : null;
+  const stats = () => state ? state.slice(0, 2).map(S => Object.assign({ p: S.p, retreat: S.P && S.P.retreat[0] }, S.log)) : null;
   const playOf = team => state && state[team].play ? PLAY_NAME[state[team].play] : '';
 
   return { LINEUPS, lineup, start, update, redo, playOf, personaOf, stats };

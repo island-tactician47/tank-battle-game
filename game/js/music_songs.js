@@ -4,10 +4,10 @@
 window.TK = window.TK || {};
 TK.SONGS = {
   menu: { title: 'メインテーマ「鋼の行進」', bpm: 104, form: ['A', 'A', 'B', 'A'], lead: 'brass', lead2: 'horn', drums: 'march', bass: 'march',
-    A: { ch: 'Dm Bb F C Dm Gm Bb A', mel: [
+    A: { ch: 'Dm A# F C Dm Gm A# A', mel: [
       'D4:6 F4:2 A4:8', 'A#4:6 A4:2 F4:8', 'A4:4 C5:4 F5:6 E5:2', 'E5:4 C5:4 G4:8',
       'A4:6 D5:2 F5:8', 'G5:6 F5:2 D5:8', 'D5:4 A#4:4 F5:4 D5:4', 'E5:8 C#5:4 A4:4'] },
-    B: { ch: 'F C Gm Dm Bb F Gm A', mel: [
+    B: { ch: 'F C Gm Dm A# F Gm A', mel: [
       'C5:8 A4:4 C5:4', 'E5:6 D5:2 C5:8', 'D5:4 A#4:4 G4:4 A#4:4', 'A4:12 D5:4',
       'F5:8 D5:4 F5:4', 'A5:6 G5:2 F5:8', 'G5:4 F5:4 D5:4 A#4:4', 'C#5:4 E5:4 A5:8'] } },
   base: { title: '作戦室', bpm: 78, form: ['A', 'B', 'A', 'B'], lead: 'flute', lead2: 'horn', drums: 'brush', bass: 'long',

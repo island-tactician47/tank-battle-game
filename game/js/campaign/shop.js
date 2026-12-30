@@ -67,13 +67,14 @@ TK.SHOP = (function () {
 
   // ---- 勲章ショップの並べ方（値段や交換の条件には関係ない）
   //  兵種は id で引くこの表だけで決める。載せていない id は「戦車」
-  const KINDS = [['tank', '戦車'], ['td', '駆逐戦車・突撃砲'], ['spg', '自走砲'], ['rocket', 'ロケット砲'], ['wheel', '装輪戦車'], ['etc', 'その他']];
+  const KINDS = [['tank', '戦車'], ['td', '駆逐戦車・突撃砲'], ['spg', '自走砲'], ['rocket', 'ロケット砲'], ['wheel', '装輪戦車'], ['heli', 'ヘリ'], ['etc', 'その他']];
   const OF_KIND = {
     td: 'vt1k udes20k obj268k honi1 honi3 marder2 su122 semo75 semo90 semo105 zrinyi achilles archer asu57 asu85 m56 ontos type60 kanonenjpz ikv91 sprut',
     spg: 'horo m7 isu152 hummel sexton gpf194 t75 m109 s2s3 m109g abbot f3 t99 m109a6 s2s19 pzh2000 as90 auf1 m8hmc m40 s2s7 type19 s2s4 s2s5 m107 type83 dana ' +
       'plz07 koalitsiya archer_se karl s2b1 s2a3 bishop nona m44 m52 m55 m108 type74sph bkan palmaria wespe grille caesar k9 s2s1 m12 m110 plz05 krab',
     rocket: 'bm31 k239 type75mlrs phl81 astros tornado_g phl03 bm8_24 bm14 bm24 lars rm70 phl16 himars tos1a smerch calliope uragan tornado panzerwerfer',
     wheel: 'sdkfz2344 amx10rc type16 m8 aec ba10 saladin v150 mgs centauro',
+    heli: 'mi24 ah1 ah64 ka52',
     etc: 'zsu234 gepard type87aa m163 otomatic s2s38 m3a2 bmp1 m901 brdm_at progvev'
   };
   const byKind = {};
@@ -88,7 +89,7 @@ TK.SHOP = (function () {
     const out = {};
     for (const [kind] of KINDS) for (const [era, [from, n]] of Object.entries(SPAN)) {
       const group = list.filter(t => !TIER_AS[t.id] && kindOf(t.id) === kind && t.era === era).sort((a, b) => power(a) - power(b));
-      group.forEach((t, i) => { out[t.id] = kind === 'tank' || kind === 'td' ? tier(TIER_AS[t.id] || t.id) : from + Math.floor(i * n / group.length); });
+      group.forEach((t, i) => { out[t.id] = kind === 'tank' || kind === 'td' || kind === 'heli' ? tier(TIER_AS[t.id] || t.id) : from + Math.floor(i * n / group.length); });
     }
     for (const t of list) if (TIER_AS[t.id]) out[t.id] = tier(TIER_AS[t.id]);      // 指定のある車両は、兵種に関係なくその tier
     return out;

@@ -447,10 +447,11 @@ TK.siege = (function () {
       }
     };
   }
-  const begin = o => { if (o && (o.fixed || o.front)) return; K.state().siegeOpen = true; K.save(); };   // 固定の難易度は、途中で抜けても何も減らない
+  const begin = o => { if (o && o.daily) return TK.daily.begin(); if (o && (o.fixed || o.front)) return; K.state().siegeOpen = true; K.save(); };   // 固定の難易度は、途中で抜けても何も減らない
 
   // ---- 終わったら: 勲章とゲージ。仲間の経験値はキャンペーンと同じ
   function finish(B, info, guest) {
+    if (info && info.daily) return TK.daily.finish(B, info.daily);
     if (info && info.front) return frontFinish(B, info, guest);
     const st = K.state(), win = B.state === 'win', fixed = !!(info && info.fixed), before = fixed ? info.gauge : st.gauge, level = guest ? info.gauge : before,      // 通信のゲストは、戦った難易度（部屋主の達人ゲージ）で数える
       waves = B.mission.wave;
@@ -496,6 +497,6 @@ TK.siege = (function () {
     if (!g || !spent(g)) return 'リセットする強化がありません';
     st.medals += resetBack(g); delete g.mod; K.save(); return true;
   }
-  return { veteran, VET, NATION, FRONT_LEVELS, frontWon, streak, FRONT_MAX, fillLevel, bossStats, tankFor, front, frontOpt, DOWN, downGain, lower, RATE, exchange, exchangeOpen, BOSS, bossStats, claim, catchBase, LEVELS, won, ammoMax, spent, refund, resetBack, resetMods, needs, released, GAUGE, UPGRADES, BREAK_AT, pct, LEVEL_LIMIT, maxOf, move, costOf, priceOf, STAGES, COMPS, TIER_NAME, limited, medalShop, price, gauge, medals, tier, tierCap, trade, level, upgrade, makeWaves, mixAt, settle, battleOpt, begin, finish };
+  return { TUNE, WAVE_SEC, veteran, VET, NATION, FRONT_LEVELS, frontWon, streak, FRONT_MAX, fillLevel, bossStats, tankFor, front, frontOpt, DOWN, downGain, lower, RATE, exchange, exchangeOpen, BOSS, bossStats, claim, catchBase, LEVELS, won, ammoMax, spent, refund, resetBack, resetMods, needs, released, GAUGE, UPGRADES, BREAK_AT, pct, LEVEL_LIMIT, maxOf, move, costOf, priceOf, STAGES, COMPS, TIER_NAME, limited, medalShop, price, gauge, medals, tier, tierCap, trade, level, upgrade, makeWaves, mixAt, settle, battleOpt, begin, finish };
 })();
 

@@ -45,6 +45,34 @@ TK.combat = (function () {
     }
     return hit;
   }
+  // 車両ごとに持ち方が変わるもの（弾倉・ミサイル・副砲など）
+  function fit(t) {
+    const spec = t.spec, id = t.id;
+    if (spec.msl || spec.flameAlt) Object.assign(t, { useMsl: false, stash: { reload: 0, max: 0 } });
+    if (spec.msl) t.mslLeft = spec.msl.n;
+    if (TK.NUKE.ids[id]) t.nukeLeft = cfg && cfg.vs ? 0 : 1;
+    if (spec.flameAlt) t.flameAI = true;
+    if (spec.subs && spec.subs.manual) {       // 多砲塔: mounts は [x, y, z, 射界の中心(度), 左右の振れ幅(度), 形]
+      t.subs = spec.subs.mounts.map(([x, y, z, c, h, model]) => ({ x, y, z, c: c * DEG, h: h * DEG, mg: model === spec.subs.mg, ty: Math.abs(c) > 90 ? Math.PI : 0, pitch: 0, reload: 1, max: 1 }));
+      Object.assign(t, { mainReload: 1, mainMax: 1, gap: 0 });
+    } else if (spec.subs) t.subs = spec.subs.mounts.map(([x, y, z, side, arc]) => ({ x, y, z, side, arc, ty: 0, reload: 2 }));
+    if (spec.clip) t.clip = spec.clip.n;       // 弾倉式（spec.clip = {n: 発数, gap: 弾倉の中の次弾までの秒}）。撃ち切ると spec.reload の長い装填
+  }
+  // 日替わり作戦の乗り換え: 同じ戦車の番号のまま、中身を別の車両にする。耐久も装填も新品で、やられた仲間も戻る
+  const OWN = ['useMsl', 'stash', 'mslLeft', 'nukeLeft', 'nukeOn', 'flameAI', 'subs', 'mainReload', 'mainMax', 'gap', 'clip', 'ammoHe', 'burst', 'charge', 'drum', 'gatAt', 'heat', 'hot', 'hotSaid', 'spin', 'supp', 'trackDmg', 'turretOff', 'cut', 'mspec', 'gspec', 'lastHitAt', 'lastHitBy', 'ownBlast', 'burn', 'burning', 'knock', 'wreckT'];
+  function reequip(t, id) {
+    const spec = TK.byId[id], fallen = t.dead;
+    for (const k of OWN) delete t[k];
+    Object.assign(t, { id, spec, p: TK.models.proto(id), hp: spec.hp, dead: false, gone: false, down: 0, v: 0, ty: 0, pitch: 0, reload: 1, reloadMax: spec.reload, recoil: 0, radius: radiusOf(spec), safeUntil: B.time + 3 });
+    fit(t);
+    const near = fallen && B.lead && B.lead !== t ? B.lead.pos : t.pos, free = (x, z) => !B.tanks.some(o => o !== t && !o.dead && Math.hypot(o.pos.x - x, o.pos.z - z) < t.radius + o.radius);
+    if (fallen || W.blocked(t.pos.x, t.pos.z, t.radius)) { const [x, z] = W.freeSpot(near.x, near.z - 10, Math.max(4, t.radius), free); t.pos.set(x, W.height(x, z), z); }
+    if (t.ai) Object.assign(t.ai, { target: null, seen: 0, think: 0, stuck: 0, back: 0 });
+    Object.assign(t.input, { throttle: 0, steer: 0, fire: false });
+    orient(t);
+    t.input.aim = muzzlePoint(t).pos.clone().addScaledVector(new V3(Math.sin(t.heading), 0, Math.cos(t.heading)), 100);
+    emit('reequip', t);
+  }
   function makeTank(id, team, x, z, heading, isPlayer) {
     const spec = TK.byId[id], p = TK.models.proto(id);
     const t = {
@@ -56,15 +84,7 @@ TK.combat = (function () {
       radius: radiusOf(spec),
       ai: isPlayer ? null : { target: null, think: rand() * 0.5, seen: 0, err: new V3(), goal: new V3(), stuck: 0, back: 0, side: rand() < 0.5 ? -1 : 1, last: new V3(x, 0, z), check: 0, detour: 0, detourDir: 1 }
     };
-    if (spec.msl || spec.flameAlt) Object.assign(t, { useMsl: false, stash: { reload: 0, max: 0 } });
-    if (spec.msl) t.mslLeft = spec.msl.n;
-    if (TK.NUKE.ids[id]) t.nukeLeft = cfg && cfg.vs ? 0 : 1;
-    if (spec.flameAlt) t.flameAI = true;
-    if (spec.subs && spec.subs.manual) {       // 多砲塔: mounts は [x, y, z, 射界の中心(度), 左右の振れ幅(度), 形]
-      t.subs = spec.subs.mounts.map(([x, y, z, c, h, model]) => ({ x, y, z, c: c * DEG, h: h * DEG, mg: model === spec.subs.mg, ty: Math.abs(c) > 90 ? Math.PI : 0, pitch: 0, reload: 1, max: 1 }));
-      Object.assign(t, { mainReload: 1, mainMax: 1, gap: 0 });
-    } else if (spec.subs) t.subs = spec.subs.mounts.map(([x, y, z, side, arc]) => ({ x, y, z, side, arc, ty: 0, reload: 2 }));
-    if (spec.clip) t.clip = spec.clip.n;       // 弾倉式（spec.clip = {n: 発数, gap: 弾倉の中の次弾までの秒}）。撃ち切ると spec.reload の長い装填
+    fit(t);
     orient(t);
     t.input.aim = muzzlePoint(t).pos.clone().addScaledVector(new V3(Math.sin(heading), 0, Math.cos(heading)), 100);
     B.tanks.push(t);
@@ -873,7 +893,7 @@ TK.combat = (function () {
     let best = null, score = 1e9;
     for (const o of B.tanks) {
       if (o.dead || o.team === t.team || o.hidden || o.safeUntil > B.time) continue;                // 隠れている待ち伏せの敵は狙えない
-      const air = o.spec.fly && !t.spec.rapid && !t.spec.fly ? 1.8 : 1;       // 戦車は地上の敵を先に狙う
+      const air = o.spec.fly && !t.spec.rapid && !t.spec.fly ? 1.8 : o.spec.fly && t.spec.rapid && TK.smartAI.unit(t, B, 'rapid') ? 0.5 : 1;       // 戦車は地上の敵を先に、8対8の機関砲車はヘリを先に狙う
       const d = t.pos.distanceTo(o.pos), vis = d < 260 && canSee(t, o);
       const sc = d * (vis ? 1 : 2.6) * (t.spec.atgm && d < t.spec.atgm.min + 12 ? 3 : 1) * (o === ai.target ? 0.75 : 1) * (o === ai.hitBy ? 0.6 : 1) * (o === t.focus ? (o.core === undefined ? 0.4 : 0.15) : o.core === undefined ? 1 : 3) * (0.85 + rand() * 0.3) * (t.smart ? TK.smartAI.pref(t, o, B) : 1) * air;
       // 8人戦: 指揮の的でなければ、もう3両以上が狙っている相手は後回し
@@ -897,7 +917,8 @@ TK.combat = (function () {
     // 拠点防衛などで攻めてくる敵: 目標が遠いうちは目指す地点（goalPoint）へ向かう
     if (t.goalPoint && d > (t.goalNear ?? 110)) ai.goal.set(t.goalPoint.x + ai.side * 12 + (rand() - 0.5) * 10, 0, t.goalPoint.z + (rand() - 0.5) * 10);
     // 指揮役の AI（enemy/tactics.js）の行き先: 敵がすぐ近くにいる間は、目の前の撃ち合いを先に
-    if (t.tac && d > 35) ai.goal.set(t.tac.x, 0, t.tac.z);
+    if (t.tac && d > 35) { ai.goal.set(t.tac.x, 0, t.tac.z); if (ai.cover && TK.smartAI.unit(t, B, 'angle')) { ai.cover = null; if (TK.roles) TK.roles.count('angle', t); } }      // 指揮役の行き先へ向かうときは陰にいないので、車体を斜めに構える
+    if (TK.roles) TK.roles.goal(t, best, B);               // 車両の特徴ごとの動き（enemy/roles.js）
     // キャンペーンの敵は陣地を守る: 撃たれるか、相手が陣地の近くへ来るまでは陣地から 60m 以上出ない
     if (t.home && !ai.hitBy && best.pos.distanceTo(t.home) > 150) {
       const g = ai.goal, hx = g.x - t.home.x, hz = g.z - t.home.z, hd = Math.hypot(hx, hz);
@@ -1016,6 +1037,7 @@ TK.combat = (function () {
     }
     ai.ready = !!o && ai.seen > (t.skill ? DIFF.normal.react * t.skill.react : diff.react);
     if (!t.haul && ai.tooClose !== undefined && B.time - ai.tooClose < 1.5 && !(B.order === 'hold' && t.hold) && !t.stay) { inp.throttle = -1; inp.steer = 0; }
+    if (TK.roles) TK.roles.drive(t, B);                    // 正面を向けたまま下がる車両
     TK.foes.dodge(t, B);                                   // 砲弾が降る円の中にいたら外へ出る
   }
   // 対空砲の弾幕: 12発まとめて撃って、少し休む。ばらつきが大きく、1発は小さい
@@ -1277,6 +1299,6 @@ TK.combat = (function () {
 
   // 弾倉式の残りの発数（撃ち切ったあと装填が済めば満タン）。画面とゲストの表示用。弾倉式でなければ null
   const clipLeft = t => !t.spec.clip ? null : t.clip > 0 ? t.clip : t.reload <= 0 ? t.spec.clip.n : 0;
-  Object.assign(B, { clipLeft, shootDown, heroes, downed, modSpec, setWeapon, arty: [], start, update, fire, guns, muzzlePoint, hitTank, shotHit, canSee, expect, makeTank, makeOld, drive, move, layGun });
+  Object.assign(B, { reequip, clipLeft, shootDown, heroes, downed, modSpec, setWeapon, arty: [], start, update, fire, guns, muzzlePoint, hitTank, shotHit, canSee, expect, makeTank, makeOld, drive, move, layGun });
   return B;
 })();

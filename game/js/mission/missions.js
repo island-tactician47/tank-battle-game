@@ -311,7 +311,7 @@ TK.missions = (function () {
       });
     } else if (kind === 'siege') {
       crew.forEach((t, i) => place(t, SIEGE.at[0] + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 14, SIEGE.at[1] - (t === lead ? 0 : 10), 0));
-      M.waves = opt.waves.slice(); M.convoy = null; M.waveSec = opt.waveSec; M.batch = opt.batch; M.every = opt.every; M.heal = opt.heal; M.wave = 1; M.waveT = 0; M.nextAt = opt.every;
+      M.waves = opt.waves.slice(); M.convoy = null; M.waveSec = opt.waveSec; M.batch = opt.batch; M.every = opt.every; M.heal = opt.heal; M.daily = opt.siege && opt.siege.daily || null; M.wave = 1; M.waveT = 0; M.nextAt = opt.every;
       // 1波目の敵だけを残し、後の波は出番まで外す（顔ぶれは波の順に並んでいる）
       // 列車は3両まとめて出すので、小分けの区切りに入れる
       const first = firstBatch(opt.waves[0].ids), all = foes(), later = all.slice(first.length); M.queue = opt.waves[0].ids.slice(first.length); M.outAt = 0; if (later.length) hold(later);
@@ -466,6 +466,7 @@ TK.missions = (function () {
       if (over && M.wave < M.waves.length) {
         const w = M.waves[M.wave]; M.wave++; M.waveT = 0;
         for (const c of B.tanks) if (c.team === 0 && !c.dead) c.hp = Math.min(c.spec.hp, c.hp + Math.round(c.spec.hp * M.heal));
+        if (M.daily) TK.daily.swap(B, M.daily);                 // 日替わり作戦: 波の前に全員が乗り換える
         M.queue = w.ids.slice(); convoyStart(); release();
         api.emit('objective', '第' + M.wave + '波: ' + w.name);
       } else if (over) M.done = true;

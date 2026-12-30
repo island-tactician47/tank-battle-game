@@ -3,6 +3,8 @@ window.TK = window.TK || {};
 
 TK.heli = (function () {
   const V3 = THREE.Vector3, ALT = 18, SPEED = 21, TURN = 1.3, G = 9.8;
+  const JINK = { speed: 14, accel: 50, min: 0.8, max: 1.6, bob: 2.5, bobSec: 1.8 };              // 回避の横すべり(m/s)と、向きを変える間隔(秒)
+  const opt = { jink: true, J: JINK };                                              // 確かめ用に止められる
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
   const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
   const _e = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -57,7 +59,19 @@ TK.heli = (function () {
     t.v += clamp(SPEED - t.v, -8 * dt, 8 * dt);
     t.pos.x += Math.sin(t.heading) * t.v * dt; t.pos.z += Math.cos(t.heading) * t.v * dt;
     t.moved = t.v * dt;
+    // 回避: 相手から見て左右にすべる。先に機体を傾けるので、向きを読める。ロケット弾を撃っている間は止まる（主砲の狙いどき）
+    s.jt = (s.jt || 0) - dt;
+    if (s.jt <= 0) { s.jt = JINK.min + rand() * (JINK.max - JINK.min); s.jd = s.jd === 1 ? -1 : s.jd === -1 ? 1 : s.side; }
+    const want = opt.jink && o && !s.rkN ? s.jd * JINK.speed : 0;
+    s.slide = (s.slide || 0) + clamp(want - (s.slide || 0), -JINK.accel * dt, JINK.accel * dt);
+    if (o) {
+      const to = Math.atan2(o.pos.x - t.pos.x, o.pos.z - t.pos.z);
+      t.pos.x = clamp(t.pos.x + Math.cos(to) * s.slide * dt, -H, H); t.pos.z = clamp(t.pos.z - Math.sin(to) * s.slide * dt, -H, H);
+      s.tilt = (s.tilt || 0) + (want * 0.03 - (s.tilt || 0)) * Math.min(1, dt * 6);
+    }
     orient(t);
+    if (opt.jink) { s.bob = (s.bob || 0) + dt; t.pos.y += Math.sin(s.bob * Math.PI * 2 / (JINK.bobSec || 2)) * (JINK.bob || 0); }
+    if (s.tilt) { t.quat.setFromEuler(_e.set(t.v / SPEED * 0.12, t.heading, (t.bank || 0) + s.tilt)); }
     if (B.state !== 'fight' || !o) return;
     const d = t.pos.distanceTo(o.pos);
     s.mg -= dt; s.rk -= dt;
@@ -106,5 +120,5 @@ TK.heli = (function () {
     if (t.pos.y <= ground) { t.pos.y = ground; t.grounded = true; t.v = 0; t.bank = 0.35; }
     t.quat.setFromEuler(_e.set(0.15, t.heading, t.bank));
   }
-  return { ALT, orient, ai, pilot, fall };
+  return { ALT, orient, ai, pilot, fall, opt };
 })();

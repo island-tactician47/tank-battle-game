@@ -92,7 +92,7 @@ h1{font-size:26px;letter-spacing:.3em;margin-bottom:8px}
 body.playing #rotate.show{display:block;bottom:auto;top:96px}
 
 /* キャンペーン */
-#camp,#hist,#siege,#sandbox{position:fixed;inset:0;background:rgba(8,11,8,.93);z-index:5;overflow-y:auto;touch-action:pan-y}
+#camp,#hist,#siege,#sandbox,#daily{position:fixed;inset:0;background:rgba(8,11,8,.93);z-index:5;overflow-y:auto;touch-action:pan-y}
 .campSheet{max-width:980px;margin:0 auto;padding:calc(12px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left))}
 .campSheet h1{font-size:22px;margin-bottom:6px}
 .campSheet h4{font-size:14px;margin:12px 0 6px}
@@ -293,8 +293,8 @@ body.playing #menuSound{display:none}
 #resBoard .sbNote{margin:6px 0 0;font-size:11px;color:rgba(255,255,255,.55)}
 /* 演出（js/juice.js） */
 #juice{position:fixed;inset:0;pointer-events:none;z-index:6;overflow:hidden}
-#juice .jHit{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:40px;font-weight:700;color:#fff;text-shadow:0 0 6px #000;animation:jPop .28s ease-out}
-#juice .jHit.pen{color:#ff5a3c;font-size:52px}#juice .jHit.bounce{color:#b9c2cc;font-size:30px}
+#lowhp{position:fixed;inset:0;pointer-events:none;z-index:4;opacity:0;transition:opacity .4s;background:radial-gradient(ellipse at center,transparent 58%,rgba(150,12,8,.7) 100%)}
+#juice .jAssist{position:absolute;left:50%;top:65%;transform:translate(-50%,0);font-size:14px;font-weight:700;color:#cfe6ff;text-shadow:0 1px 3px #000;white-space:nowrap;animation:jOut 1.5s ease-in forwards}
 #juice .jKill{position:absolute;left:50%;top:58%;transform:translate(-50%,0);text-align:center;white-space:nowrap;animation:jIn 1.8s ease-out forwards}
 #juice .jKill b{display:block;font-size:30px;color:#ffd24a;text-shadow:0 0 10px #c2410c,0 2px 2px #000}
 #juice .jKill span{display:inline-block;padding:4px 18px;font-size:17px;font-weight:700;color:#fff;background:linear-gradient(90deg,transparent,rgba(190,40,25,.85),transparent)}
@@ -303,3 +303,4 @@ body.playing #menuSound{display:none}
 @keyframes jIn{0%{transform:translate(-50%,0) scale(1.6);opacity:0}12%{transform:translate(-50%,0) scale(1);opacity:1}80%{opacity:1}100%{opacity:0}}
 @keyframes jOut{from{opacity:1}to{opacity:0}}
 .netInfo{font-size:12px;line-height:1.6;margin:4px 0 6px;padding:6px 10px;background:rgba(255,255,255,.08);border-radius:6px}
+#daily .dyHead{margin:6px 0}#daily .dyList{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}#daily .dyList span{padding:6px 12px;border:1px solid #5a6650;border-radius:6px}#daily .dyGo{text-align:center;margin:14px 0}

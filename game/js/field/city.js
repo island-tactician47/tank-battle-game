@@ -142,83 +142,123 @@ TK.city = (function () {
     const roadMat = new THREE.MeshStandardMaterial({ map: T.road(), roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     const walkTex = T.sidewalk();
     const walkMat = new THREE.MeshStandardMaterial({ map: walkTex, color: 0x83807a, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+    const G = TK.fieldGround, batch = new Map();                  // 道路と歩道は材質ごとに1つの形にまとめる
+    const flats = (m, g) => { if (!batch.has(m)) batch.set(m, []); batch.get(m).push({ g }); };
+    const put = (m, mesh) => flats(m, mesh.geometry);
     // 歩道: 街区のまわりに幅3.5mの帯（内側は土のまま）
     const band = (cx, cz, hx, hz) => {
       const g = new THREE.PlaneGeometry(hx * 2, hz * 2, Math.max(1, Math.ceil(hx / 4)), Math.max(1, Math.ceil(hz / 4))).rotateX(-Math.PI / 2);
       const p = g.attributes.position, uv = g.attributes.uv;
       for (let i = 0; i < p.count; i++) { const x = p.getX(i) + cx, z = p.getZ(i) + cz; p.setXYZ(i, x, height(x, z) + 0.06, z); uv.setXY(i, x / 4, z / 4); }
       g.computeVertexNormals();
-      const m = new THREE.Mesh(g, walkMat); m.receiveShadow = true; group.add(m);
+      flats(walkMat, g);
     };
     const B = 3.5;
     for (const w of data.walks) {
       band(w.x, w.z - w.hz + B / 2, w.hx, B / 2); band(w.x, w.z + w.hz - B / 2, w.hx, B / 2);
       band(w.x - w.hx + B / 2, w.z, B / 2, w.hz - B); band(w.x + w.hx - B / 2, w.z, B / 2, w.hz - B);
     }
-    for (const r of data.roads) group.add(strip(r, height, 0.1, null, roadMat));
+    for (const r of data.roads) put(roadMat, strip(r, height, 0.1, null, roadMat));
     // 交差点は専用の模様: 中は線なし、手前の4方向に横断歩道
     const plate = (map, units) => new THREE.MeshStandardMaterial({ map, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: units, polygonOffsetUnits: units });
     const crossMat = plate(T.crossing(), -4), zebraMat = plate(T.zebra(), -5), CW = 3;
     for (const a of data.roads.filter(r => r.dir === 'z')) for (const b of data.roads.filter(r => r.dir === 'x')) {
       if (Math.abs(a.x - b.x) > b.hx || Math.abs(b.z - a.z) > a.hz) continue;
-      group.add(strip({ dir: 'z', x: a.x, z: b.z, hx: a.hx, hz: b.hz }, height, 0.13, null, crossMat));
+      put(crossMat, strip({ dir: 'z', x: a.x, z: b.z, hx: a.hx, hz: b.hz }, height, 0.13, null, crossMat));
       for (const s of [-1, 1]) {
         const z = b.z + s * (b.hz + CW / 2 + 0.4), x = a.x + s * (a.hx + CW / 2 + 0.4);
-        if (Math.abs(z - a.z) < a.hz) group.add(strip({ dir: 'z', x: a.x, z, hx: a.hx, hz: CW / 2 }, height, 0.14, null, zebraMat));
-        if (Math.abs(x - b.x) < b.hx) group.add(strip({ dir: 'x', x, z: b.z, hx: CW / 2, hz: b.hz }, height, 0.14, null, zebraMat));
+        if (Math.abs(z - a.z) < a.hz) put(zebraMat, strip({ dir: 'z', x: a.x, z, hx: a.hx, hz: CW / 2 }, height, 0.14, null, zebraMat));
+        if (Math.abs(x - b.x) < b.hx) put(zebraMat, strip({ dir: 'x', x, z: b.z, hx: CW / 2, hz: b.hz }, height, 0.14, null, zebraMat));
       }
     }
 
-    const walls = {}, mats = new Map();
+    for (const [m, list] of batch) { const mesh = new THREE.Mesh(G.merge(list), m); mesh.receiveShadow = true; group.add(mesh); }
+
+    // 建物・小屋・塀・瓦礫は、1つにつき1つの形（描画1回）。壊せるように物ごとに分ける
+    const mats = new Map();
     const mat = (key, make) => { if (!mats.has(key)) mats.set(key, make()); return mats.get(key); };
-    const roofMat = mat('roof', () => new THREE.MeshStandardMaterial({ color: lin(0x5e5c58), roughness: 1 }));
-    const planks = T.planks(), shackRoof = mat('sroof', () => new THREE.MeshStandardMaterial({ color: lin(0x6a4a38), roughness: 0.9, flatShading: true }));
-    const debris = mat('debris', () => new THREE.MeshStandardMaterial({ color: lin(0x77726a), roughness: 1, flatShading: true }));
+    const std = (map, more) => new THREE.MeshStandardMaterial(Object.assign({ vertexColors: true, map, roughness: 0.95 }, more));
+    const debris = mat('debris', () => new THREE.MeshStandardMaterial({ color: lin(0x77726a), roughness: 1, flatShading: true }));   // 壊れたあとの破片（wreck）
+    const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1);
+    const at = (x, y, z, rx, ry, rz) => M4.clone().compose(P.set(x, y, z), Q.setFromEuler(E.set(rx || 0, ry || 0, rz || 0)), S);
+    const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+    const BASE = { office: 0xc4c4c0, flat: 0xccc6ba, brick: 0x96705e }, PLANK = 0x80664e;
+    // 模様の無い所に色を出すときは、模様の地の色で割っておく
+    const over = (c, base) => { const t = lin(c), b = lin(base); return t.setRGB(t.r / b.r, t.g / b.g, t.b / b.b); };
+    const H = (o, k) => G.hash(Math.round(o.x * 7), Math.round(o.z * 7), k);
     for (const o of data.obstacles) {
-      let m;
+      const parts = []; let m = null;
+      const W2 = o.hx * 2, D2 = o.hz * 2, hh = o.h / 2;
       if (o.kind === 'house') {
-        walls[o.style] = walls[o.style] || T.wall(o.style);
-        const bg = new THREE.BoxGeometry(o.hx * 2, o.h, o.hz * 2);
-        const uv = bg.attributes.uv, nr = bg.attributes.normal;
+        const base = BASE[o.style] || 0xcccccc, wall = lin(o.ruin ? 0x8c8780 : o.c);
+        const plain = (g, c, x, y, z, rx, ry, rz) => parts.push({ g, c: over(c, base), m: at(x, y, z, rx, ry, rz), uv: [0.02, 0.985] });
+        const bg = box(W2, o.h, D2), uv = bg.attributes.uv, nr = bg.attributes.normal;
         for (let i = 0; i < uv.count; i++) {
-          const w = Math.abs(nr.getX(i)) > 0.5 ? o.hz * 2 : o.hx * 2;
-          if (Math.abs(nr.getY(i)) > 0.5) uv.setXY(i, 0.02, 0.02); else uv.setXY(i, uv.getX(i) * Math.max(1, Math.round(w / 3.4)), uv.getY(i) * Math.max(1, Math.round(o.h / 3.2)));
+          const w = Math.abs(nr.getX(i)) > 0.5 ? D2 : W2;
+          if (Math.abs(nr.getY(i)) > 0.5) uv.setXY(i, 0.02, 0.985); else uv.setXY(i, uv.getX(i) * Math.max(1, Math.round(w / 3.4)), uv.getY(i) * Math.max(1, Math.round(o.h / 3.2)));
         }
-        const wm = new THREE.MeshStandardMaterial({ color: lin(o.ruin ? 0x8c8780 : o.c), map: walls[o.style], roughness: 0.95 });
-        m = new THREE.Mesh(bg, [wm, wm, roofMat, roofMat, wm, wm]);
-        m.position.set(o.x, o.y + o.h / 2, o.z);
+        parts.push({ g: bg, c: wall });
+        plain(box(W2 - 0.2, 0.06, D2 - 0.2), 0x55534e, 0, hh + 0.02, 0);
+        plain(box(W2 + 0.3, 1.1, D2 + 0.3), 0x6c675e, 0, -hh + 0.95, 0);                    // 腰の石積み
+        const floors = Math.max(1, Math.round(o.h / 3.2)), step = o.h / floors;
+        for (let f = 1; f < floors; f++) plain(box(W2 + 0.24, 0.2, D2 + 0.24), 0xb4afa2, 0, -hh + step * f, 0);       // 階ごとの帯
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) plain(box(0.5, o.h, 0.5), 0x97928a, sx * (o.hx - 0.16), 0, sz * (o.hz - 0.16));    // 角の柱
+        for (const sz of [-1, 1]) {                                                       // 出入口
+          const x = (H(o, sz + 3) - 0.5) * o.hx;
+          plain(box(1.9, 2.5, 0.12), 0x2a241e, x, -hh + 2.2, sz * (o.hz + 0.12)); plain(box(2.4, 0.18, 0.5), 0x8a857a, x, -hh + 3.55, sz * (o.hz + 0.15));
+        }
+        plain(box(0.14, o.h - 0.4, 0.14), 0x3e3c38, o.hx - 0.7, 0, o.hz + 0.1);            // 雨どい
         if (!o.ruin) {                                       // 屋上の縁と設備
-          const par = new THREE.Mesh(new THREE.BoxGeometry(o.hx * 2 + 0.3, 0.6, o.hz * 2 + 0.3), wm);
-          par.position.y = o.h / 2 + 0.1; m.add(par);
-          const ac = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.1, 1.2), roofMat);
-          ac.position.set(o.hx * 0.4, o.h / 2 + 0.6, -o.hz * 0.3); m.add(ac);
-        } else {                                             // 崩れた上の階: ぎざぎざの壁の残り
-          for (let k = 0; k < 5; k++) {
-            const s = 0.8 + Math.random() * 1.6;
-            const sh = new THREE.Mesh(new THREE.BoxGeometry(s, 1 + Math.random() * 2.5, 0.5), wm);
-            const side = k % 2 ? 1 : -1;
-            sh.position.set((Math.random() - 0.5) * o.hx * 1.6, o.h / 2 + 0.6, side * (o.hz - 0.25)); m.add(sh);
+          for (const s of [-1, 1]) { plain(box(W2 + 0.4, 0.6, 0.3), 0xa49e92, 0, hh + 0.3, s * (o.hz - 0.02)); plain(box(0.3, 0.6, D2 - 0.2), 0xa49e92, s * (o.hx - 0.02), hh + 0.3, 0); }
+          plain(box(1.6, 1.1, 1.2), 0x6e6c68, o.hx * 0.4, hh + 0.6, -o.hz * 0.3);
+          if (W2 > 9 && D2 > 9) { plain(box(3, 2.2, 3), 0x807a70, -o.hx * 0.45, hh + 1.1, o.hz * 0.35); plain(box(3.3, 0.15, 3.3), 0x4e4c48, -o.hx * 0.45, hh + 2.27, o.hz * 0.35); }
+          if (H(o, 9) < 0.45) { plain(new THREE.CylinderGeometry(0.8, 0.8, 1.5, 10), 0x8a7a62, o.hx * 0.25, hh + 1.3, o.hz * 0.4); plain(new THREE.ConeGeometry(0.9, 0.5, 10), 0x55504a, o.hx * 0.25, hh + 2.3, o.hz * 0.4); }
+        } else {                                             // 崩れた上の階: ぎざぎざの壁の残りと、突き出た鉄骨
+          for (let k = 0; k < 9; k++) {
+            const s = 0.8 + H(o, k + 20) * 1.8, side = k % 2 ? 1 : -1, t = 1 + H(o, k + 40) * 2.5, along = H(o, k + 60) - 0.5;
+            const g = box(k < 6 ? s : 0.4, t, k < 6 ? 0.4 : s);
+            parts.push({ g, c: wall, m: at(k < 6 ? along * (W2 - s) : side * (o.hx - 0.2), hh + t / 2 - 0.1, k < 6 ? side * (o.hz - 0.2) : along * (D2 - s)), uv: [0.02, 0.985] });
+            if (k < 5) plain(box(0.07, 1.6 + H(o, k), 0.07), 0x3a2e26, along * W2 * 0.8, hh + 0.6, side * (o.hz - 0.7), 0.5 * along, 0, along);
           }
         }
+        m = new THREE.Mesh(G.merge(parts), mat('h_' + o.style, () => std(T.wall(o.style))));
+        m.position.set(o.x, o.y + hh, o.z);
       } else if (o.kind === 'shack') {
-        const wm = mat('shack' + o.c, () => new THREE.MeshStandardMaterial({ color: lin(o.c), map: planks, roughness: 0.9 }));
-        m = new THREE.Mesh(new THREE.BoxGeometry(o.hx * 2, o.h, o.hz * 2), wm);
-        m.position.set(o.x, o.y + o.h / 2, o.z);
-        const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 1, 1, 4, 1).rotateY(Math.PI / 4), shackRoof);
-        roof.scale.set(o.hx * 2 * 0.78, 1.8, o.hz * 2 * 0.78); roof.position.y = o.h / 2 + 0.9; m.add(roof);
+        const plain = (g, c, x, y, z, rx, ry, rz) => parts.push({ g, c: over(c, PLANK), m: at(x, y, z, rx, ry, rz), uv: [0.02, 0.985] });
+        parts.push({ g: box(W2, o.h, D2), c: lin(o.c) });
+        const roof = new THREE.CylinderGeometry(0.01, 1, 1, 4, 1).rotateY(Math.PI / 4).scale(W2 * 0.78, 1.8, D2 * 0.78).translate(0, hh + 0.9, 0);
+        parts.push({ g: roof, c: over(0x6a4a38, PLANK), flat: true, uv: [0.02, 0.985] });
+        plain(box(W2 * 1.1, 0.12, D2 * 1.1), 0x3e2e22, 0, hh + 0.02, 0);                                      // 軒
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) plain(box(0.26, o.h, 0.26), 0x4e3c2a, sx * o.hx, 0, sz * o.hz);
+        plain(box(W2 + 0.16, 0.5, D2 + 0.16), 0x6a655c, 0, -hh + 0.4, 0);
+        plain(box(1.1, 2.1, 0.1), 0x34261a, o.hx * 0.4, -hh + 1.5, o.hz + 0.06);
+        plain(box(0.45, 1.3, 0.45), 0x6e4a3a, -o.hx * 0.35, hh + 1.3, -o.hz * 0.2);                          // 煙突
+        m = new THREE.Mesh(G.merge(parts), mat('shack', () => std(T.planks(), { roughness: 0.9 })));
+        m.position.set(o.x, o.y + hh, o.z);
       } else if (o.kind === 'wall') {
-        m = new THREE.Mesh(new THREE.BoxGeometry(o.hx * 2, o.h, o.hz * 2), mat('wall', () => new THREE.MeshStandardMaterial({ color: lin(o.c), roughness: 1 })));
-        m.position.set(o.x, o.y + o.h / 2, o.z);
-      } else if (o.kind === 'rubble') {
-        m = new THREE.Group(); m.position.set(o.x, o.y, o.z);
-        for (let k = 0; k < 9; k++) {
-          const s = 0.6 + Math.random() * 1.3;
-          const b = new THREE.Mesh(k % 3 ? new THREE.DodecahedronGeometry(s) : new THREE.BoxGeometry(s * 2, s * 0.5, s), debris);
-          b.position.set((Math.random() - 0.5) * o.hx * 1.4, s * 0.3 + Math.random() * o.h * 0.5, (Math.random() - 0.5) * o.hz * 1.4);
-          b.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3); b.castShadow = true; m.add(b);
+        const c = lin(o.c), long = W2 > D2, L = long ? W2 : D2, n = Math.max(2, Math.round(L / 1.1));
+        parts.push({ g: box(W2 - 0.06, o.h - 0.16, D2 - 0.06), c: c.clone().multiplyScalar(0.8), m: at(0, -0.08, 0) });
+        for (let i = 0; i < n; i++) {                                      // 笠石（少しずつ色と高さが違う）
+          const t = (i + 0.5) / n * L - L / 2, k = 0.85 + H(o, i) * 0.35;
+          parts.push({ g: box(long ? L / n - 0.05 : W2 + 0.14, 0.17 + H(o, i + 30) * 0.08, long ? D2 + 0.14 : L / n - 0.05), c: c.clone().multiplyScalar(k), m: at(long ? t : 0, hh - 0.06, long ? 0 : t) });
         }
+        for (const s of [-1, 1]) parts.push({ g: box(0.7, o.h + 0.2, 0.7), c, m: at(long ? s * (o.hx - 0.3) : 0, 0.1, long ? 0 : s * (o.hz - 0.3)) });
+        m = new THREE.Mesh(G.merge(parts), mat('wall', () => std(T.concrete())));
+        m.position.set(o.x, o.y + hh, o.z);
+      } else if (o.kind === 'rubble') {
+        const tone = [0x77726a, 0x8a5e48, 0x66625c, 0x8c867a];
+        for (let k = 0; k < 26; k++) {
+          const big = k < 9, s = big ? 0.6 + Math.random() * 1.3 : 0.18 + Math.random() * 0.35;
+          const g = k % 3 ? new THREE.DodecahedronGeometry(s) : box(s * 2, s * 0.5, s);
+          const spread = big ? 1.4 : 2.3, x = (Math.random() - 0.5) * o.hx * spread, z = (Math.random() - 0.5) * o.hz * spread;
+          const y = big ? s * 0.3 + Math.random() * o.h * 0.5 : height(o.x + x, o.z + z) - o.y + s * 0.3;
+          parts.push({ g, c: lin(tone[k % 4]), flat: true, m: at(x, y, z, Math.random() * 3, Math.random() * 3, Math.random() * 3) });
+        }
+        for (let k = 0; k < 4; k++) parts.push({ g: box(0.09, 2.2, 0.09), c: lin(0x46342a), m: at((Math.random() - 0.5) * o.hx, o.h * 0.5, (Math.random() - 0.5) * o.hz, Math.random() - 0.5, 0, Math.random() - 0.5) });
+        m = new THREE.Mesh(G.merge(parts), mat('pile', () => std(T.concrete(), { roughness: 1 })));
+        m.position.set(o.x, o.y, o.z);
       } else continue;
-      m.traverse(q => { if (q.isMesh) { q.castShadow = true; q.receiveShadow = true; } });
+      m.castShadow = true; m.receiveShadow = true;
       o.mesh = m; group.add(m);
     }
     return debris;

@@ -36,6 +36,21 @@ TK.PERSONAS = {
   }
 };
 
+// 高難易度版の数字（ai-loop/tune.py の学習結果。claude/ai-loop の results/tune/best.json で採用になった flanker だけ）
+//  8対8の敵が、この戦いの強さ（達人ゲージに連勝・連敗と運の振れを足した値）HARD_GAUGE 以上のときだけ使う。上の初期値は変えない
+TK.HARD_GAUGE = 350;
+TK.PERSONA_HARD = {
+  flanker: { pack: 0.96, retreat: 0.5, arty: 3.04, weak: 2.05, roles: ['wheeled', 'wheeled', 'tank', 'tank', 'tank', 'gun', 'gun', 'rocket'] }
+};
+// 性格の数字一式。hard なら高難易度版を重ねた写し（元は書き換えない）。調整の試合（evenMatch）では使わない
+TK.personaData = (name, hard) => {
+  const P = TK.PERSONAS[name], H = hard && !TK.evenMatch && TK.PERSONA_HARD[name];
+  if (!H) return P;
+  const out = Object.assign({}, P);
+  for (const [k, v] of Object.entries(H)) out[k] = k === 'roles' ? v : [v, P[k][1], P[k][2]];
+  return out;
+};
+
 // ルールごとの数字（どの性格でも共通）
 TK.PERSONA_RULES = {
   zone: { guard: [0, 0, 2], volley: [3, 2, 4], stall: [240, 210, 270] },             // 持っている地点に残す車両の数

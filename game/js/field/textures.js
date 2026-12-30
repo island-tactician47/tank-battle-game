@@ -19,6 +19,25 @@ TK.fieldTex = (function () {
   const rgba = (r, g, b, a) => 'rgba(' + g255(r) + ',' + g255(g) + ',' + g255(b) + ',' + a + ')';
 
   // ---- 地面（1枚が約8m四方になるように繰り返す）
+  // 影つきの小石と、草や落ち葉の固まりの影（太陽は右下の側）
+  function stones(g, n, count, size, r0, g0, b0) {
+    for (let i = 0; i < count; i++) {
+      const x = 8 + rnd() * (n - 16), y = 8 + rnd() * (n - 16), r = 1 + rnd() * rnd() * size, k = rnd() * 40 - 20, a = rnd() * 3;
+      const blob = (dx, dy, s, c) => { g.fillStyle = c; g.beginPath(); g.ellipse(x + dx, y + dy, r * s, r * s * 0.7, a, 0, 7); g.fill(); };
+      blob(-r * 0.6, -r * 0.4, 1.05, 'rgba(40,34,26,0.5)'); blob(0, 0, 1, rgba(r0 + k, g0 + k, b0 + k, 0.95)); blob(r * 0.25, r * 0.2, 0.5, rgba(r0 + 45, g0 + 45, b0 + 45, 0.6));
+    }
+  }
+  function clumps(g, n, count, r0, g0, b0) {
+    for (let i = 0; i < count; i++) {
+      const x = 14 + rnd() * (n - 28), y = 14 + rnd() * (n - 28);
+      g.fillStyle = 'rgba(50,55,35,0.22)'; g.beginPath(); g.ellipse(x - 3, y - 2, 9, 6, 0, 0, 7); g.fill();
+      for (let k = 0; k < 16; k++) {
+        const a = rnd() * 6.28, l = 4 + rnd() * 8, v = rnd() * 60 - 30;
+        g.strokeStyle = rgba(r0 + v, g0 + v, b0 + v, 0.75); g.lineWidth = 1.4;
+        g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
+      }
+    }
+  }
   const GROUND = {
     grass(g, n) {
       g.fillStyle = '#d8d8d0'; g.fillRect(0, 0, n, n);
@@ -28,7 +47,7 @@ TK.fieldTex = (function () {
         g.strokeStyle = k < 0.5 ? rgba(130, 150, 100, 0.5) : rgba(225, 225, 205, 0.3); g.lineWidth = 1;
         g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
       }
-      for (let i = 0; i < 160; i++) { g.fillStyle = rgba(140, 120, 90, 0.35); g.fillRect(rnd() * n, rnd() * n, 2, 2); }
+      stones(g, n, 130, 3.5, 190, 180, 160); clumps(g, n, 170, 185, 200, 140);
     },
     forest(g, n) {
       g.fillStyle = '#c8c0b0'; g.fillRect(0, 0, n, n);
@@ -37,24 +56,31 @@ TK.fieldTex = (function () {
         wrap(n, (ox, oy) => { g.fillStyle = k < 0.4 ? rgba(150, 110, 70, 0.45) : k < 0.75 ? rgba(130, 160, 90, 0.4) : rgba(240, 230, 200, 0.35); g.beginPath(); g.ellipse(x + ox, y + oy, r, r * 0.6, rnd() * 3, 0, 7); g.fill(); });
       }
       for (let i = 0; i < 40; i++) { const x = rnd() * n, y = rnd() * n; g.strokeStyle = rgba(90, 70, 50, 0.5); g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - 0.5) * 30, y + (rnd() - 0.5) * 30); g.stroke(); }   // 小枝
+      stones(g, n, 90, 4, 165, 155, 135); clumps(g, n, 90, 175, 190, 120);
     },
     mud(g, n) {
       g.fillStyle = '#bdb6a6'; g.fillRect(0, 0, n, n);
       for (let i = 0; i < 70; i++) { const x = rnd() * n, y = rnd() * n, r = 8 + rnd() * 26; wrap(n, (ox, oy) => { g.fillStyle = rgba(95, 90, 75, 0.25); g.beginPath(); g.ellipse(x + ox, y + oy, r, r * 0.7, rnd() * 3, 0, 7); g.fill(); }); }
       for (let i = 0; i < 25; i++) { const x = rnd() * n, y = rnd() * n, r = 4 + rnd() * 10; wrap(n, (ox, oy) => { g.fillStyle = rgba(230, 235, 240, 0.25); g.beginPath(); g.ellipse(x + ox, y + oy, r, r * 0.5, 0, 0, 7); g.fill(); }); }   // 水の光
       for (let i = 0; i < 900; i++) { const x = rnd() * n, y = rnd() * n; g.strokeStyle = rgba(140, 160, 100, 0.4); g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - 0.5) * 2, y - 3 - rnd() * 4); g.stroke(); }
+      stones(g, n, 110, 3.5, 165, 158, 140); clumps(g, n, 60, 165, 175, 120);
     },
     dirt(g, n) {
       g.fillStyle = '#b8b2a8'; g.fillRect(0, 0, n, n);
       for (let i = 0; i < 3000; i++) { const k = 120 + rnd() * 130; g.fillStyle = rgba(k, k - 4, k - 12, 0.5); const r = 1 + rnd() * 2.2; g.fillRect(rnd() * n, rnd() * n, r, r); }   // 砂利
       for (let i = 0; i < 30; i++) { const x = rnd() * n, y = rnd() * n, r = 10 + rnd() * 24; wrap(n, (ox, oy) => { g.fillStyle = rgba(110, 100, 85, 0.15); g.beginPath(); g.arc(x + ox, y + oy, r, 0, 7); g.fill(); }); }
+      stones(g, n, 420, 4.5, 178, 170, 156);
+      for (let i = 0; i < 24; i++) { let x = 40 + rnd() * (n - 80), y = 40 + rnd() * (n - 80); g.strokeStyle = 'rgba(70,62,50,0.45)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 5; k++) { x += (rnd() - 0.5) * 16; y += (rnd() - 0.5) * 16; g.lineTo(x, y); } g.stroke(); }   // ひび
     },
     sand(g, n) {
       g.fillStyle = '#e6dcc8'; g.fillRect(0, 0, n, n);
-      for (let y = 0; y < n; y += 2) {                      // 風紋
-        const k = Math.sin(y / n * Math.PI * 2 * 9 + Math.sin(y * 0.05) * 0.6);
-        g.fillStyle = rgba(160 + k * 40, 145 + k * 40, 115 + k * 35, 0.22); g.fillRect(0, y, n, 2);
+      const TAU = Math.PI * 2;
+      for (let x = 0; x < n; x += 4) for (let y = 0; y < n; y += 2) {     // 風紋（うねって、所々で消える。端でつながる波だけを使う）
+        const u = x / n * TAU, v = y / n * TAU, k = Math.sin(v * 11 + u + 1.3 * Math.sin(u * 2 + v) + 0.7 * Math.sin(u * 5 - v * 2));
+        const a = 0.16 + 0.12 * Math.sin(u * 3 + v * 2 + Math.sin(v * 3));
+        g.fillStyle = rgba(190 + k * 70, 176 + k * 68, 148 + k * 62, a); g.fillRect(x, y, 4, 2);
       }
+      stones(g, n, 70, 2.5, 195, 175, 140);
       for (let i = 0; i < 2500; i++) { const k = 150 + rnd() * 105; g.fillStyle = rgba(k, k - 10, k - 30, 0.45); g.fillRect(rnd() * n, rnd() * n, 1, 1); }
     },
     snow(g, n) {
@@ -62,6 +88,11 @@ TK.fieldTex = (function () {
       for (let i = 0; i < 70; i++) { const x = rnd() * n, y = rnd() * n, r = 12 + rnd() * 30; wrap(n, (ox, oy) => { g.fillStyle = rgba(175, 192, 215, 0.3); g.beginPath(); g.ellipse(x + ox, y + oy, r, r * 0.5, rnd() * 3, 0, 7); g.fill(); }); }
       for (let i = 0; i < 500; i++) { g.fillStyle = 'rgba(255,255,255,0.9)'; g.fillRect(rnd() * n, rnd() * n, 1, 1); }
       for (let i = 0; i < 80; i++) { g.fillStyle = rgba(120, 120, 120, 0.25); g.fillRect(rnd() * n, rnd() * n, 2, 2); }
+      for (let i = 0; i < 260; i++) {                       // 雪の小さな吹きだまりと足の乱れ
+        const x = 20 + rnd() * (n - 40), y = 20 + rnd() * (n - 40), r = 3 + rnd() * 9;
+        g.fillStyle = 'rgba(150,170,200,0.28)'; g.beginPath(); g.ellipse(x - 2.5, y - 1.5, r, r * 0.45, 0.4, 0, 7); g.fill();
+        g.fillStyle = 'rgba(255,255,255,0.7)'; g.beginPath(); g.ellipse(x, y, r, r * 0.4, 0.4, 0, 7); g.fill();
+      }
     }
   };
   function ground(kind) {
@@ -76,6 +107,9 @@ TK.fieldTex = (function () {
       s = 4242; const [c, g] = canvas(256);
       g.fillStyle = '#4c4b48'; g.fillRect(0, 0, 256, 256);
       for (let i = 0; i < 4000; i++) { const k = 60 + rnd() * 60; g.fillStyle = rgba(k, k, k - 4, 0.5); g.fillRect(rnd() * 256, rnd() * 256, 1.5, 1.5); }
+      for (const x of [58, 98, 158, 198]) { const gr = g.createLinearGradient(x - 14, 0, x + 14, 0); gr.addColorStop(0, 'rgba(20,20,20,0)'); gr.addColorStop(0.5, 'rgba(20,20,20,0.22)'); gr.addColorStop(1, 'rgba(20,20,20,0)'); g.fillStyle = gr; g.fillRect(x - 14, 0, 28, 256); }   // タイヤの跡
+      for (let i = 0; i < 6; i++) { g.fillStyle = i % 2 ? 'rgba(30,30,30,0.3)' : 'rgba(120,116,104,0.22)'; g.fillRect(24 + rnd() * 180, rnd() * 220, 14 + rnd() * 36, 10 + rnd() * 30); }   // 補修の跡
+      g.fillStyle = '#3a3936'; g.beginPath(); g.arc(180, 150, 13, 0, 7); g.fill(); g.strokeStyle = 'rgba(140,134,120,0.7)'; g.lineWidth = 2; g.stroke(); g.beginPath(); g.moveTo(170, 150); g.lineTo(190, 150); g.moveTo(180, 140); g.lineTo(180, 160); g.stroke();   // マンホール
       g.fillStyle = 'rgba(195,185,150,0.6)'; for (let y = 0; y < 256; y += 64) g.fillRect(124, y + 8, 8, 34);   // センターライン
       g.fillStyle = 'rgba(190,190,185,0.42)'; g.fillRect(14, 0, 5, 256); g.fillRect(237, 0, 5, 256);
       g.strokeStyle = 'rgba(30,30,30,0.5)'; g.lineWidth = 1.2;
@@ -112,20 +146,28 @@ TK.fieldTex = (function () {
   function wall(kind) {
     const key = 'w_' + kind;
     if (!cache[key]) {
-      s = 300 + kind.length * 17; const [c, g] = canvas(128);
+      s = 300 + kind.length * 17; const [c, g] = canvas(256); g.scale(2, 2);
       const base = { office: '#c4c4c0', flat: '#ccc6ba', brick: '#96705e' }[kind] || '#cccccc';
       g.fillStyle = base; g.fillRect(0, 0, 128, 128);
       if (kind === 'brick') {
         for (let y = 0; y < 128; y += 8) for (let x = (y / 8) % 2 ? -8 : 0; x < 128; x += 16) { const k = rnd() * 30 - 15; g.fillStyle = rgba(138 + k, 98 + k, 80 + k, 1); g.fillRect(x + 1, y + 1, 14, 6); }
       } else for (let i = 0; i < 900; i++) { g.fillStyle = 'rgba(60,50,40,' + rnd() * 0.15 + ')'; g.fillRect(rnd() * 128, rnd() * 128, 2, 2); }
-      // 窓
-      const win = kind === 'office' ? [14, 22, 100, 64] : [34, 26, 60, 58];
-      g.fillStyle = '#27303a'; g.fillRect(...win);
-      g.fillStyle = 'rgba(150,180,200,0.25)'; g.fillRect(win[0] + 3, win[1] + 3, win[2] * 0.4, win[3] - 6);
-      g.fillStyle = kind === 'office' ? '#9a9a96' : '#8a7a66'; g.fillRect(win[0] - 3, win[1] + win[3], win[2] + 6, 6);
-      if (kind === 'office') { g.fillStyle = '#6c6c68'; g.fillRect(62, win[1], 4, win[3]); }
+      // 窓（奥まった影・枠・桟・窓台）。模様は128の座標で描き、256の絵にする
+      const win = kind === 'office' ? [14, 22, 100, 64] : [34, 26, 60, 58], [wx, wy, ww, wh] = win;
+      const rect = (c2, x, y, w, h) => { g.fillStyle = c2; g.fillRect(x, y, w, h); };
+      rect(kind === 'brick' ? '#c2b4a2' : '#dcdad2', wx - 3, wy - 4, ww + 6, wh + 5);           // 窓のまわりの石
+      rect('#14191f', wx, wy, ww, wh);
+      const gl = g.createLinearGradient(wx, wy, wx + ww, wy + wh); gl.addColorStop(0, '#54687a'); gl.addColorStop(0.45, '#2a3540'); gl.addColorStop(1, '#1b232c');
+      g.fillStyle = gl; g.fillRect(wx + 3, wy + 4, ww - 5, wh - 6);
+      rect('rgba(190,215,235,0.16)', wx + 6, wy + 6, ww * 0.22, wh - 12);
+      const frame = kind === 'office' ? '#8e9296' : '#d8d0bc', panes = kind === 'office' ? 4 : 2;
+      for (let i = 0; i <= panes; i++) rect(frame, wx + 2 + i * (ww - 5) / panes, wy + 3, 1.5, wh - 5);
+      rect(frame, wx + 3, wy + 3, ww - 5, 1.5); rect(frame, wx + 3, wy + wh * 0.38, ww - 5, 1.5);
+      rect('#b9b4a6', wx - 5, wy + wh, ww + 10, 3); rect('rgba(30,26,20,0.55)', wx - 5, wy + wh + 3, ww + 10, 4);        // 窓台と影
+      for (let i = 0; i < 4; i++) { const x = wx + rnd() * ww, gr = g.createLinearGradient(0, wy + wh + 6, 0, 128); gr.addColorStop(0, 'rgba(40,34,28,0.3)'); gr.addColorStop(1, 'rgba(40,34,28,0)'); g.fillStyle = gr; g.fillRect(x, wy + wh + 6, 2 + rnd() * 4, 40); }
+      rect('rgba(30,26,20,0.3)', 0, 0, 128, 2); rect('rgba(255,250,235,0.18)', 0, 126, 128, 2);       // 階の継ぎ目
       // 雨だれと汚れ
-      for (let i = 0; i < 8; i++) { const x = rnd() * 128; const gr = g.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, 'rgba(40,35,30,0.25)'); gr.addColorStop(1, 'rgba(40,35,30,0)'); g.fillStyle = gr; g.fillRect(x, 0, 3 + rnd() * 5, 128); }
+      for (let i = 0; i < 8; i++) { const x = rnd() * 128; const gr = g.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, 'rgba(40,35,30,0.2)'); gr.addColorStop(1, 'rgba(40,35,30,0)'); g.fillStyle = gr; g.fillRect(x, 0, 3 + rnd() * 5, 128); }
       cache[key] = c;
     }
     return tex(cache[key]);
@@ -198,5 +240,17 @@ TK.fieldTex = (function () {
     return tex(cache.concrete);
   }
 
-  return { ground, road, crossing, zebra, sidewalk, wall, planks, blades, smoke, scorch, concrete };
+  // ---- 2026-12-31 追加: 岩肌（ひびと斑点）。色は頂点の色と掛け合わせる（平均はほぼ白）
+  function rock() {
+    if (!cache.rock) {
+      s = 6161; const [c, g] = canvas(256);
+      g.fillStyle = '#e6e4de'; g.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 60; i++) { const x = rnd() * 256, y = rnd() * 256, r = 8 + rnd() * 30, k = 150 + rnd() * 105; wrap(256, (ox, oy) => { g.fillStyle = rgba(k, k - 2, k - 8, 0.3); g.beginPath(); g.ellipse(x + ox, y + oy, r, r * 0.45, 0.2, 0, 7); g.fill(); }); }
+      for (let i = 0; i < 2600; i++) { const k = 90 + rnd() * 165; g.fillStyle = rgba(k, k, k - 6, 0.5); g.fillRect(rnd() * 256, rnd() * 256, 2, 2); }
+      for (let i = 0; i < 26; i++) { let x = rnd() * 256, y = rnd() * 256; g.strokeStyle = 'rgba(55,50,42,0.6)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 5; k++) { x += (rnd() - 0.35) * 22; y += (rnd() - 0.5) * 16; g.lineTo(x, y); } g.stroke(); }
+      cache.rock = c;
+    }
+    return tex(cache.rock, 2);
+  }
+  return { rock, ground, road, crossing, zebra, sidewalk, wall, planks, blades, smoke, scorch, concrete };
 })();

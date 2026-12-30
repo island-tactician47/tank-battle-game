@@ -9,6 +9,7 @@ TK.world = (function () {
   let stage = TK.STAGES.plain, obstacles = [], trees = [], seed = 1, amp = 6, ph = [0, 0, 0, 0], city = null, clearings = [];
   const WATER = -0.55;                                          // 湿地の水面の高さ
 
+  let lookSeed = 0;
   function rnd() { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }
 
   const hm = () => TK.hmap && TK.hmap.on;                      // 史実の固定地図（history/map.js）
@@ -58,6 +59,7 @@ TK.world = (function () {
 
   // 戦場を決める。表示は作らないので、画面なしの試験でも使える
   function generate(key, s, half, map) {
+    lookSeed = s | 0;                                          // 見た目の違いを選ぶだけ（配置の乱数は使わない。通信の相手も同じになる）
     WIDE = 0;
     if (TK.hmap) TK.hmap.reset();
     stage = TK.STAGES[key]; HALF = stage.town ? 200 : half || 200;      // 市街地は道路が決まっているので広げない
@@ -279,14 +281,17 @@ TK.world = (function () {
   function build(scene) {
     if (group) {
       scene.remove(group);
+      TK.fieldGround.dispose();
       group.traverse(o => {
         if (o.geometry) o.geometry.dispose();
         const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
         for (const m of ms) { if (m.map) m.map.dispose(); m.dispose(); }
         if (o.isInstancedMesh) o.dispose();
+        if (o.userData.tex) o.userData.tex.dispose();
       });
     }
     group = new THREE.Group(); scene.add(group); debrisMat = null;
+    TK.scenery.sky(group, stage);
     borderLine();
     scene.background = new THREE.Color(stage.sky);
     scene.fog = new THREE.Fog(stage.sky, stage.fog[0], stage.fog[1]);
@@ -302,6 +307,8 @@ TK.world = (function () {
       const m = Math.sin(x * 0.043 + ph[1]) * Math.sin(z * 0.037 + ph[2]) * 0.5 + 0.5;
       c.copy(lo).lerp(hi, Math.max(0, Math.min(1, y / (amp * 2 + 1) + 0.35 + (n - 0.5) * 0.6)));
       c.multiplyScalar(0.86 + m * 0.24);
+      // くぼみは暗く、盛り上がりは明るく（高さは変えず、まわりとの差で起伏を目立たせる）
+      if (!hm()) c.multiplyScalar(1 + Math.max(-0.2, Math.min(0.16, (y - (height(x + 11, z) + height(x - 11, z) + height(x, z + 11) + height(x, z - 11)) / 4) * 0.22)));
       // 2026-12-25 地面の質感: 数m〜数十mのまだら（濃い所・枯れた所・土が出た所）。市街地は控えめ
       const f = fbm(x, z), dry = vnoise(x / 26 + 50, z / 26 - 30), bare = vnoise(x / 11 + 7, z / 11 + 3), soft = stage.town ? 0.4 : 1;
       c.multiplyScalar(1 + (f - 0.5) * 0.5 * soft);
@@ -309,7 +316,6 @@ TK.world = (function () {
       if (stage.snowy) c.lerp(lin(0xb8c0c8), Math.max(0, dry - 0.62) * 1.4);
       if (stage.dunes) c.multiplyScalar(1 + (dry - 0.5) * 0.18);
       if (!stage.snowy && !stage.dunes && !stage.town && bare > 0.74) c.lerp(track, Math.min(0.55, (bare - 0.74) * 3.5));
-      if (pathAt(x, z) && !hm()) c.lerp(track, 0.75);                                     // 土の道
       if (hm()) TK.hmapView.paint(c, x, z, y);
       if (stage.marsh) { const d = height(x, z) - WATER; if (d < 0.6) c.lerp(wet, Math.max(0, Math.min(0.8, (0.6 - d) * 1.3))); }   // 水辺のぬかるみ
       if (stage.snowy && n > 0.82) c.lerp(lin(0x9aa2a8), 0.25);                  // 雪の薄い所
@@ -322,11 +328,18 @@ TK.world = (function () {
     g.computeVertexNormals();
     const detail = TK.fieldTex.ground(stage.ground || 'grass');
     detail.repeat.set(size / 8, size / 8);                                         // 地面の細かい模様（約8m四方を繰り返す）
-    const gmat = new THREE.MeshStandardMaterial({ vertexColors: true, map: detail, roughness: 1 });
-    // 模様の繰り返しが見えないよう、約60m四方の大きさでもう1回重ねる
-    gmat.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('vec4 sampledDiffuseColor = texture2D( map, vUv );', 'vec4 sampledDiffuseColor = texture2D( map, vUv ) * ( 0.62 + 0.5 * texture2D( map, vUv * 0.137 + 0.31 ).g );'); };
+    // 色むら・斜面の岩肌・道の轍・足元の陰と、近くの草や小石は field/ground.js
+    const shade = TK.fieldGround.mask(obstacles, trees, HALF);
+    // 史実の地図は本物の地形に合わせる: 平らな戦場に山を足さない。実際に丘のある所だけ、低くなだらかな稜線。林は足さない
+    const hist = hm(), hills = !hist || ['golan', 'golan6', 'seq_korea', 'seq_okinawa', 'stavelot'].some(k => TK.STAGES[k] === stage);
+    const gmat = TK.fieldGround.material({ stage, detail, half: HALF, shade, ph: ph[0], path: !!stage.paths && !hist, outer: hills, river: !!(stage.river || hist),
+      dune: TK.hillLook ? TK.hillLook === 'dune' : TK.fieldGround.hash(lookSeed, 91, 7) < 0.3 });      // 雪原・砂漠の外周は、3回に1回ほど砂山・雪山の版
     const ground = new THREE.Mesh(g, gmat);
     ground.receiveShadow = true; group.add(ground);
+    if (hills) TK.scenery.ridge(group, { stage, half: HALF, height, mat: gmat, soft: hist });
+    if (!hist) TK.scenery.farForest(group, { stage, half: HALF, height, patch: m => TK.fieldGround.haze(m, stage, HALF) });
+    TK.fieldGround.near(group, ground, { stage, half: HALF, height: hm() ? TK.hmap.ground : height, shade, water: stage.marsh || stage.bogs ? WATER : null,
+      onRoad: hm() ? (x, z) => TK.hmap.inWater(x, z, -2) || TK.hmap.roadDist(x, z) < 0.5 : onRoad });
     if ((stage.marsh || stage.bogs)) {                                             // 湿地の水面
       const w = new THREE.Mesh(new THREE.PlaneGeometry(HALF * 2.2, HALF * 2.2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: lin(0x46564c), roughness: 0.15, metalness: 0.2, transparent: true, opacity: 0.82 }));
       w.position.y = WATER; w.receiveShadow = true; group.add(w);
@@ -334,27 +347,57 @@ TK.world = (function () {
     if (city) debrisMat = (stage.cityMap ? TK.cityMaps[stage.cityMap] : TK.city).build(group, city, height, lin);
     if (hm()) TK.hmapView.build(group, height, lin);
 
-    const rockMat = new THREE.MeshStandardMaterial({ color: lin(stage.rock), roughness: 1, flatShading: true });
-    for (const o of obstacles) {
-      if (o.kind !== 'rock') continue;
-      const rg = new THREE.DodecahedronGeometry(1, 1);
-      const q = rg.attributes.position;
-      for (let i = 0; i < q.count; i++) {
-        const k = 0.82 + 0.36 * Math.abs(Math.sin(q.getX(i) * 12.9 + q.getY(i) * 78.2 + q.getZ(i) * 37.7));
-        q.setXYZ(i, q.getX(i) * k, q.getY(i) * k, q.getZ(i) * k);
-      }
-      rg.computeVertexNormals();
-      const mesh = new THREE.Mesh(rg, rockMat);
-      mesh.scale.set(o.hx, o.h, o.hz); mesh.position.set(o.x, o.y + 0.2, o.z);
-      o.mesh = mesh;
-      if (stage.snowy) {                                             // 岩に積もった雪
-        const cap = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2.6), new THREE.MeshStandardMaterial({ color: lin(0xf2f5f8), roughness: 1 }));
-        cap.scale.set(0.9, 0.5, 0.9); cap.position.y = 0.55; mesh.add(cap);
-      }
-      mesh.castShadow = true; mesh.receiveShadow = true; group.add(mesh);
-    }
+    rocks();
     plants();
     trees3d();
+  }
+
+  // 岩: 4種類の形を使い回す。大きく割れた面と段を付け、筋・苔・雪は頂点の色でなめらかに付ける（大きさは前と同じ）
+  function rockGeo(v) {
+    const g = new THREE.IcosahedronGeometry(1, 4), q = g.attributes.position, H = TK.fieldGround.hash;
+    const cuts = [0, 1, 2, 3, 4, 5].map(i => {
+      const a = (i + H(v, i, 1) * 0.7) * 1.15, y = i === 0 ? 0.95 : H(v, i, 2) * 0.9 - 0.25, r = Math.sqrt(Math.max(0, 1 - y * y));
+      return [Math.cos(a) * r, y, Math.sin(a) * r, i === 0 ? 0.72 + H(v, i, 3) * 0.2 : 0.7 + H(v, i, 3) * 0.22];
+    });
+    for (let i = 0; i < q.count; i++) {
+      let x = q.getX(i), y = q.getY(i), z = q.getZ(i);
+      let k = 1.14 + 0.13 * Math.sin(x * 2.3 + y * 3.1 + v * 1.7) * Math.sin(z * 2.7 - y * 1.6 + v * 2.9) + 0.05 * Math.sin(x * 6.1 + z * 5.3 + v) * Math.sin(y * 5.7 + x * 3.9);
+      k *= 1 + 0.06 * Math.max(-1, Math.min(1, Math.sin((y + x * 0.25) * 11 + v) * 3));        // 地層の段
+      x *= k; y *= k; z *= k;
+      for (const [nx, ny, nz, d] of cuts) { const e = x * nx + y * ny + z * nz - d; if (e > 0) { x -= nx * e * 0.9; y -= ny * e * 0.9; z -= nz * e * 0.9; } }
+      q.setXYZ(i, x * 1.1, y * 1.08, z * 1.1);
+    }
+    g.computeVertexNormals();
+    const n = g.attributes.normal, uv = g.attributes.uv, col = new Float32Array(q.count * 3), base = lin(stage.rock), snow = lin(0xe4ebf2), moss = lin(stage.leaf || 0x4a5a30), warm = base.clone().multiply(lin(0xd8c4a8)).multiplyScalar(1.3), c = new THREE.Color();
+    const green = !stage.snowy && !stage.dunes && !stage.town && stage.ground !== 'sand' && stage.ground !== 'dirt';
+    for (let f = 0; f < q.count; f += 3) {                       // 模様は面の向きごとに平らに貼る
+      const nx = Math.abs(n.getX(f) + n.getX(f + 1) + n.getX(f + 2)), ny = Math.abs(n.getY(f) + n.getY(f + 1) + n.getY(f + 2)), nz = Math.abs(n.getZ(f) + n.getZ(f + 1) + n.getZ(f + 2));
+      for (let k = f; k < f + 3; k++) {
+        if (ny >= nx && ny >= nz) uv.setXY(k, q.getX(k) * 0.55, q.getZ(k) * 0.55);
+        else if (nx >= nz) uv.setXY(k, q.getZ(k) * 0.55, q.getY(k) * 0.55);
+        else uv.setXY(k, q.getX(k) * 0.55, q.getY(k) * 0.55);
+      }
+    }
+    for (let i = 0; i < q.count; i++) {
+      const x = q.getX(i), y = q.getY(i), z = q.getZ(i), up = n.getY(i), wob = Math.sin(x * 3.3 + z * 2.1 + v) * Math.sin(z * 4.1 - x * 1.7);
+      c.copy(base).lerp(warm, Math.max(0, Math.min(1, 0.5 + wob)) * 0.55);
+      c.multiplyScalar((0.55 + 0.62 * Math.max(0, Math.min(1, y * 0.85 + 0.55))) * (1 + 0.17 * Math.sin((y + x * 0.25) * 13 + v + wob)));
+      if (green) c.lerp(moss, Math.max(0, Math.min(0.7, (up - 0.45) * 2 + wob * 0.5)));
+      if (stage.snowy) c.lerp(snow, Math.max(0, Math.min(1, (up - 0.55 + wob * 0.15) * 3.5)));
+      col.set([c.r, c.g, c.b], i * 3);
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    return g;
+  }
+  function rocks() {
+    let mat = null, geos = null, n = 0;
+    for (const o of obstacles) {
+      if (o.kind !== 'rock') continue;
+      if (!mat) { mat = new THREE.MeshStandardMaterial({ vertexColors: true, map: TK.fieldTex.rock(), roughness: 1 }); geos = [0, 1, 2, 3].map(rockGeo); }
+      const mesh = new THREE.Mesh(geos[n++ % 4], mat);
+      mesh.scale.set(o.hx, o.h, o.hz); mesh.position.set(o.x, o.y + 0.2, o.z);
+      o.mesh = mesh; mesh.castShadow = true; mesh.receiveShadow = true; group.add(mesh);
+    }
   }
 
   // 草むら・葦（当たり判定なし）。葉の絵を描いた板を3枚交差させた株を並べる（2026-12-25 三角の板から変更）
@@ -394,76 +437,31 @@ TK.world = (function () {
     if (stage.reeds) place(Math.round(stage.reeds * (HALF / 200) ** 2), tuft(2.2, 0.45), 0x9a9a58, (x, z) => { const d = height(x, z) - WATER; return d > -0.3 && d < 0.5; });
   }
 
-  // 木: 種類ごとに幹と葉を1つの形にまとめ、色は頂点に持たせる（2026-12-25 作り直し: 針葉樹は段になった枝、広葉樹は葉の塊を重ねる）
-  function treeGeo(list) {               // list: [形, 色(THREE.Color), 色の付け方(任意)] をつなげて1つの形にする
-    const pos = [], nor = [], col = [];
-    for (const [g0, color, paint] of list) {
-      const g = g0.index ? g0.toNonIndexed() : g0;
-      g.computeVertexNormals();
-      const p = g.attributes.position, n = g.attributes.normal;
-      for (let i = 0; i < p.count; i++) {
-        pos.push(p.getX(i), p.getY(i), p.getZ(i)); nor.push(n.getX(i), n.getY(i), n.getZ(i));
-        const c = paint ? paint(color.clone(), p.getX(i), p.getY(i), p.getZ(i), n.getY(i)) : color; col.push(c.r, c.g, c.b);
-      }
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    return g;
-  }
-  function lumpy(g, k, seedN) {          // 頂点を少しずつずらして、きれいすぎる形を崩す
-    const p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i), y = p.getY(i), z = p.getZ(i), r = 1 + k * Math.sin(x * 12.9 + y * 7.3 + z * 9.1 + seedN * 3.7);
-      p.setXYZ(i, x * r, y * (1 + (r - 1) * 0.5), z * r);
-    }
-    return g;
-  }
+  // 木: 形と模様は field/scenery.js。種類ごとに2つの形を座標で使い分け、向きと高さも少しずつ変える
   function trees3d() {
     treeMesh = null;
     if (!trees.length) return;
-    const leaf = lin(stage.leaf || 0x3d5a26), leaf2 = lin(stage.leaf2 || 0x4f6a30), bark = lin(0x4a3526), deadC = lin(0x5a5048), snowC = lin(0xf2f5f8);
-    const shade = (lo, hi) => (c, x, y, z, ny) => c.multiplyScalar(lo + (hi - lo) * Math.max(0, Math.min(1, ny * 0.5 + 0.5)));   // 下向きの面は暗く
-    // 針葉樹: 幹と4段の枝（上ほど小さく明るい）。雪原では上向きの面に雪
-    const conifer = [[new THREE.CylinderGeometry(0.12, 0.3, 3.2, 7).translate(0, 1.6, 0), bark, shade(0.6, 1.1)]];
-    for (let k = 0; k < 4; k++) {
-      const r = 2.0 - k * 0.42, h = 2.3 - k * 0.2, y = 2.0 + k * 1.05 + h / 2;
-      const g = lumpy(new THREE.ConeGeometry(r, h, 10, 2).rotateY(k * 0.7), 0.1, k).translate(0, y, 0);
-      conifer.push([g, leaf.clone().multiplyScalar(0.78 + k * 0.1), (c, x, yy, z, ny) => {
-        c.multiplyScalar(0.55 + 0.6 * Math.max(0, Math.min(1, (yy - (y - h / 2)) / h + 0.2)));      // 枝の段の下側は影で暗く
-        return stage.snowy && ny > 0.3 && (yy - (y - h / 2)) / h > 0.35 ? c.lerp(snowC, 0.6) : c;      // 段の上側だけ雪
-      }]);
+    const T = TK.scenery.trees(stage), count = [[0, 0], [0, 0], [0, 0]];
+    for (const t of trees) {
+      const i = Math.round(t.x * 13), j = Math.round(t.z * 13);
+      t.v = TK.fieldGround.hash(i, j, 41) < 0.5 ? 0 : 1; t.yaw = TK.fieldGround.hash(i, j, 42) * 6.283; t.tall = 0.9 + TK.fieldGround.hash(i, j, 43) * 0.22;
+      t.idx = count[t.type || 0][t.v]++;
     }
-    // 広葉樹: 幹・太い枝と、ゆがんだ葉の塊を5つ
-    const broad = [[new THREE.CylinderGeometry(0.17, 0.36, 3.0, 7).translate(0, 1.5, 0), bark, shade(0.6, 1.1)],
-      [new THREE.CylinderGeometry(0.06, 0.13, 1.8, 5).rotateZ(0.8).translate(0.6, 2.9, 0), bark],
-      [new THREE.CylinderGeometry(0.06, 0.13, 1.6, 5).rotateZ(-0.7).rotateY(1.9).translate(-0.3, 2.9, 0.5), bark]];
-    [[0, 4.3, 0, 1.75], [1.2, 3.7, 0.4, 1.25], [-1.1, 3.8, -0.3, 1.35], [0.2, 3.6, -1.2, 1.2], [-0.3, 5.1, 0.5, 1.15]].forEach(([x, y, z, r], k) => {
-      broad.push([lumpy(new THREE.IcosahedronGeometry(r, 1), 0.16, k).scale(1, 0.82, 1).translate(x, y, z), leaf2.clone().multiplyScalar(0.85 + (k % 3) * 0.1), (c, px, py, pz, ny) => c.multiplyScalar(0.55 + 0.6 * Math.max(0, Math.min(1, (py - y) / r * 0.5 + 0.6)))]);
-    });
-    // 枯れ木: 幹と枝3本
-    const dead = [[new THREE.CylinderGeometry(0.08, 0.3, 4.2, 6).translate(0, 2.1, 0), deadC, shade(0.65, 1.05)],
-      [new THREE.CylinderGeometry(0.04, 0.1, 1.8, 4).rotateZ(0.9).translate(0.6, 3, 0), deadC],
-      [new THREE.CylinderGeometry(0.03, 0.08, 1.4, 4).rotateZ(-0.8).rotateY(2.2).translate(-0.3, 2.4, -0.4), deadC],
-      [new THREE.CylinderGeometry(0.03, 0.07, 1.1, 4).rotateZ(0.6).rotateY(4.1).translate(-0.2, 3.6, 0.3), deadC]];
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true });
-    const geos = [conifer, broad, dead].map(treeGeo);
-    const count = [0, 0, 0];
-    for (const t of trees) t.idx = count[t.type || 0]++;
-    treeMesh = geos.map((geo, type) => {
-      if (!count[type]) return [];
-      const m = new THREE.InstancedMesh(geo, mat, count[type]); m.castShadow = true; m.frustumCulled = false; group.add(m);
-      for (let i = 0; i < count[type]; i++) { const k = 0.82 + Math.random() * 0.3; m.setColorAt(i, _c.setRGB(k * (0.96 + Math.random() * 0.08), k, k * 0.94)); }   // 1本ずつ色むら
-      return [m];
-    });
+    treeMesh = T.geos.map((pair, type) => pair.map((geo, v) => {
+      if (!count[type][v]) { geo.dispose(); return null; }
+      const m = new THREE.InstancedMesh(geo, T.mat, count[type][v]); m.castShadow = true; m.frustumCulled = false; group.add(m);
+      for (let i = 0; i < count[type][v]; i++) { const k = 0.82 + Math.random() * 0.3; m.setColorAt(i, _c.setRGB(k * (0.96 + Math.random() * 0.08), k, k * 0.94)); }   // 1本ずつ色むら
+      return m;
+    }));
     for (let i = 0; i < trees.length; i++) placeTree(i);
   }
-  const _c = new THREE.Color(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _ax = new THREE.Vector3();
+  const _yaw = new THREE.Quaternion(), _c = new THREE.Color(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _ax = new THREE.Vector3();
   function placeTree(i) {
     if (!treeMesh) return;
     const t = trees[i];
-    _q.setFromAxisAngle(_ax.set(Math.cos(t.dir || 0), 0, -Math.sin(t.dir || 0)), t.down * 1.45);
-    _m.compose(_p.set(t.x, height(t.x, t.z) - 0.1, t.z), _q, _s.set(t.k, t.k, t.k));
-    for (const m of treeMesh[t.type || 0]) { m.setMatrixAt(t.idx, _m); m.instanceMatrix.needsUpdate = true; }
+    _q.setFromAxisAngle(_ax.set(Math.cos(t.dir || 0), 0, -Math.sin(t.dir || 0)), t.down * 1.45).multiply(_yaw.setFromAxisAngle(_ax.set(0, 1, 0), t.yaw));
+    _m.compose(_p.set(t.x, height(t.x, t.z) - 0.1, t.z), _q, _s.set(t.k, t.k * t.tall, t.k));
+    const m = treeMesh[t.type || 0][t.v]; m.setMatrixAt(t.idx, _m); m.instanceMatrix.needsUpdate = true;
   }
   // 戦車が当たった木は倒れ、塀は崩れる
   //  heavy（超重戦車）: 建物・生け垣・石垣のほかの、岩・瓦礫・木の小屋・塀も潰す（見た目を消せるものだけ）

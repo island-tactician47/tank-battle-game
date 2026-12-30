@@ -9,7 +9,7 @@ TK.game = (function () {
   const cam = { yaw: 0, pitch: -0.08 };
   let net = null;                         // 通信プレイ中はその設定（js/net/）
   let camp = null, campDone = false;      // キャンペーン・史実モードの出撃中はその設定（自由戦では null）。史実は camp.history がある
-  let running = false, paused = false, last = 0, acc = 0, spectate = null, msgTimer = 0, hurtTimer = 0, hurtAng = 0, dustT = 0, shake = 0, endTimer = 0, salvoHit = { from: null, at: 0, dmg: 0 };
+  let running = false, paused = false, last = 0, acc = 0, spectate = null, msgTimer = 0, hurtTimer = 0, hurtAng = 0, dustT = 0, shake = 0, endTimer = 0, hurtSize = 1, death = null, watched = null, faceAhead = false, salvoHit = { from: null, at: 0, dmg: 0 };
   const sel = { mode: 'team', stage: 'plain', size: 5, difficulty: 'normal', era: 'ww2', nation: 'de', tank: 'tiger', enemyNation: '' };
 
   // ------------------------------------------------ 準備
@@ -32,7 +32,7 @@ TK.game = (function () {
     C.init();
     C.hooks.canLock = () => running && !paused && B.state === 'fight' && B.player && !B.player.dead;
     C.hooks.onLockLost = () => { if (C.hooks.canLock()) pause(true); };
-    TK.campaignUI.init(); TK.historyUI.init(); TK.siegeUI.init(); TK.transferUI.init(); TK.netUI.init(); TK.sandboxUI.init(); TK.profile.state();
+    TK.campaignUI.init(); TK.historyUI.init(); TK.siegeUI.init(); TK.transferUI.init(); TK.netUI.init(); TK.sandboxUI.init(); TK.dailyUI.init(); TK.profile.state();
     orders();
     events();
     menu();
@@ -50,9 +50,9 @@ TK.game = (function () {
   // ------------------------------------------------ メニュー
   // キャンペーン以外は、決まった面数をクリアすると開く
   // 8人戦は、迎撃戦と同じ面数に加えて、車両を8両持っていると開く
-  const open = mode => mode === 'campaign' || mode === 'front' ? mode === 'campaign' || TK.campaign.state().cleared >= TK.CAMPAIGN.UNLOCK.siege && TK.campaign.eightOwned() >= 8 : TK.campaign.state().cleared >= TK.CAMPAIGN.UNLOCK[mode];
+  const open = mode => mode === 'daily' || (mode === 'campaign' || mode === 'front' ? mode === 'campaign' || TK.campaign.state().cleared >= TK.CAMPAIGN.UNLOCK.siege && TK.campaign.eightOwned() >= 8 : TK.campaign.state().cleared >= TK.CAMPAIGN.UNLOCK[mode]);      // 日替わりは貸し出しなので、最初から遊べる
   // 各モードは別の画面（キャンペーン・迎撃戦・史実・サンドボックス・通信プレイ）。ここは選ぶだけ
-  const MODES = [['campaign', 'キャンペーン', () => TK.campaignUI], ['siege', '迎撃戦', () => ({ open: () => TK.siegeUI.open('sortie') })], ['front', '8人戦', () => ({ open: () => TK.siegeUI.open('front') })], ['history', '史実モード', () => TK.historyUI],
+  const MODES = [['campaign', 'キャンペーン', () => TK.campaignUI], ['siege', '迎撃戦', () => ({ open: () => TK.siegeUI.open('sortie') })], ['front', '8人戦', () => ({ open: () => TK.siegeUI.open('front') })], ['daily', '日替わり作戦', () => TK.dailyUI], ['history', '史実モード', () => TK.historyUI],
     ['sandbox', 'サンドボックス', () => TK.sandboxUI], ['net', '通信プレイ（試作）', () => TK.netUI]];
   function menu() {
     const el = $('mMode'); el.innerHTML = '';
@@ -101,7 +101,17 @@ TK.game = (function () {
         views.delete(t);
       }
       addView(t);
-      if (t.isPlayer) { spectate = null; say('復活した', 'pen'); C.reset(); if (!paused) C.lock(); }      // 撃破の間に残った押しっぱなしの扱いを消す
+      t.myHit = 0;
+      if (t.isPlayer) { faceAhead = true; spectate = null; death = null; watched = null; say('復活した', 'pen'); C.reset(); if (!paused) C.lock(); }      // 撃破の間に残った押しっぱなしの扱いを消す
+    };
+    B.on.reequip = t => {      // 日替わり作戦の乗り換え
+      const v = views.get(t);
+      if (v) { drop(v); views.delete(t); }
+      addView(t); t.myHit = 0;
+      if (!t.isPlayer) return;
+      C.state.scope = false; $('scope').classList.remove('on'); C.state.he = false; top = null; lastTop = null;
+      $('scope').textContent = t.spec.arty ? '上から狙う' : '照準鏡'; $('myName').textContent = t.spec.name;
+      banner('次の車両: ' + t.spec.name, 2.8);
     };
     B.on.remove = t => { const v = views.get(t); if (v) { drop(v); views.delete(t); } };
     const vol = p => Math.max(0, 1 - camera.position.distanceTo(p) / 320);
@@ -156,7 +166,7 @@ TK.game = (function () {
       const face = { front: '正面', side: '側面', rear: '背面', top: '上面' }[r.face];
       const word = { pen: '貫通！', partial: '浅い', bounce: '跳弾' }[r.kind];
       if (r.core) { if (from.isPlayer) say(r.core === 'shield' ? 'シールド −' + r.dmg : r.dmg ? '司令部に −' + r.dmg : '司令部はまだ撃てない', r.core === 'shield' ? 'partial' : 'pen'); return; }
-      if (from.isPlayer && t.team !== from.team) { TK.juice.hit(r.kind); t.shotAt = B.time; say(word + ' ' + face + ' −' + r.dmg, r.kind); if (r.cut) feed('★ ' + t.spec.name + ' の履帯を切った', 'good'); }
+      if (from.isPlayer && t.team !== from.team) { TK.juice.hit(r.kind); t.shotAt = B.time; if (r.dmg) t.myHit = B.time; say(word + ' ' + face + ' −' + r.dmg, r.kind); if (r.cut) feed('★ ' + t.spec.name + ' の履帯を切った', 'good'); }
       else if (from.isPlayer && t !== from) say('味方を爆風に巻き込んだ −' + r.dmg, 'bounce');
       if (t.isPlayer && !r.ram) {
         const f0 = salvoHit.from, same = !!f0 && (f0 === from || !f0.nid && !from.nid && f0.spec.name === from.spec.name) && B.time - salvoHit.at < 2;               // 斉射の連続した被弾は合計で出す
@@ -164,6 +174,9 @@ TK.game = (function () {
         say((t === from ? '自分の爆風に巻き込まれた −' : from.spec.name + (from.spec.boomer ? 'の爆発を受けた −' : from.spec.blast || r.own ? 'に巻き込まれた −' : (r.arty ? ' の砲撃' : ' の弾') + 'を受けた −')) + salvoHit.dmg, 'pen');   // 何にやられたかを必ず出す
         hurtTimer = 1.2;
         hurtAng = Math.atan2(from.pos.x - t.pos.x, from.pos.z - t.pos.z);
+        const part = r.dmg / t.spec.hp;
+        hurtSize = 1 + Math.min(0.5, part * 1.5);
+        if (TK.juice.active()) shake = Math.max(shake, Math.min(0.45, 0.22 + part * 0.6));      // 被弾の揺れ。連射を受けても積み重ならない
       }
     };
     // 大口径榴弾の炸裂（口径に合わせて大きく。予告の印は出さない）
@@ -184,10 +197,20 @@ TK.game = (function () {
     B.on.artyBoom = a => { if (a.nuke) return nukeBlast(a); TK.foeView.boom(FX, a); const v = Math.max(0.3, vol(TK.foeView.point(a))); if (a.salvo) A.thud(v); else A.boom(v); if (TK.foeView.big(a)) { A.boom(v); shake = Math.max(shake, 0.5 * v); } };
     killedBy = ''; TK.juice.reset();
     B.on.kill = (t, from) => {
-      if (t.isPlayer && from && from.spec) { const n = from === t ? '' : TK.scoreboard.nameOf(from); killedBy = from === t ? '自分の爆風で' : (n ? n + '（' + from.spec.name + '）' : from.spec.name) + ' に'; }
+      if (t.isPlayer) {
+        death = { t: 0, from: from && from !== t ? from : null, shown: false }; watched = t;
+        if (from && from.spec) {
+          // 倒した相手の名前・車両と、撃破した時の距離・相手の残り耐久
+          const n = from === t ? '' : TK.scoreboard.nameOf(from), note = [];
+          if (from !== t && from.pos && !from.offMap) note.push(Math.round(Math.hypot(from.pos.x - t.pos.x, from.pos.z - t.pos.z)) + 'm');
+          if (from !== t && from.hp > 0 && from.spec.hp) note.push('残り耐久 ' + Math.ceil(Math.min(1, from.hp / from.spec.hp) * 100) + '%');
+          killedBy = from === t ? '自分の爆風で' : (n ? n + '（' + from.spec.name + '）' : from.spec.name) + (note.length ? '［' + note.join('・') + '］' : '') + ' に';
+        }
+      }
       FX.explode(t.pos.clone()); A.boom(t.isPlayer ? 1 : vol(t.pos));
       if (t.isPlayer) TK.juice.died();
-      else if (from.isPlayer && t.team !== from.team && TK.juice.kill(t.spec.name, B.time)) shake = Math.max(shake, 0.35);
+      else if (from.isPlayer && t.team !== from.team) { if (TK.juice.kill(t.spec.name, B.time)) shake = Math.max(shake, 0.35); }
+      else if (B.player && from.team === B.player.team && t.team !== B.player.team && t.myHit && B.time - t.myHit < 15) TK.juice.assist(t.spec.name);
       const v = views.get(t);
       if (v) {
         for (const m of v.meshes) m.material = wreck;
@@ -211,7 +234,7 @@ TK.game = (function () {
     B.on.mission = m => TK.missionView.attach(scene, m);              // 任務の円・旗（mission/mission_view.js）
     B.on.objective = text => banner(text, 2);
     B.on.cleared = () => banner('撃退！　修理して次へ', 2.4);
-    B.on.end = () => { endTimer = B.yamato && B.yamato.dead ? 7 : 2.2; };      // 大和の撃破は、壊れていくのを見せてから結果へ
+    B.on.end = () => { endTimer = B.yamato && B.yamato.dead ? 7 : B.player && B.player.dead && death && death.t < 1 ? 3.2 : 2.2; };      // 撃破で決着したときは、相手を映す間を取る      // 大和の撃破は、壊れていくのを見せてから結果へ
     TK.landship.onBoom = (pos, big) => { A.boom(big ? Math.max(0.5, vol(pos)) : vol(pos) * 0.6); if (big) shake = Math.max(shake, 0.6); };
   }
   // 頭上の目印: 敵は全部赤の逆三角、味方は青。旗艦と部隊長は大きさだけ変える
@@ -340,18 +363,18 @@ TK.game = (function () {
     TK.camo.release();
     for (const t of B.tanks) { const v = views.get(t); if (v && t.camo) TK.models.paint(v, t.camo); }   // 買った迷彩
     cam.yaw = B.map || (net && B.player) ? B.player.heading : 0; cam.pitch = -0.1;   // 固定地図と通信プレイは自分の車両の向きから始める
-    spectate = null; top = null; lastTop = null; endTimer = 0; hurtTimer = 0; acc = 0;
+    TK.juice.reset(); killedBy = ''; spectate = null; death = null; watched = null; blend = null; faceAhead = false; shake = 0; top = null; lastTop = null; endTimer = 0; hurtTimer = 0; acc = 0;
     $('scope').textContent = B.player.spec.arty ? '上から狙う' : '照準鏡';
     battleSong = '';
     running = true; paused = false;
     document.body.classList.add('playing');
-    $('menu').hidden = true; $('camp').hidden = true; $('sandbox').hidden = true; $('hist').hidden = true; $('siege').hidden = true; $('net').hidden = true; $('result').hidden = true; $('pauseBox').hidden = true; $('volBox').hidden = true;
+    $('menu').hidden = true; $('camp').hidden = true; $('sandbox').hidden = true; $('hist').hidden = true; $('siege').hidden = true; $('daily').hidden = true; $('net').hidden = true; $('result').hidden = true; $('pauseBox').hidden = true; $('volBox').hidden = true;
     $('myName').textContent = B.player.spec.name;
     if (net) banner(net.title + (B.mission ? '　' + (TK.front.KINDS[B.mission.kind] ? TK.front.KINDS[B.mission.kind].short : B.mission.goal) : B.vsKind === 'vs-royale' ? '　最後の1両まで生き残れ' : '　敵チームを全滅させろ'), 3.2);
     else if (camp && camp.history && B.map) banner(TK.HISTORY[camp.history.battle].name + '　' + (B.mission && TK.hmap.data.banner || 'まず町を川まで取り返せ'), 3.6);   // 任務の全文は長いので出さない（説明画面にある）
     else if (camp && camp.history) banner(TK.HISTORY[camp.history.battle].name + '　' + B.mission.goal, 3.6);
     else if (camp && camp.siege && camp.siege.front) banner(B.mission.name + '　' + TK.front.KINDS[B.mission.kind].short, 2.6);
-    else if (camp && camp.siege) banner('迎撃戦　第1波: ' + camp.waves[0].name, 3.2);
+    else if (camp && camp.siege) banner((camp.siege.daily ? '日替わり作戦' : '迎撃戦') + '　第1波: ' + camp.waves[0].name, 3.2);
     else if (camp) banner(TK.CAMPAIGN.STAGES[camp.campaign.stage].name + '　' + (B.mission ? B.mission.goal : '敵 ' + camp.roster.foes.length + ' 両を全滅させろ'), 3.2);
     else if (sel.mode === 'team') banner('敵チームを全滅させろ', 2.4);
     if (camp && camp.campaign) nextTip = TK.CAMPAIGN.STAGES[camp.campaign.stage].tip;   // 新しい敵が出る面は、続けて倒し方を1行
@@ -359,7 +382,7 @@ TK.game = (function () {
     const front = camp && camp.siege && camp.siege.front;
     $('orders').hidden = !(camp && !isGuest() && camp.roster.allies.length) || TK.front.duel(front); orderLabels(front);      // 8対8は命令なし（味方は自分で人に合わせる）
     setOrder(front ? 'auto' : 'follow', true);
-    $('againBtn').textContent = net ? (net.role === 'host' && net.from ? { campaign: 'キャンペーンへ', siege: camp && camp.siege && camp.siege.front ? '8人戦の画面へ' : '迎撃戦の画面へ', history: '史実モードへ', sandbox: 'サンドボックスへ' }[net.from] : '部屋へ戻る') : camp ? (camp.history ? '史実モードへ' : camp.siege ? (camp.siege.front ? '8人戦の画面へ' : '迎撃戦の画面へ') : 'キャンペーンへ') : 'もう一度';
+    $('againBtn').textContent = net ? (net.role === 'host' && net.from ? { campaign: 'キャンペーンへ', siege: camp && camp.siege && camp.siege.front ? '8人戦の画面へ' : '迎撃戦の画面へ', history: '史実モードへ', sandbox: 'サンドボックスへ' }[net.from] : '部屋へ戻る') : camp ? (camp.history ? '史実モードへ' : camp.siege ? (camp.siege.daily ? '日替わりの画面へ' : camp.siege.front ? '8人戦の画面へ' : '迎撃戦の画面へ') : 'キャンペーンへ') : 'もう一度';
     C.lock();
   }
   let killedBy = '';                        // 自分を倒した相手（観戦の帯に出す）
@@ -381,7 +404,7 @@ TK.game = (function () {
     }
     const c = camp, was = running; camp = null; stop();
     if (main && TK.netUI.inRoom()) { TK.netUI.open(); return; }      // 部屋にいる間は、トップではなく部屋の画面へ
-    if (c && !main) (c.history ? TK.historyUI.open() : c.siege ? TK.siegeUI.open() : TK.campaignUI.open()); else if (was && !c && !main && sel.foes) TK.sandboxUI.open(); else { menu(); $('menu').hidden = false; }
+    if (c && !main) (c.history ? TK.historyUI.open() : c.siege ? (c.siege.daily ? TK.dailyUI.open() : TK.siegeUI.open()) : TK.campaignUI.open()); else if (was && !c && !main && sel.foes) TK.sandboxUI.open(); else { menu(); $('menu').hidden = false; }
   }
   function stop() { profileEnd(); if (scene) TK.dora.view(scene, { dora: null }); TK.landship.view(scene, { yamato: null });
     C.unlock(); TK.foeView.clear();
@@ -425,10 +448,11 @@ TK.game = (function () {
     wheel: '<path d="M3 8h11l4 4v3H2v-3zM6 5h6v3H6zM11 6h8v1.5h-8z"/><circle cx="4.5" cy="16" r="2.2"/><circle cx="10" cy="16" r="2.2"/><circle cx="15.5" cy="16" r="2.2"/>',
     td: '<path d="M1 13h17l-2 4H3zM2 13l4-6h6l3 6zM13 9h7v2h-7z"/>',
     gun: '<path d="M3 14h12l-1.5 3h-9zM5 10h6v4H5zM10 9l9-4 .6 1.3-9 4zM10 12l9-4 .6 1.3-9 4z"/>',
+    heli: '<path d="M1 3.5h18v1.6H1zM9.2 5h1.6v3H9.2zM4 8h9l4 3v3l-3 1.5H8L3 12zM1 8.5h1.6V14H1zM2 11h3v1.6H2zM7 17h10v1.4H7zM9 15h1.4v2H9zM13 15h1.4v2H13z"/>',
     other: '<path d="M10 2l2.4 5.4 5.6.6-4.2 3.9 1.2 5.8L10 14.8 5 17.7l1.2-5.8L2 8l5.600-.6z"/>'
   };
-  const MARK_NAME = { tank: '戦車', spg: '自走砲', rocket: 'ロケット', wheel: '装輪', td: '駆逐戦車', gun: '機関銃', other: 'その他' };
-  const markOf = t => { const s = t.spec; return s.fly || s.boomer || s.fixed || s.foe === 'boss' ? 'other' : s.arty ? (s.arty.n ? 'rocket' : 'spg') : s.rapid ? 'gun' : s.wheels ? 'wheel' : s.casemate || (TK.byId[t.id] && TK.byId[t.id].m.tt === 'casemate' && !s.jet) ? 'td' : 'tank'; };
+  const MARK_NAME = { tank: '戦車', spg: '自走砲', rocket: 'ロケット', wheel: '装輪', td: '駆逐戦車', gun: '機関銃', heli: 'ヘリ', other: 'その他' };
+  const markOf = t => { const s = t.spec; return s.fly ? 'heli' : s.boomer || s.fixed || s.foe === 'boss' ? 'other' : s.arty ? (s.arty.n ? 'rocket' : 'spg') : s.rapid ? 'gun' : s.wheels ? 'wheel' : s.casemate || (TK.byId[t.id] && TK.byId[t.id].m.tt === 'casemate' && !s.jet) ? 'td' : 'tank'; };
   const icon = k => '<svg viewBox="0 0 20 20">' + MARK[k] + '</svg>';
   function roster() {
     const M = B.mission, on = !!(M && TK.front.KINDS[M.kind]), el = $('count');
@@ -521,14 +545,40 @@ TK.game = (function () {
     }
     return a.lerp(b, Math.min(1, k));
   }
+  // 撃破された後: 1秒は自分の車両を映し、次に倒した相手へ、カットせずに素早く動く。見る相手が替わるときも同じ
+  const WRECK_SEC = 1, MOVE_SEC = 0.45;
+  let blend = null;
+  const seen = new V3(), sunAt = new V3();
+  const watchable = o => !!o && !o.dead && !o.gone && !o.hidden && views.has(o);
+  function watch(p, dt) {
+    if (death) death.t += dt;
+    if (death && death.t < WRECK_SEC) return p;
+    if (death && !death.shown) {
+      death.shown = true;
+      if (watchable(death.from)) {
+        spectate = death.from;
+        cam.yaw = Math.atan2(p.pos.x - spectate.pos.x, p.pos.z - spectate.pos.z); cam.pitch = -0.12;      // 相手の後ろから、撃たれた自分の方を向く
+      }
+    }
+    if (!watchable(spectate)) spectate = B.tanks.find(o => o.team === 0 && watchable(o)) || p;
+    return spectate;
+  }
+  function jolt(dt) {      // placeCamera は1コマに2回（dt と 0）呼ばれる。消える速さは dt の2倍（前の 1/60 を2回と同じ）
+    if (shake > 0) { camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake; shake = Math.max(0, shake - dt * 2); }
+  }
   function placeCamera(dt) {
     const p = B.player;
     let t = p;
     if (p && p.dead) {
-      if (!spectate || spectate.dead) spectate = B.tanks.find(o => o.team === 0 && !o.dead) || p;
-      t = spectate;
-    }
+      t = watch(p, dt);
+      if (watched && t !== watched) {      // 今の画面の位置と向きから動かし始める
+        camera.getWorldDirection(seen);
+        blend = { k: 0, pos: camera.position.clone(), yaw: Math.atan2(seen.x, seen.z), pitch: Math.asin(Math.max(-1, Math.min(1, seen.y))), sun: sun.target.position.clone() };
+      }
+      watched = t;
+    } else blend = null;
     if (!t) return;
+    if (faceAhead && !p.dead) { faceAhead = false; cam.yaw = p.heading; cam.pitch = -0.1; }      // 復活したら車両の向きへ（通信の参加者は向きが後から届くので、ここで合わせる）
     const above = t === p && topAiming(), zoom = !above && C.state.scope && t === p && !p.dead;
     if (p && p.dead) { C.state.scope = false; const mine = views.get(p); if (mine) for (const m of mine.meshes) m.visible = true; }
     const fov = above ? 50 : zoom ? 22 : 62;
@@ -539,6 +589,7 @@ TK.game = (function () {
       if (v) for (const m of v.meshes) m.visible = true;
       camera.position.set(top.x - Math.sin(top.yaw) * 45, y + 100, top.z - Math.cos(top.yaw) * 45);
       camera.lookAt(top.x, y, top.z);
+      jolt(dt);
       sun.position.set(top.x + 60, y + 100, top.z + 35); sun.target.position.set(top.x, y, top.z);
       return;
     }
@@ -566,9 +617,23 @@ TK.game = (function () {
       want.y = Math.max(want.y, W.height(want.x, want.z) + 0.8);
       camera.position.copy(want);
     }
-    camera.lookAt(camera.position.clone().add(look));
-    if (shake > 0) { camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake; shake = Math.max(0, shake - 1 / 60); }
-    sun.position.set(t.pos.x + 60, t.pos.y + 100, t.pos.z + 35); sun.target.position.copy(t.pos);
+    sunAt.copy(t.pos);
+    let yaw = cam.yaw, pitch = cam.pitch;
+    if (blend) {
+      const far = blend.pos.distanceTo(camera.position);
+      blend.k = Math.min(1, blend.k + dt / (MOVE_SEC + Math.min(0.35, far / 900)));      // 遠い相手へは少しだけ長く
+      const e = blend.k * blend.k * (3 - 2 * blend.k);
+      camera.position.lerpVectors(blend.pos, camera.position, e);
+      camera.position.y += Math.sin(Math.PI * e) * Math.min(10, far * 0.05);      // 途中は少し高く通って、丘や建物をくぐらない
+      camera.position.y = Math.max(camera.position.y, W.height(camera.position.x, camera.position.z) + 1.5);
+      yaw = blend.yaw + Math.atan2(Math.sin(yaw - blend.yaw), Math.cos(yaw - blend.yaw)) * e;      // 向きは左右と上下を別々に回す（真下を向かない）
+      pitch = blend.pitch + (pitch - blend.pitch) * e;
+      sunAt.lerpVectors(blend.sun, t.pos, e);
+      if (blend.k >= 1) blend = null;
+    }
+    camera.lookAt(seen.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).add(camera.position));
+    jolt(dt);
+    sun.position.set(sunAt.x + 60, sunAt.y + 100, sunAt.z + 35); sun.target.position.copy(sunAt);
   }
 
   // 自分が自走砲のときの着弾点の輪（緑は撃てる、赤は砲が向くまで待つ）
@@ -785,7 +850,7 @@ TK.game = (function () {
     const h = $('hurt');
     h.style.opacity = Math.max(0, Math.min(1, hurtTimer));
     // 画面の上が正面。世界の角は左回りが正、画面の回転は右回りが正
-    h.style.transform = 'translate(-50%,-50%) rotate(' + (cam.yaw - hurtAng) + 'rad)';
+    h.style.transform = 'translate(-50%,-50%) rotate(' + (cam.yaw - hurtAng) + 'rad) scale(' + (TK.juice.active() ? hurtSize : 1) + ')';
     drawMini(p);
   }
   const MINI_LONG = 550;                                       // 縦長の戦場のミニマップに入る半径（m）。自陣からは敵の復活地点が外れる
@@ -909,7 +974,8 @@ TK.game = (function () {
     }
     if (!$('camp').hidden) return $('camp').classList.contains('inShop') ? 'shop' : 'menu';   // 起動して最初に出る画面はメインテーマ
     if (!$('siege').hidden && $('siege').classList.contains('inShop')) return 'shop';
-    return ['hist', 'siege', 'sandbox'].some(id => !$(id).hidden) ? 'base' : 'menu';
+    if (!$('siege').hidden || !$('sandbox').hidden || !$('daily').hidden) return 'lounge';      // 迎撃戦・8人戦・サンドボックスのメニューは明るい曲（史実モードは変えない）
+    return !$('hist').hidden ? 'base' : 'menu';
   }
   function showcase(dt) {
     if (showStage !== sel.stage) {
@@ -941,6 +1007,8 @@ TK.game = (function () {
     last = now;
     const playing = running;
     frame(dt);
+    const me = B.player;
+    TK.juice.low(running && B.state === 'fight' && me && !me.dead ? me.hp / me.spec.hp : 1);
     A.bgm(song());
     if (playing && show) { dropShow(); show = null; showId = ''; showStage = ''; }
   }
@@ -951,7 +1019,7 @@ TK.game = (function () {
     // メニューの大きいボタン
     go() { TK.campaignUI.open(); },
     rematch() { keepResult(); const s = camp.siege; $('result').hidden = true; start(TK.siege.frontOpt(s.front, s.fixed ? s.gauge : undefined)); },
-    again() { keepResult(); if (net) toMenu(); else if (camp && campDone) toMenu(); else start(camp && camp.siege && camp.siege.front ? TK.siege.frontOpt(camp.siege.front, camp.siege.fixed ? camp.siege.gauge : undefined) : camp && camp.siege ? TK.siege.battleOpt(camp.siege.fixed ? { level: camp.siege.gauge } : undefined) : camp || undefined); },      // 迎撃戦のやり直しは負けに数えて編成も引き直す
+    again() { keepResult(); if (net) toMenu(); else if (camp && campDone) toMenu(); else start(camp && camp.siege && camp.siege.front ? TK.siege.frontOpt(camp.siege.front, camp.siege.fixed ? camp.siege.gauge : undefined) : camp && camp.siege && camp.siege.daily ? TK.daily.battleOpt() : camp && camp.siege ? TK.siege.battleOpt(camp.siege.fixed ? { level: camp.siege.gauge } : undefined) : camp || undefined); },      // 迎撃戦のやり直しは負けに数えて編成も引き直す
     profile(open) { if (open) $('profBody').innerHTML = TK.profile.view(); $('profBox').hidden = !open; if (open && TK.playlog) TK.playlog.view(); },
     volume(open) {
       for (const i of document.querySelectorAll('#volBox input')) {

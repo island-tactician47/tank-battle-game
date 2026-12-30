@@ -38,22 +38,51 @@ TK.music = (function () {
     pad:   { wave: 'sawtooth', det: [-9, 9], cut: 500, peak: 800, attack: 0.3, vol: 0.016 }
   };
 
+  // ここから下の3つは、arr を持つ曲（明るい戦闘曲とメニュー曲）だけが使う。ほかの曲の鳴り方は変えない
+  //  arr は form と同じ長さで、節ごとの編成 { lead, drums, bass, cnt（副旋律 mel2）, oct, glk, comp（和音の刻み）, arp, mid, fill, crash }
+  //  打楽器の c = 手拍子、r = ふちを打つ音、m = タンバリン
+  Object.assign(DRUMS, {
+    light:  { k: 'x.......o.......', h: 'o...x...o...x...' },
+    stroll: { k: 'x.......x.o.....', r: '....x.......x...', h: 'x.o.x.o.x.o.x.o.' },
+    bossa:  { k: 'x..ox...x..ox...', r: '..x...x...x..x..', h: 'o.o.o.o.o.o.o.o.' },
+    sunny:  { k: 'x...x...x...x...', s: '....o.......o...', c: '....x.......x...', h: 'x.o.x.o.x.o.x.o.', m: '..x...x...x...x.' },
+    half:   { k: 'x.........o.....', r: '........x.......', m: 'o.o.x.o.o.o.x.o.' }
+  });
+  // 根音からの高さ '3' は、その和音の3度
+  Object.assign(BASS, {
+    bounce: [[0, 0, 4], [6, 7, 2], [8, 0, 4], [12, 12, 2], [14, 7, 2]],
+    stroll: [[0, 0, 4], [4, '3', 4], [8, 7, 4], [12, '3', 4]]
+  });
+  // ring: 鳴らしたあと自然に消える楽器（長さの上限・秒）
+  Object.assign(VOICE, {
+    mallet:  { wave: 'sine', det: [0, 2400], cut: 5000, peak: 5000, attack: 0.004, vol: 0.085, ring: 0.5 },
+    glock:   { wave: 'sine', det: [0], cut: 9000, peak: 9000, attack: 0.003, vol: 0.035, ring: 0.6 },
+    epiano:  { wave: 'triangle', det: [-5, 5], cut: 2400, peak: 1400, attack: 0.008, vol: 0.07, ring: 1.3 },
+    keys:    { wave: 'triangle', det: [0], cut: 1800, peak: 1200, attack: 0.008, vol: 0.04, ring: 0.3 },
+    strings: { wave: 'sawtooth', det: [-7, 7], cut: 1000, peak: 1700, attack: 0.1, vol: 0.024 }
+  });
   // 曲を歩ごとの並びにする。form の何番目かで厚みを変える（1回目は薄く、B は旋律の楽器を変え、最後は全部）
   function score(song) {
     const bars = [];
-    song.form.forEach((key, i) => {
+    const read = line => {
+      let at = 0;
+      const notes = [];
+      for (const tok of line.split(' ')) {
+        const [name, len, hold] = tok.split(':');            // 3つ目は鳴らす長さ（進む長さと違うとき）。長さは16分の端数もよい
+        if (name !== 'r') notes.push([at, midi(name), +(hold || len)]);
+        at += +len;
+      }
+      return { notes, len: at };
+    };
+    const section = (key, i) => {
       const p = song[key], ch = p.ch.split(' ');
       p.mel.forEach((line, b) => {
-        let at = 0;
-        const mel = [];
-        for (const tok of line.split(' ')) {
-          const [name, len, hold] = tok.split(':');          // 3つ目は鳴らす長さ（進む長さと違うとき）。長さは16分の端数もよい
-          if (name !== 'r') mel.push([at, midi(name), +(hold || len)]);
-          at += +len;
-        }
-        bars.push({ mel, len: at, chord: chord(ch[b]), key, sec: i, bar: b, last: b === p.mel.length - 1 });
+        const { notes: mel, len } = read(line);
+        bars.push({ mel, mel2: p.mel2 ? read(p.mel2[b]).notes : [], len, chord: chord(ch[b]), key, sec: i, bar: b, last: b === p.mel.length - 1 });
       });
-    });
+    };
+    if (song.intro) section(song.intro.key, -1);              // 前奏は最初の1回だけ（sec が -1）
+    song.form.forEach(section);
     return bars;
   }
 
@@ -69,7 +98,7 @@ TK.music = (function () {
     const noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), nd = noise.getChannelData(0);
     for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
 
-    let song = null, bars = [], name = '', next = 0, step = 0, part = null, duckEnd = 0;
+    let song = null, bars = [], intro = 0, name = '', next = 0, step = 0, part = null, duckEnd = 0;
     function env(t, vol, attack, dur, release) {
       const g = ctx.createGain(), end = t + dur, rel = Math.min(release || dur * 0.3, dur - attack);
       g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + attack);
@@ -80,9 +109,10 @@ TK.music = (function () {
     function note(t, voice, n, dur, scale) {
       const v = VOICE[voice];
       if (v.short) dur = Math.min(dur, 0.35);
+      if (v.ring) dur = Math.min(Math.max(dur, 0.2), v.ring);
       const f = ctx.createBiquadFilter();
       f.type = 'lowpass'; f.frequency.setValueAtTime(v.cut, t); f.frequency.linearRampToValueAtTime(v.peak, t + Math.min(dur * 0.5, v.attack * 3));
-      f.connect(env(t, v.vol * (scale || 1), Math.min(v.attack, dur * 0.4), dur));
+      f.connect(env(t, v.vol * (scale || 1), Math.min(v.attack, dur * 0.4), dur, v.ring && dur * 0.9));
       for (const det of v.det) {
         const o = ctx.createOscillator();
         o.type = v.wave; o.frequency.value = hz(n); o.detune.value = det;
@@ -110,8 +140,47 @@ TK.music = (function () {
       o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + dur * 0.5);
       o.connect(env(t, vol, 0.003, dur, dur - 0.005)); o.start(t); o.stop(t + dur);
     }
+    // arr を持つ曲の1歩ぶん。同時に鳴る数が増えすぎないよう、刻み（comp）を入れる節は和音の伸ばしを省く
+    function arranged(t, sec, s, b) {
+      const a = b.sec < 0 ? song.intro : song.arr[b.sec], { root, third } = b.chord, lead = a.lead || song.lead;
+      if (song.swing && s % 4 === 2) t += sec * song.swing;           // 裏の8分を少し遅らせて、はねさせる
+      if (s === 0) {
+        if (!a.comp) for (const n of [root + 12, root + 12 + third, root + 19]) note(t, 'pad', n, sec * 15.9, a.cnt ? 0.75 : 1);
+        if (a.crash && b.bar === 0) hit(t, 'highpass', 4500, 0.08, 1.4);
+      }
+      if (a.comp && (s === 4 || s === 10 || s === 14)) for (const n of [root + 24, root + 24 + third, root + 31]) note(t, 'keys', n, sec * 2, s === 4 ? 1 : 0.7);
+      for (const [at, up, len] of BASS[a.bass || song.bass]) if (at === s) bass(t, root + (up === '3' ? third : up), sec * len * 0.92);
+      for (const [at, n, len] of b.mel) if (at >= s && at < s + 1) {
+        const tn = t + (at - s) * sec, dur = sec * len * 0.97;
+        note(tn, lead, n, dur);
+        if (a.oct) note(tn, lead, n - 12, dur, 0.45);
+        if (a.glk && len >= 2) note(tn, 'glock', n + 12, dur);
+      }
+      if (a.cnt) for (const [at, n, len] of b.mel2) if (at >= s && at < s + 1) note(t + (at - s) * sec, song.cnt, n, sec * len * 0.97, song.cntVol);
+      if (a.arp && s % 2 === 0) note(t, 'pluck', root + 24 + [0, third, 7, 12][(s / 2) % 4], sec * 2, 0.35);
+
+      const d = DRUMS[a.drums || song.drums], level = l => !l || l[s] === '.' ? 0 : l[s] === 'x' ? 1 : 0.45;
+      const fill = b.last ? a.fill : a.mid && b.bar === 3 ? 'pick' : '';   // 節の終わりと、真ん中の短いおかず
+      const filling = fill === 'tom' ? s >= 8 : fill === 'snare' ? s >= 12 : fill === 'pick' && s >= 14;
+      if (level(d.k)) drum(t, 130, 44, 0.3 * level(d.k), 0.22);
+      if (level(d.h)) hit(t, 'highpass', 7500, 0.04 * level(d.h), 0.05);
+      if (level(d.m)) hit(t, 'highpass', 9500, 0.05 * level(d.m), 0.09);
+      if (filling) {
+        if (fill === 'tom') { if (s !== 9 && s !== 11) { const f = 260 - (s - 8) * 20; drum(t, f, f * 0.6, 0.14 + (s - 8) * 0.012, 0.2); } }
+        else {
+          hit(t, 'bandpass', 1900, 0.06 + (s - 12) * 0.025, 0.11);
+          if (fill === 'snare') hit(t + sec / 2, 'bandpass', 1900, 0.05 + (s - 12) * 0.025, 0.09);
+        }
+        return;
+      }
+      if (level(d.s)) hit(t, 'bandpass', 1900, 0.15 * level(d.s), 0.14);
+      if (level(d.r)) hit(t, 'bandpass', 3200, 0.14 * level(d.r), 0.04);
+      if (level(d.c)) { hit(t, 'bandpass', 1200, 0.1 * level(d.c), 0.03); hit(t + 0.018, 'bandpass', 1200, 0.13 * level(d.c), 0.1); }
+    }
     function write(t, sec) {
-      const i = Math.floor(step / 16), s = step % 16, b = bars[i % bars.length], { root, third } = b.chord;
+      // 一周したあとは前奏を飛ばして戻る
+      const i = Math.floor(step / 16), s = step % 16, b = bars[i < bars.length ? i : intro + (i - intro) % (bars.length - intro)], { root, third } = b.chord;
+      if (song.arr) return arranged(t, sec, s, b);
       const thick = b.sec, isB = b.key === 'B', finish = !song.form || thick === song.form.length - 1;
       const lead = isB && song.lead2 ? song.lead2 : song.lead;
       if (s === 0) {
@@ -143,7 +212,9 @@ TK.music = (function () {
         if (part) { const old = part; old.gain.setTargetAtTime(0, t, 0.15); setTimeout(() => old.disconnect(), 2500); }
         name = n; song = TK.SONGS[n] || null; step = 0; next = t + 0.1;
         bars = song ? score(song) : [];
+        intro = bars.filter(b => b.sec < 0).length;
         part = ctx.createGain(); part.connect(bus); part.connect(verb);
+        if (song && song.level) part.gain.value = song.level;
       },
       fill(until) {
         if (!song) return;
