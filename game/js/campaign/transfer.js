@@ -1,5 +1,5 @@
 // 戦車戦 - 引き継ぎコード: キャンペーンと史実モードの進み具合を文字にして、別の端末へ写す（画面には触らない）
-//  形: TK3.<進み具合を短くした JSON を圧縮した base64url>.<チェックサム>。仲間の名前は入れず c1〜c3 の番号で持つ
+//  形: TK4.<進み具合を短くした JSON を圧縮して漢字で書いたもの>.<チェックサム>（TK3 は base64url の前の形で、読み込める）。仲間の名前は入れず c1〜c3 の番号で持つ
 //  TK1・TK2 は圧縮していない古い形（読み込める）。圧縮できないブラウザは TK2 で書き出す
 window.TK = window.TK || {};
 
@@ -83,22 +83,46 @@ TK.transfer = (function () {
       if (out.length > MAX_JSON) { reader.cancel(); throw new Error('big'); }      // 作り物の小さなコードが巨大に膨らむのを止める
     }
   }
+  // TK4: 同じ中身を、1文字に14ビット入る漢字（U+4E00 から16384字）で書く。base64 の TK3 より文字数が半分以下になる。
+  //  先頭の3バイトは中身の長さ（余りのビットで増えた分を捨てる）
+  const WIDE = 'TK4', BASE = 0x4e00;
+  function widen(bytes) {      // bytes は1文字が1バイト
+    const s = String.fromCharCode(bytes.length >> 16 & 255, bytes.length >> 8 & 255, bytes.length & 255) + bytes;
+    let out = '', acc = 0, n = 0;
+    for (let i = 0; i < s.length; i++) {
+      acc = (acc << 8 | s.charCodeAt(i)) & 0x3fffff; n += 8;
+      if (n >= 14) { n -= 14; out += String.fromCharCode(BASE + (acc >> n & 0x3fff)); }
+    }
+    return n ? out + String.fromCharCode(BASE + (acc << (14 - n) & 0x3fff)) : out;
+  }
+  function narrow(text) {
+    let out = '', acc = 0, n = 0;
+    for (let i = 0; i < text.length; i++) {
+      const v = text.charCodeAt(i) - BASE;
+      if (v < 0 || v > 0x3fff) throw new Error('char');
+      acc = (acc << 14 | v) & 0x3fffff; n += 14;
+      while (n >= 8) { n -= 8; out += String.fromCharCode(acc >> n & 255); }
+    }
+    const len = out.charCodeAt(0) << 16 | out.charCodeAt(1) << 8 | out.charCodeAt(2);
+    if (!(len <= out.length - 3)) throw new Error('short');
+    return out.slice(3, 3 + len);
+  }
   async function pack() {
     const plain = encode();
     if (typeof CompressionStream !== 'function') return plain;
     try {
-      const body = b64(await through(unb64(plain.split('.')[1]), new CompressionStream('deflate-raw')));
-      return PACKED + '.' + body + '.' + sum(body);
+      const body = widen(await through(unb64(plain.split('.')[1]), new CompressionStream('deflate-raw')));
+      return WIDE + '.' + body + '.' + sum(body);
     } catch (e) { return plain; }
   }
   async function unpack(code) {
     const parts = String(code).replace(/\s+/g, '').split('.');
-    if (parts[0] !== PACKED) return decode(code);
+    if (parts[0] !== PACKED && parts[0] !== WIDE) return decode(code);
     const broken = { error: 'コードが途中で切れているか、違っています。全部を写したか確かめてください' };
     if (parts.length !== 3 || sum(parts[1]) !== parts[2]) return broken;
     if (typeof DecompressionStream !== 'function') return { error: 'このブラウザは古くてコードを開けません。ブラウザを更新してください' };
     try {
-      const body = b64(await through(unb64(parts[1]), new DecompressionStream('deflate-raw')));
+      const body = b64(await through(parts[0] === WIDE ? narrow(parts[1]) : unb64(parts[1]), new DecompressionStream('deflate-raw')));
       return decode(HEAD + '.' + body + '.' + sum(body));
     } catch (e) { return broken; }
   }

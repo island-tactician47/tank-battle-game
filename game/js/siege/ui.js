@@ -67,14 +67,18 @@ TK.siegeUI = (function () {
       (n ? '<p class="cNote">' + (K.eightOwned() < 8 ? '車両が8両そろっていません（今 ' + K.eightOwned() + '両。仲間の AI が乗れない車両は数えません）。' : 'あと ' + n + ' 枠が空いています。8両そろえると出撃できます（AI が乗れないミサイル・火炎・ヘリなどは、自分が乗ると数に入ります）。') + '</p>' + (K.eightOwned() >= 8 ? '<button class="tEdit" data-act="fill8">空いた枠を自動で埋める</button>' : '') : '') +
       TK.game.markLegend() + '<p class="dim">難易度を選ぶ出撃は、その数字以上で勝つと選べるようになります。勲章と経験は入り、達人ゲージは変わりません。連勝すると難易度より強い敵が、連敗すると弱い敵が出ます。</p>' +
       '<p id="siegeWait" class="cNote" hidden></p>';
-    for (const [m, name, text] of MODE) {
+    const gauge = (m, note) => {
       const g = S.front(m), run = S.streak(m);
-      h += '<div class="card fMode"><h4>' + name + '</h4><p class="dim">' + text + '</p>' +
-        '<div class="fGauge">達人ゲージ ' + g + '／' + S.FRONT_MAX + (TK.front.duel(m) ? '（8対8の4つで共通）' : '') + (Math.abs(run) >= 2 ? '　' + Math.abs(run) + (run > 0 ? '連勝中' : '連敗中') : '') +
-        '<div class="merit"><em><i style="width:' + g / S.FRONT_MAX * 100 + '%"></i></em></div></div>' +
-        '<button class="cGo" data-act="front" data-v="' + m + '">' + name + 'に出撃</button>' +
-        '<div class="sNat"><span class="dim">難易度を選んで出撃</span>' + S.FRONT_LEVELS.map(l => '<button data-act="front" data-v="' + m + '" data-l="' + l + '">' + (S.frontWon(m) >= l ? l : '🔒' + l) + '</button>').join('') + '</div></div>';
-    }
+      return '<div class="fGauge">達人ゲージ ' + g + '／' + S.FRONT_MAX + note + (Math.abs(run) >= 2 ? '　' + Math.abs(run) + (run > 0 ? '連勝中' : '連敗中') : '') +
+        '<div class="merit"><em><i style="width:' + g / S.FRONT_MAX * 100 + '%"></i></em></div></div>';
+    };
+    const go = (m, name) => '<button class="cGo" data-act="front" data-v="' + m + '">' + name + 'に出撃</button>' +
+      '<div class="sNat"><span class="dim">難易度を選んで出撃</span>' + S.FRONT_LEVELS.map(l => '<button data-act="front" data-v="' + m + '" data-l="' + l + '">' + (S.frontWon(m) >= l ? l : '🔒' + l) + '</button>').join('') + '</div>';
+    // 8対8の4つはゲージが共通なので、1つの枠にまとめる
+    const duel = MODE.filter(x => TK.front.duel(x[0]));
+    for (const [m, name, text] of MODE) if (!TK.front.duel(m)) h += '<div class="card fMode"><h4>' + name + '</h4><p class="dim">' + text + '</p>' + gauge(m, '') + go(m, name) + '</div>';
+    if (duel.length) h += '<div class="card fMode"><h4>8対8</h4>' + gauge(duel[0][0], '（4つのルールで共通）') +
+      duel.map(([m, name, text]) => '<div class="fRule"><h4>' + name + '</h4><p class="dim">' + text + '</p>' + go(m, name) + '</div>').join('') + '</div>';
     return h;
   }
   function sortie() {

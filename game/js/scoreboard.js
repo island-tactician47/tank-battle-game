@@ -82,16 +82,29 @@ TK.scoreboard = (function () {
     { key: 'carry', title: '運び屋', note: 'ビーコンを一番長く運んだ', val: t => (t.sb || {}).carry || 0, fmt: v => Math.round(v) + 'm', icon: '◆', mode: 'beacon' },
     { key: 'zone', title: '陣取り名人', note: '地点に一番長くいた', val: t => (t.sb || {}).zone || 0, fmt: v => Math.round(v) + '秒', icon: '⚑', mode: 'zone' },
     { key: 'core', title: '司令部崩し', note: '司令部とシールドを一番削った', val: t => (t.sb || {}).core || 0, fmt: v => Math.round(v), icon: '⚒', mode: 'core' },
-    { key: 'far', title: '狙撃手', note: '一番遠くから撃破', val: t => (t.sb || {}).far || 0, fmt: v => Math.round(v) + 'm', icon: '⌖', mode: null, min: FAR }
+    { key: 'far', title: '狙撃手', note: '一番遠くから撃破', val: t => (t.sb || {}).far || 0, fmt: v => Math.round(v) + 'm', icon: '⌖', mode: null, min: FAR },
+    { key: 'dealt', title: '火力王', note: '与ダメージが一番', val: t => t.dealt || 0, fmt: v => v.toFixed(1) + '両分', icon: '✸', mode: null },
+    { key: 'merit', title: '功労者', note: '占領・防衛・運搬などの働きが一番', val: t => t.merit || 0, fmt: v => Math.round(v * 100) + ' pt', icon: '✚', mode: null },
+    { key: 'kd', title: 'キルレ王', note: '3両以上撃破してキルレが一番', val: t => (t.kills || 0) >= 3 ? kd(t) : 0, fmt: v => v.toFixed(2), icon: '♛', mode: null },
+    // ここから下は、ほかの人と比べない（条件を満たせばもらえる）。over: この値以上
+    { key: 'ace', title: 'エース', note: '5両以上撃破', solo: true, val: t => t.kills || 0, over: 5, under: 10, fmt: v => v + '両', icon: '✦', mode: null },
+    { key: 'ace10', title: '撃墜王', note: '10両以上撃破', solo: true, val: t => t.kills || 0, over: 10, fmt: v => v + '両', icon: '✪', mode: null },
+    { key: 'alive', title: '不死身', note: '一度もやられずに戦果を挙げた', solo: true, val: t => !((t.sb || {}).deaths) && ((t.kills || 0) > 0 || (t.dealt || 0) >= 0.5) ? 1 : 0, over: 1, fmt: () => '被撃破 0', icon: '♥', mode: null },
+    { key: 'tough', title: '鉄壁', note: '戦車2両分を超える攻撃を受けた', solo: true, val: t => (t.sb || {}).taken || 0, over: 2, fmt: v => v.toFixed(1) + '両分', icon: '▣', mode: null },
+    { key: 'assist', title: '援護の達人', note: 'とどめ以外で多く削った', solo: true, val: t => (t.dealt || 0) - (t.kills || 0), over: 1, fmt: v => v.toFixed(1) + '両分', icon: '✜', mode: null },
+    { key: 'long', title: '神業の一撃', note: '300m以上の遠くから撃破', solo: true, val: t => (t.sb || {}).far || 0, over: 300, fmt: v => Math.round(v) + 'm', icon: '➶', mode: null },
+    { key: 'never', title: '不屈の闘志', note: '5回やられても戦い続けた', solo: true, val: t => (t.sb || {}).deaths || 0, over: 5, fmt: v => v + '回', icon: '↻', mode: null }
   ];
+  // 表に出すのは、自分が取った称号だけ
   function awards(B, list) {
-    if (list.length < 2) return [];
+    if (list.length < 2 || !B.player) return [];
     const kind = B.mission && B.mission.kind, out = [];
     for (const a of AWARDS) {
       if (a.mode && a.mode !== kind) continue;
+      if (a.solo) { const v = a.val(B.player); if (v >= a.over && !(v >= a.under)) out.push({ a, t: B.player, v }); continue; }
       let best = null, top = 0;
       for (const t of list) { const v = a.val(t); if (v > (a.min || 0) && (!best || v > top || v === top && score(t) > score(best))) { best = t; top = v; } }
-      if (best) out.push({ a, t: best, v: top });
+      if (best === B.player) out.push({ a, t: best, v: top });
     }
     return out;
   }
