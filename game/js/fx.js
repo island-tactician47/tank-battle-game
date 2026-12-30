@@ -130,6 +130,15 @@ TK.fx = (function () {
     puff(to.clone(), 0x241c16, 2, 1.4, V(R(1), 2.5, R(1)), { opacity: 0.45, grow: 2.2 });
     light(from.clone().addScaledVector(d, 6), 2);
   }
+  // キャニスター弾: 砲口から円すいに散る弾の筋と、前に広がる煙
+  function canister(from, dir, range) {
+    for (let i = 0; i < 40; i++) {
+      const k = (i + Math.random()) / 40, p = from.clone().addScaledVector(dir, k * range), w = 0.3 + k * range * 0.11;
+      p.x += R(w); p.y += R(w * 0.5); p.z += R(w);
+      puff(p, i % 4 ? 0xd8d4cc : 0xffd860, i % 4 ? 0.5 + k * 1.6 : 0.6, 0.18 + Math.random() * 0.25, V(dir.x * 30, R(1), dir.z * 30), i % 4 ? { opacity: 0.6, grow: 1.4 } : { add: true });
+    }
+    light(from.clone().addScaledVector(dir, 3), 2);
+  }
   // ジェット噴射: 噴射口の青白い炎と、前へ吹き飛ぶ砂ぼこり
   function jet(from, to) {
     const d = to.clone().sub(from), len = d.length();
@@ -221,7 +230,7 @@ TK.fx = (function () {
     for (const o of scars) { scene.remove(o); o.geometry.dispose(); }
     scars.length = 0; if (flash) flash.intensity = 0;
   }
-  return { init, flame, jet, burning, muzzle, emg, beam, plasma, impact, explode, burst, smoke, dust, update, clear, puff, count: () => parts.length };
+  return { init, flame, canister, jet, burning, muzzle, emg, beam, plasma, impact, explode, burst, smoke, dust, update, clear, puff, count: () => parts.length };
 })();
 
 TK.audio = (function () {

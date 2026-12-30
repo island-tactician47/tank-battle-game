@@ -26,7 +26,8 @@ TK.SHOP = (function () {
     s2s1: 0, m12: 0, m110: 0, plz05: 0, krab: 0, calliope: 0, uragan: 0, tornado: 0, panzerwerfer: 0,
     zsu234: 650, m3a2: 9000, bmp1: 4850,                                                                  // 対空・歩兵戦闘車
     m901: 0, brdm_at: 0, centauro: 0,                                                                     // ミサイル車・装輪車
-    bmpt: 0, progvev: 0, it1: 0, otomatic: 0, s2s38: 0, vt1k: 0, udes20k: 0, obj268k: 0                                                                           // 機関砲とミサイル・地雷処理車・ミサイル戦車
+    bmpt: 0, progvev: 0, it1: 0, otomatic: 0, s2s38: 0, vt1k: 0, udes20k: 0, obj268k: 0,                                                                          // 機関砲とミサイル・地雷処理車・ミサイル戦車
+    ontos_k: 0, amx13_k: 0, m551_k: 0, m3stuart_k: 0, t35_k: 0, smk_k: 0, oi_k: 0                          // 現代化改修版（架空）
   };
   // 車庫の車両を売るときの金額。売れなければ null。md: 勲章で交換した車両
   function sellPay(g) {
@@ -40,6 +41,7 @@ TK.SHOP = (function () {
   // 機関砲は1発が小さいのに装填が速く、式の装填の項が大きく出るので、1発の威力の割合を掛けて数え直す
   function power(t) {
     if (t.arty) return D.power(t);
+    if (t.charge) t = Object.assign({}, t, { reload: (t.reload + (t.charge.max - 1) * t.charge.gap) / t.charge.max, charge: null });      // ためて撃つ砲は、満タンで撃ち切る平均
     if (t.clip) t = Object.assign({}, t, { reload: (t.reload + (t.clip.n - 1) * t.clip.gap) / t.clip.n, clip: null });      // 弾倉式は、撃ち切るまでの平均の装填で数える
     const p = D.power(t), k = t.fixDmg ? Math.min(1, t.dmg / Math.round(22 + t.cal * 0.22)) : 1;
     return p - 60 / t.reload * 60 * (1 - k);
@@ -69,7 +71,7 @@ TK.SHOP = (function () {
   //  兵種は id で引くこの表だけで決める。載せていない id は「戦車」
   const KINDS = [['tank', '戦車'], ['td', '駆逐戦車・突撃砲'], ['spg', '自走砲'], ['rocket', 'ロケット砲'], ['wheel', '装輪戦車'], ['heli', 'ヘリ'], ['etc', 'その他']];
   const OF_KIND = {
-    td: 'vt1k udes20k obj268k honi1 honi3 marder2 su122 semo75 semo90 semo105 zrinyi achilles archer asu57 asu85 m56 ontos type60 kanonenjpz ikv91 sprut',
+    td: 'vt1k udes20k obj268k ontos_k honi1 honi3 marder2 su122 semo75 semo90 semo105 zrinyi achilles archer asu57 asu85 m56 ontos type60 kanonenjpz ikv91 sprut',
     spg: 'horo m7 isu152 hummel sexton gpf194 t75 m109 s2s3 m109g abbot f3 t99 m109a6 s2s19 pzh2000 as90 auf1 m8hmc m40 s2s7 type19 s2s4 s2s5 m107 type83 dana ' +
       'plz07 koalitsiya archer_se karl s2b1 s2a3 bishop nona m44 m52 m55 m108 type74sph bkan palmaria wespe grille caesar k9 s2s1 m12 m110 plz05 krab',
     rocket: 'bm31 k239 type75mlrs phl81 astros tornado_g phl03 bm8_24 bm14 bm24 lars rm70 phl16 himars tos1a smerch calliope uragan tornado panzerwerfer',

@@ -18,11 +18,13 @@ TK.teamUI = (function () {
 
   // 4つの枠。stage は史実の面の番号（キャンペーン・迎撃戦は null）。hist は車両のない枠を埋める史実の車両
   function slots(stage) {
-    const s = K.state(), me = { key: 'player', label: '自分', g: K.tankOf(s.player) || s.garage[0] };
+    // 史実モードには、架空の現代化改修版（kai）を出さない: その枠は史実の車両になる
+    const s = K.state(), real = g => stage !== null && g && TK.byId[g.id].kai ? null : g;
+    const me = { key: 'player', label: '自分', g: real(K.tankOf(s.player) || s.garage[0]), hist: stage === null ? null : TK.HISTORY[stage].player };
     // 8人戦: 自分・仲間3人の後ろに、追加の AI の4枠
     if (big) return [me].concat(K.eight().map((x, k) => { const c = s.crew.find(c => c.uid === x.who); return { key: x.who, label: x.label, lv: c ? K.level(c) : k >= 3 ? TK.siege.fillLevel() : 0, after: k < 3 ? D.CREW[k].after : 0, g: x.g }; }));
     return [me].concat(D.CREW.map((m, k) => {
-      const c = s.crew.find(c => c.name === m.name), g = c && c.tank ? K.tankOf(c.tank) : null;
+      const c = s.crew.find(c => c.name === m.name), g = real(c && c.tank ? K.tankOf(c.tank) : null);
       return { key: c ? c.uid : null, label: m.name, lv: c ? K.level(c) : 0, after: m.after, g, hist: stage === null ? null : TK.HISTORY[stage].allies[k] };
     }));
   }

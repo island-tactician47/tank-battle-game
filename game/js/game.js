@@ -180,6 +180,7 @@ TK.game = (function () {
       }
     };
     // 大口径榴弾の炸裂（口径に合わせて大きく。予告の印は出さない）
+    B.on.canister = (t, from, dir, range) => { FX.canister(from, dir, range); };
     B.on.flame = (t, from, to) => { FX.flame(from, to); A.flame(t.isPlayer ? 0.8 : vol(from)); };
     B.on.jet = (t, from, to) => { FX.jet(from, to); const v = t.isPlayer ? 1 : vol(from); A.flame(v); A.rotor(v * 0.8); if (t.isPlayer) shake = Math.max(shake, 0.12); };
     B.on.burst = (from, p, r) => {
@@ -799,7 +800,7 @@ TK.game = (function () {
     // 弾の切り替え（撃ち分けられる車両だけ）
     const am = $('ammo'), can = TK.HE.canSwitch(p);
     const nk = p.nukeLeft > 0;
-    am.hidden = !can && !p.stash && !nk; am.textContent = nk ? (C.state.he ? '核砲弾 ' + p.nukeLeft : '榴弾') : p.stash ? (p.mslLeft === undefined ? (C.state.he ? '火炎' : '75mm砲') : C.state.he ? 'ミサイル ' + p.mslLeft : '機関砲') : can && C.state.he ? '榴弾' : TK.HE.mainName(p); am.classList.toggle('on', (can || !!p.stash || nk) && C.state.he);
+    am.hidden = !can && !p.stash && !nk; am.textContent = nk ? (C.state.he ? '核砲弾 ' + p.nukeLeft : '榴弾') : TK.HE.canister[p.id] ? (C.state.he ? '散弾' : TK.HE.table[p.id] ? '榴弾' : '徹甲弾') : p.stash ? (p.mslLeft === undefined ? (C.state.he ? '火炎' : '75mm砲') : C.state.he ? 'ミサイル ' + p.mslLeft : '機関砲') : can && C.state.he ? '榴弾' : TK.HE.mainName(p); am.classList.toggle('on', (can || !!p.stash || nk) && C.state.he);
     // 多砲塔: 砲ごとの印（撃てる・装填中・その向きには撃てない）
     const guns = !p.dead && !topAiming() && B.guns(p), gd = $('guns');
     gd.hidden = !guns;
@@ -807,6 +808,12 @@ TK.game = (function () {
     // 弾倉式（AMX-50）: 弾倉に残っている発数を同じ場所に出す
     const clip = !guns && !p.dead && B.clipLeft(p);
     if (clip != null && clip !== false) { gd.hidden = false; gd.innerHTML = '<i class="' + (clip ? 'on' : '') + '">弾倉 ' + clip + '/' + p.spec.clip.n + '</i>'; }
+    // ためて撃つ（AMX-13改）: ためた発数。撃っている間は残りの発数
+    const cg = !p.dead && p.spec.charge;
+    if (cg) {
+      const v = p.spv || 0, k = v > 100 ? v - 100 : v > 0 ? cg.min + Math.floor(v / 100 * (cg.max - cg.min) + 1e-6) : 0;
+      gd.hidden = false; gd.innerHTML = '<i class="' + (k || p.reload <= 0 ? 'on' : '') + '">' + (v > 100 ? '連射 残り' + k : k ? 'ため ' + k + '/' + cg.max + '発' : p.reload > 0 ? '装填中' : '長押しでためる') + '</i>';
+    }
     // 報酬の近未来戦車: レーザーの熱・プラズマ砲の溜め・ガトリングの弾倉
     const spx = !guns && !p.dead && p.spec.sp && TK.special.hud(p);
     if (spx) { gd.hidden = false; gd.innerHTML = '<i class="' + (spx.on ? 'on' : '') + '">' + spx.text + '</i>'; }
@@ -833,6 +840,12 @@ TK.game = (function () {
       g.classList.toggle('on', !blocked && p.off < 0.02 && p.reload <= 0 && !flying && !moving);      // 緑は、狙いが定まって装填も済んだとき
     } else g.style.display = 'none';
     $('cross').style.display = p.dead ? 'none' : 'block';
+    const tilt = !p.dead && p.pblock;
+    if (tilt || $('tiltHint')) {
+      let h = $('tiltHint');
+      if (!h) { h = document.createElement('div'); h.id = 'tiltHint'; $('cross').parentNode.appendChild(h); }
+      h.textContent = tilt ? '主砲はこれ以上' + (tilt > 0 ? '上げられない' : '下げられない') : ''; h.hidden = !tilt;
+    }
     // 上から狙う視点: 十字は砲が向いている所。画面の中心の円（狙い）を後から追いかける
     const cr = $('cross').style;
     if (topAiming() && top) {

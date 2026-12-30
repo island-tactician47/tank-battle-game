@@ -23,7 +23,7 @@ TK.siege = (function () {
   function raise(s, key, ref) {
     if (key === 'power') return ref.pen > s.pen ? { pen: ref.pen } : null;
     if (key === 'armor') return ref.hp > s.hp ? { hp: ref.hp } : null;
-    if (key === 'reload') { if (s.clip) return null;      // 弾倉式の長い装填は、1発ずつの車両と比べない
+    if (key === 'reload') { if (s.clip || s.charge) return null;      // 弾倉式・ためて撃つ砲の長い装填は、1発ずつの車両と比べない
       const r = s.dmg * ref.reload / ref.dmg; return r < s.reload - 0.05 ? { reload: r } : null; }   // 秒数ではなく毎分の威力をそろえる（大口径を速くしすぎない）
     const k = ref.kmh / s.kmh;
     return k > 1 ? { kmh: ref.kmh, speed: s.speed * k, speedRoad: s.speedRoad * k, turn: Math.max(s.turn, ref.turn), turnAcc: Math.max(s.turnAcc, ref.turnAcc) } : null;

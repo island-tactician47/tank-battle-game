@@ -9,6 +9,8 @@ TK.CAMPAIGN = (function () {
   // ---- 値段: 強さ（貫徹・装甲・耐久・速さ・装填）から「戦力」を出し、下の目安の車両の間を補って値段にする（強い車両ほど急に高くなる）
   //  すぐ上位の戦車が使えないように、購入代は賞金より強くインフレさせる
   function power(t) {
+    if (t.charge) t = Object.assign({}, t, { reload: (t.reload + (t.charge.max - 1) * t.charge.gap) / t.charge.max, charge: null });      // ためて撃つ砲は、満タンで撃ち切る平均
+    if (t.clip) t = Object.assign({}, t, { reload: (t.reload + (t.clip.n - 1) * t.clip.gap) / t.clip.n, clip: null });      // 弾倉式は、撃ち切るまでの平均の装填で数える
     const front = (t.armor[0] + t.armor[3]) / 2, side = (t.armor[1] + t.armor[4]) / 2;
     const body = Math.pow(front, 0.8) * 10 + side * 6 + t.hp * 4 + t.kmh * 10;
     if (t.arty) {      // 曲射と斉射: 有効威力 S = 威力×発射数×当たる割合×(爆風の半径/7)、M = 毎分の S。戦車の主砲と同じ大きさになる係数

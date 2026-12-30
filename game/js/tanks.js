@@ -486,6 +486,34 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
     T(id, nation, era, year, name, L, W, H, kmh, gunL, trav, m);
     Object.assign(list[list.length - 1], { shopOnly: true, stock: true }, flags);
   }
+  // 史実の撃ち方の特色（数値はゲームの値。弾倉式の仕組みは AMX-50 と同じ）
+  //  オントス: 106mm 無反動砲6門。実車は1門ずつでも斉射でも撃てて、撃ち切ると乗員が外に出て込め直した（込め直しの秒数は推定）。twin: 左右交互
+  //  AMX-13: FL-10 揺動砲塔の回転弾倉（6発×2。ゲームでは6発ずつ）。弾倉の込め直しは実車では車外から（秒数は推定）
+  //  fixReload は、撃ち切るまでの平均の装填が弾倉式にする前（6.6秒・3.5秒）と同じになる値
+  const kit = (id, more) => Object.assign(list.find(t => t.id === id) || {}, more);
+  kit('ontos', { clip: { n: 6, gap: 0.8 }, fixReload: 35.6, twin: 0.85 });
+  kit('amx13', { clip: { n: 6, gap: 2 }, fixReload: 11 });
+
+  // 架空の現代化改修版（〇〇改。2026-12-31）。大きさと撃ち方の特色は元の車両のまま。勲章ショップだけで、敵の顔ぶれと史実モードには出ない（kai）
+  //  形は render/scripts/stock/t_<id>.py（元の形に追加装甲などを足す）。fixHp: 耐久は重さからではなく、現代の主力より少し下の値
+  const KAI = (id, from, name, kmh, trav, more) => {
+    const o = list.find(t => t.id === from);
+    add([id, o.nation, 'modern', 2030, name, o.L, o.W, o.H, kmh, o.gunL, trav, Object.assign({}, o.m)], Object.assign({ stock: true, kai: from }, more));
+  };
+  KAI('ontos_k', 'ontos', 'M50 オントス改', 65, 40, { arc: [40, 40], noBlow: true, clip: { n: 6, gap: 0.8 }, fixReload: 35.6, twin: 0.85, fixHp: 185, fixDmg: 36 });      // fixDmg: 6発を撃ち切っても現代の主力を丸ごとは削れない値
+  //  AMX-13改だけは弾倉式ではなく「ためて撃つ」: 押している間にためて、離すと min〜max 発を gap 秒おきに撃つ。
+  //   full: 最大までためる秒、hold: 最大のまま持てる秒（過ぎると撃つ）、slow: ためている間の速さの割合。撃った後の装填は fixReload × 撃った数 / max
+  KAI('amx13_k', 'amx13', 'AMX-13改', 70, 40, { charge: { min: 2, max: 6, full: 2, hold: 3, gap: 0.22, slow: 0.5 }, fixReload: 23, fixHp: 195, fixDmg: 30 });
+  KAI('m551_k', 'm551', 'M551 シェリダン改', 70, 36, { fixHp: 195 });
+  KAI('m3stuart_k', 'm3stuart', 'M5A1 スチュアート改', 68, 40, { fixHp: 190 });
+  //  多砲塔の改: 副砲塔は架空の40mm機関砲。全部の砲を合わせた毎秒の威力が現代の主力1両（約10〜13）を超えないように、威力と装填を抑える
+  const MULTI = (id, from, name, fixHp, fixDmg, fixReload, subDmg, subReload) => {
+    const o = list.find(t => t.id === from);
+    KAI(id, from, name, 55, 30, { fixHp, fixDmg, fixReload, subs: Object.assign({}, o.subs, { dmg: subDmg, pen: 180, cal: 40, rico: 80, reload: subReload, shell: 300 }) });
+  };
+  MULTI('t35_k', 't35', 'T-35改 多砲塔戦車', 195, 40, 8.5, 10, 4);
+  MULTI('smk_k', 'smk', 'SMK改 多砲塔戦車', 198, 42, 6.5, 12, 3.5);
+  MULTI('oi_k', 'oi', 'オイ車改 多砲塔戦車', 202, 45, 9, 10, 4);
   Object.assign(TK.NATIONS, SD.nations);
 
   // 敵専用の車両（enemy/roster.js）
@@ -584,7 +612,7 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
     if (t.foe === 'boss') t.hp = t.fixHp;
     if (t.fixRange) t.range = t.fixRange;
     if (t.fixTrav) t.trav = t.fixTrav;
-    if (t.fixHp && (t.hist || t.proto)) t.hp = t.fixHp;             // 史実モードだけの軽い車両と砲・報酬の車両
+    if (t.fixHp && (t.hist || t.proto || t.kai)) t.hp = t.fixHp;    // 史実モードだけの軽い車両と砲・報酬の車両・現代化改修版
     if (t.fixDmg) t.dmg = t.fixDmg;
     if (t.fixReload) t.reload = t.fixReload;
     if (t.fixed && t.hist) { t.speed = t.speedRoad = t.accel = t.turn = 0; t.range = 300; }
@@ -593,7 +621,7 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
   const SCAMO = [0x5c4c30, 0x38402a], USCAMO = [0x6a4a30, 0x948258];
   // 砲身が左右に離れている車両は交互に撃つ（値はモデルの砲身の位置）
   for (const [id, x] of [['gepard', 1.5], ['type87aa', 1.5], ['zsu234', 0.2]]) { const t = list.find(o => o.id === id); if (t) t.twin = x; }
-  for (const [ids, camo] of [['t35 s2b1 s2a3 s2s4 zu23', SCAMO], ['m728 m60a2 m551 m163', USCAMO], ['gepard', NCAMO], ['type87aa', JCAMO]])
+  for (const [ids, camo] of [['t35 t35_k s2b1 s2a3 s2s4 zu23', SCAMO], ['m728 m60a2 m551 m551_k m163', USCAMO], ['gepard', NCAMO], ['type87aa', JCAMO]])
     for (const t of list) if (ids.split(' ').includes(t.id)) t.m.camo = camo;
   TK.TANKS = list.filter(t => !t.hist && !t.foe && !t.shopOnly);
   TK.FOE_TANKS = list.filter(t => t.foe);

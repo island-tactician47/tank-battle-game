@@ -20,7 +20,9 @@ TK.modes.coop = (function () {
     } else {
       const allies = fill || front ? base.roster.allies.slice() : [];
       guests.forEach((p, i) => {
-        const seat = { id: p.tank, mod: p.mod || null, camo: p.camo, crew: 'net:' + p.peer, level: 1, skill: TK.CAMPAIGN.skill(1) };
+        // 史実モードには架空の現代化改修版を出さない（その面の史実の車両に置き換える）
+        const kai = from === 'history' && TK.byId[p.tank] && TK.byId[p.tank].kai;
+        const seat = { id: kai ? TK.HISTORY[base.history.battle].player : p.tank, mod: kai ? null : p.mod || null, camo: p.camo, crew: 'net:' + p.peer, level: 1, skill: TK.CAMPAIGN.skill(1) };
         if (!front && i < allies.length) allies[i] = seat; else allies.push(seat);
       });
       if (front) {      // 8両まで: 人の次は、部屋の順に全員のアルファ、足りなければブラボー、チャーリー。それでも足りなければ追加の AI

@@ -59,7 +59,7 @@ TK.combat = (function () {
     if (spec.clip) t.clip = spec.clip.n;       // 弾倉式（spec.clip = {n: 発数, gap: 弾倉の中の次弾までの秒}）。撃ち切ると spec.reload の長い装填
   }
   // 日替わり作戦の乗り換え: 同じ戦車の番号のまま、中身を別の車両にする。耐久も装填も新品で、やられた仲間も戻る
-  const OWN = ['useMsl', 'stash', 'mslLeft', 'nukeLeft', 'nukeOn', 'flameAI', 'subs', 'mainReload', 'mainMax', 'gap', 'clip', 'ammoHe', 'burst', 'charge', 'drum', 'gatAt', 'heat', 'hot', 'hotSaid', 'spin', 'supp', 'trackDmg', 'turretOff', 'cut', 'mspec', 'gspec', 'lastHitAt', 'lastHitBy', 'ownBlast', 'burn', 'burning', 'knock', 'wreckT'];
+  const OWN = ['useMsl', 'stash', 'mslLeft', 'nukeLeft', 'nukeOn', 'flameAI', 'subs', 'mainReload', 'mainMax', 'gap', 'clip', 'volley', 'shots', 'fullT', 'holdAt', 'want', 'spv', 'ammoHe', 'burst', 'charge', 'drum', 'gatAt', 'heat', 'hot', 'hotSaid', 'spin', 'supp', 'trackDmg', 'turretOff', 'cut', 'mspec', 'gspec', 'lastHitAt', 'lastHitBy', 'ownBlast', 'burn', 'burning', 'knock', 'wreckT'];
   function reequip(t, id) {
     const spec = TK.byId[id], fallen = t.dead;
     for (const k of OWN) delete t[k];
@@ -125,7 +125,7 @@ TK.combat = (function () {
       const f = t.team === 0 && heroes()[0] || B.tanks.find(o => o !== t && !o.dead && o.team === t.team);
       [x, z] = W.freeSpot(f ? f.pos.x : x, f ? f.pos.z - 12 : z, r, free);
     }
-    Object.assign(t, { down: 0, dead: false, hp: t.spec.hp, turretOff: false, gone: false, v: 0, knock: null, wreckT: 0, reload: 1, lastHitBy: null, ownBlast: null, burn: null, burning: false, clip: t.spec.clip && t.spec.clip.n, cut: null, trackDmg: 0 });
+    Object.assign(t, { down: 0, dead: false, hp: t.spec.hp, turretOff: false, gone: false, v: 0, knock: null, wreckT: 0, reload: 1, volley: 0, charge: 0, lastHitBy: null, ownBlast: null, burn: null, burning: false, clip: t.spec.clip && t.spec.clip.n, cut: null, trackDmg: 0 });
     if (front) { t.safeUntil = B.time + TK.front.SAFE; t.fresh = B.versus; }           // 8人戦: 復活直後は少しの間ダメージを受けない（撃つと切れる）
     t.input.throttle = t.input.steer = 0; t.input.fire = false;
     t.pos.set(x, W.height(x, z), z); t.heading = t.home0.h; orient(t);
@@ -305,6 +305,66 @@ TK.combat = (function () {
     return false;
   }
 
+  // ------------------------------------------------ キャニスター弾（js/he.js の TK.HE.canister）
+  // 相手の車体の、from の側を向いた面の装甲（傾き込み）
+  function facing(o, from) {
+    const l = from.clone().sub(o.pos).applyQuaternion(o.quat.clone().invert());
+    return o.spec.armor[Math.abs(l.z) / o.spec.L > Math.abs(l.x) / o.spec.W ? l.z > 0 ? 0 : 2 : 1];
+  }
+  function canister(t, m) {
+    const c = TK.HE.canister[t.id], base = new V3(0, t.p.deck + t.p.gunY, t.p.tz).applyQuaternion(t.quat).add(t.pos);
+    emit('canister', t, m.pos.clone(), m.dir.clone(), c.range);
+    if (B.state !== 'fight') return;
+    for (const o of B.tanks.slice()) {
+      if (o === t || o.dead || o.gone || o.spec.weak) continue;
+      const bomb = o.spec.boomer;
+      if (o.team === t.team && !bomb) continue;
+      const at = new V3(o.pos.x, o.pos.y + o.p.deck * 0.9, o.pos.z), v = at.clone().sub(m.pos), d = v.length();
+      if (d - o.radius * 0.6 > c.range || v.angleTo(m.dir) > c.angle * DEG + Math.atan(o.radius * 0.5 / Math.max(4, d)) || !reachesAir(base, o)) continue;
+      if (bomb) { killed(o, t, false); continue; }
+      const armor = facing(o, t.pos);
+      if (!o.spec.fly && armor > c.pen) { emit('impact', at, 'armor'); continue; }      // 抜けない装甲には何も起きない
+      let dmg = t.spec.dmg * c.k * (1 - 0.65 * clamp(d / c.range, 0, 1));
+      if (aiK(t)) dmg *= diff.dmg;
+      dmg = Math.max(2, Math.round(dmg));
+      if (coreHit(o, t, dmg, { face: 'front', part: 'hull', point: at.clone() })) continue;
+      credit(o, t, dmg);
+      o.hp -= dmg;
+      if (o.ai) { o.ai.hitBy = t; o.ai.think = Math.min(o.ai.think, 0.3); }
+      o.lastHitBy = t; o.lastHitAt = B.time;
+      emit('impact', at, 'pen');
+      emit('hit', o, t, { kind: 'pen', dmg, face: 'front', part: 'hull', armor: Math.round(armor), deg: 0, point: at.clone(), way: v.normalize(), cal: t.spec.cal });
+      if (o.hp <= 0) killed(o, t, false);
+    }
+  }
+  // AI がキャニスターを使う相手: 近くにいる、抜ける相手（薄い装甲・ヘリ・対戦車砲）。持ち替えは装填し直しなので、戻すのは少し遠くなってから
+  function wantCanister(t) {
+    const c = TK.HE.canister[t.id], o = t.ai.target;
+    if (!c || !o || o.dead || o.spec.weak || o.core !== undefined) return false;
+    return (!!o.spec.fly || facing(o, t.pos) <= c.pen) && t.pos.distanceTo(o.pos) < c.range * (t.ammoHe ? 0.95 : 0.75);
+  }
+
+  // ------------------------------------------------ ためて撃つ（spec.charge。AMX-13改）。volley: 撃っている途中の残りの発数
+  function release(t) {
+    const g = t.spec.charge;
+    t.volley = t.shots = g.min + Math.floor((t.charge || 0) * (g.max - g.min) + 1e-6);
+    t.charge = 0; t.fullT = 0; t.holdAt = -9;
+  }
+  function chargeTick(t, dt) {
+    const g = t.spec.charge;
+    if (t.volley > 0) { if (t.reload <= 0) fire(t); }
+    else if (t.reload > 0) { t.charge = 0; t.fullT = 0; }
+    else if (t.ai) {      // AI は、相手が近くにいる間にためておき、狙いと射線が通ったら撃つ（aiFire → fire）
+      const o = t.ai.target;
+      t.charge = o && !o.dead && t.pos.distanceTo(o.pos) < 230 ? Math.min(1, (t.charge || 0) + dt / g.full) : 0;
+    } else if (B.time - (t.holdAt === undefined ? -9 : t.holdAt) < CHARGE_GAP) {
+      t.charge = Math.min(1, (t.charge || 0) + dt / g.full);
+      if (t.charge >= 1 && (t.fullT = (t.fullT || 0) + dt) >= g.hold) { release(t); fire(t); }
+    } else if (t.charge > 0) { release(t); fire(t); }        // 離したら撃つ
+    t.spv = t.volley > 0 ? 100 + t.volley : Math.round((t.charge || 0) * 100);
+  }
+  const CHARGE_GAP = 0.25;      // 通信で入力が届く間隔より少し長く
+
   // 炸裂。skip は直撃した敵（直撃の分に含むので、二重には入れない）
   function burst(sh, point, skip) {
     const from = sh.from, he = sh.he || heOf(from);
@@ -401,16 +461,21 @@ TK.combat = (function () {
     else if (!t.spec.atgm) d.y += 0.5 * G * tm * tm;      // 誘導弾は落ちないので、砲を上げない
     d.applyQuaternion(_qa.copy(t.quat).invert());
     const wantY = Math.atan2(d.x, d.z);
-    const low = t.spec.down ? t.spec.down[Math.abs(t.ty) < 20 * DEG ? 0 : Math.abs(t.ty) > 160 * DEG ? 2 : 1] : 9;
-    const wantP = t.spec.arty ? t.spec.elev * DEG : clamp(Math.atan2(d.y, Math.hypot(d.x, d.z)), -low * DEG, (t.spec.maxElev || 20) * DEG);   // 自走砲は高く構える
+    // 上下に向けられる角度は車両ごと（gun_angles.js。車体に対する角度なので、坂では車体の傾きも効く）。表に無い車両は、上20度・下は制限なし
+    const ang = TK.ANGLES && (TK.ANGLES[t.id] || TK.ANGLES[t.id.replace(/_[vk]$/, '')]);
+    const low = t.spec.down ? t.spec.down[Math.abs(t.ty) < 20 * DEG ? 0 : Math.abs(t.ty) > 160 * DEG ? 2 : 1] : ang ? ang[1] : 90;
+    const up = ang ? ang[0] : t.spec.maxElev || 20, rawP = Math.atan2(d.y, Math.hypot(d.x, d.z));
+    const wantP = t.spec.arty ? t.spec.elev * DEG : clamp(rawP, -low * DEG, up * DEG);   // 自走砲は高く構える
+    // 狙いに砲が届かない向き（1: 上げ切れない、-1: 下げ切れない）。届かない間は、狙いが定まったことにしない
+    t.pblock = !t.spec.arty && Math.abs(rawP - wantP) > 1.2 * DEG ? Math.sign(rawP - wantP) : 0;
     const rate = t.spec.trav * DEG;
     const arc = t.spec.arc, yawTo = arc ? clamp(wantY, -arc[1] * DEG, arc[0] * DEG) : wantY;   // 固定式の自走砲は振れる範囲だけ
     const dy = wrap(yawTo - t.ty);
     t.ty = wrap(t.ty + clamp(dy, -rate * dt, rate * dt));
     const dp = wantP - t.pitch;
     t.pitch += clamp(dp, -18 * DEG * dt, 18 * DEG * dt);
-    if (t.spec.down) t.pitch = Math.max(t.pitch, -low * DEG);      // 砲塔を回すと下げられる角度が変わる
-    if (!t.spec.arty) return Math.hypot(wrap(wantY - t.ty), wantP - t.pitch);
+    t.pitch = t.spec.arty ? t.pitch : Math.max(t.pitch, -low * DEG);      // 砲塔を回すと下げられる角度が変わる
+    if (!t.spec.arty) return Math.hypot(wrap(wantY - t.ty), (t.pblock ? rawP : wantP) - t.pitch);
     // 自走砲・ロケット砲は射程を合わせるのにも時間がかかる（秒速80m）。offY と gd は、画面の円（砲が今向いている所）に使う
     const a = t.spec.arty, h = clamp(Math.hypot(aim.x - t.pos.x, aim.z - t.pos.z), a.min, a.max);
     if (t.gd == null) t.gd = h;
@@ -527,7 +592,14 @@ TK.combat = (function () {
       if (Math.abs(t.v) > STILL) { emit('atgm', t, 'move'); return false; }
       if (t.ai && t.pos.distanceTo(t.input.aim) < g.min + 12) return false;       // AI は最短射程の内側へは撃たない（陸上大和の部位撃ちもここを通る）
     }
-    if (t.ai && selfHarm(t)) {
+    if (t.spec.charge && !(t.volley > 0)) {
+      if (t.reload > 0) return false;
+      if (!t.ai) { t.holdAt = B.time; return false; }                    // 人は押している間ためる（chargeTick）
+      if ((t.charge || 0) < (t.want || 0.4)) return false;
+      t.want = 0.3 + rand() * 0.7; release(t);
+    }
+    const shot = t.ammoHe && TK.HE.canister[t.id];
+    if (t.ai && !shot && selfHarm(t)) {
       const o = t.ai.target;
       if (o && t.pos.distanceTo(o.pos) < heOf(t).r + 14) t.ai.tooClose = B.time;      // 相手が近すぎて撃てないときは下がる（steer）
       return false;
@@ -537,6 +609,13 @@ TK.combat = (function () {
     const hand = (t.isPlayer || t.human) && !t.bot;      // bot は調整の試合で AI が動かす自分の車両（人だけの有利を付けない）
     const sp = hand ? 0.0015 : 0.004;
     m.dir.x += (rand() - 0.5) * sp; m.dir.y += (rand() - 0.5) * sp; m.dir.z += (rand() - 0.5) * sp;
+    if (shot) {
+      t.reload = t.reloadMax = t.spec.reload * (aiK(t) ? diff.reload : 1) * (t.skill ? t.skill.reload : 1);
+      t.recoil = 1;
+      emit('fire', t, m.pos, m.dir.normalize());
+      canister(t, m);
+      return true;
+    }
     B.shells.push({ pos: m.pos.clone(), vel: m.dir.normalize().multiplyScalar(t.spec.shell), from: t, life: B.yamato || t.spec.fixShell ? 7 : 4 });   // 大和の戦いは遠くまで届くように
     // 2つの武器を持つ車両は、撃った時の武器の諸元を弾に持たせる（飛んでいる間に切り替えても変わらない）。人の連射は下の sec が持つ
     if (t.stash && !(hand && t.spec.rapid)) B.shells[B.shells.length - 1].alt = t.spec;
@@ -555,6 +634,10 @@ TK.combat = (function () {
     if (t.spec.clip) {                       // 弾倉式: 残りがあれば短い間隔で次弾。改造・練度・難しさは長い装填と同じ割合で掛ける
       if (!(t.clip > 0)) t.clip = t.spec.clip.n;
       if (--t.clip > 0) t.reload = t.reloadMax = t.spec.clip.gap * t.reload / TK.byId[t.id].reload;      // 装填の改造も同じ割合で効く
+    }
+    if (t.spec.charge) {      // ためて撃つ: 続きは短い間隔。撃ち終えたら、撃った数に応じた装填
+      const k = t.reload / TK.byId[t.id].reload;
+      t.reload = t.reloadMax = --t.volley > 0 ? t.spec.charge.gap * k : t.reload * t.shots / t.spec.charge.max;
     }
     t.recoil = g ? 0 : rapid ? 0.3 : 1;
     // 砲身が建物や地面に食い込んでいるときは、そこで炸裂する
@@ -847,7 +930,7 @@ TK.combat = (function () {
     const s = t.spec, inp = t.input;
     const thr = t.cut ? 0 : clamp(inp.throttle, -1, 1), str = t.cut ? 0 : clamp(inp.steer, -1, 1);      // 履帯が切れたら走れも回れもしない
     const slope = (W.height(t.pos.x + Math.sin(t.heading) * 3, t.pos.z + Math.cos(t.heading) * 3) - W.height(t.pos.x - Math.sin(t.heading) * 3, t.pos.z - Math.cos(t.heading) * 3)) / 6;
-    const top = (W.onRoad(t.pos.x, t.pos.z) ? s.speedRoad : s.speed) * (t.load || 1);      // load: 荷物（ビーコン）を持つと遅い
+    const top = (W.onRoad(t.pos.x, t.pos.z) ? s.speedRoad : s.speed) * (t.load || 1) * (s.charge && t.charge > 0 ? s.charge.slow : 1);      // charge: ためている間は遅い      // load: 荷物（ビーコン）を持つと遅い
     const want = thr * top * W.slow(t.pos.x, t.pos.z, s.wheels) * (thr < 0 ? 0.55 : 1) * clamp(1 - slope * Math.sign(thr) * 1.3, 0.45, 1.2) * (1 - Math.abs(str) * 0.25);
     const acc = (Math.abs(want) < Math.abs(t.v) || want * t.v < 0 ? s.brake : s.accel * (Math.abs(t.v) < 2 ? 1.3 : 1)) * dt;
     t.v += clamp(want - t.v, -acc, acc);
@@ -1030,6 +1113,7 @@ TK.combat = (function () {
       ai.back = 0; ai.stuck = 0;
       if (via.back) { inp.throttle = -1; inp.steer = 0; }
     } else if (ai.back > 0) { ai.back -= dt; inp.throttle = -1; inp.steer = ai.side; }
+    else if (o && ai.vis && t.pblock && (ai.tilt = (ai.tilt || 0) + dt) > 1.2) { ai.tilt = -2; ai.back = 1.6; ai.side = -ai.side; }      // 砲が届かない姿勢なら、下がって撃ち直す
     else if (inp.throttle > (B.map ? 0.3 : 0.5)) {              // 固定地図は押し合いで止まりやすいので、弱い前進でも数える
       // 動き出しは加速が遅いので、速さが出ていないうえに進んでいないときだけ数える
       ai.stuck = t.moved < t.spec.speed * dt * 0.12 && Math.abs(t.v) < 1.2 ? ai.stuck + dt : Math.max(0, ai.stuck - dt);
@@ -1252,9 +1336,10 @@ TK.combat = (function () {
       if (t.dead) continue;
       t.reload = Math.max(0, t.reload - dt * (t.supp > B.time ? TK.special.GATLING.supK : 1));      // ガトリングに制圧されている間は装填が遅い
       // 弾の種類を切り替えたら、主砲を装填し直す（人の操作だけ）
-      const he = !t.ai && !!t.input.he && TK.HE.canSwitch(t);
+      const he = t.ai ? wantCanister(t) : !!t.input.he && TK.HE.canSwitch(t);
       if (he !== !!t.ammoHe) {
         t.ammoHe = he; if (t.spec.clip) t.clip = 0;      // 弾倉式は弾倉ごと入れ替える（装填が済めば満タン）
+        if (t.spec.charge) t.volley = t.charge = t.fullT = 0;      // 連射の途中で切り替えたら、残りは撃たない
         const full = t.spec.reload * (t.skill ? t.skill.reload : 1);
         if (isMulti(t)) t.mainReload = t.mainMax = full;       // 副砲塔はそのまま撃てる
         else t.reload = t.reloadMax = full;
@@ -1280,6 +1365,7 @@ TK.combat = (function () {
       else if (t.spec.rail) t.input.throttle = t.input.steer = 0;       // 列車の位置は trainUpdate が決める
       else move(t, dt);
       const off = layGun(t, dt);
+      if (t.spec.charge && B.state === 'fight') chargeTick(t, dt);
       t.off = off;
       if (isMulti(t)) aimSubs(t, dt); else if (t.subs) subs(t, dt, B.state === 'fight');
       if (B.state !== 'fight') continue;

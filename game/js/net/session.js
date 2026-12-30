@@ -7,7 +7,7 @@ TK.net = TK.net || {};
 TK.net.session = (function () {
   const L = TK.net.link, C = TK.net.codec, V3 = THREE.Vector3;
   const SNAP_SEC = 0.05, INPUT_SEC = 1 / 30, LOST_SEC = 3, HOST_LOST_SEC = 6, MAX_PLAYERS = 8;
-  const RELAY = ['spawn', 'remove', 'fire', 'impact', 'hit', 'kill', 'wave', 'cleared', 'objective', 'artyFire', 'artyBoom', 'atgm', 'burst', 'flame', 'jet', 'subFire', 'blast', 'ram', 'shipHit', 'shipMg', 'sunk', 'revive', 'beam', 'drill', 'special'];
+  const RELAY = ['spawn', 'remove', 'fire', 'impact', 'hit', 'kill', 'wave', 'cleared', 'objective', 'artyFire', 'artyBoom', 'atgm', 'burst', 'canister', 'flame', 'jet', 'subFire', 'blast', 'ram', 'shipHit', 'shipMg', 'sunk', 'revive', 'beam', 'drill', 'special'];
   const S = { role: null, room: '', link: null, me: '', host: '', players: [], setup: null, inGame: false, opt: null, on: {} };
   const tell = (name, a) => { if (S.on[name]) S.on[name](a); };
   let helloTimer = 0;
@@ -292,7 +292,8 @@ TK.net.session = (function () {
       t.reload = r[14]; t.recoil = r[15]; t.kills = r[18];
       if (t.subs && r[21]) { t.subs.forEach((m, i) => { m.ty = r[21][i * 3]; m.pitch = r[21][i * 3 + 1]; m.reload = r[21][i * 3 + 2]; }); t.mainReload = r[22]; }      // 副砲の向きと装填
       if (t.spec.clip) { t.clip = r[t.subs ? 23 : 21]; t.reloadMax = t.clip > 0 ? t.spec.clip.gap : t.spec.reload; }
-      if (t.spec.sp) t.spv = r[(t.subs ? 23 : 21) + (t.spec.clip ? 1 : 0)] || 0;      // 報酬の近未来戦車の武器の様子（熱・溜め・弾倉の残り）      // 弾倉式の残りの発数（装填の輪は弾倉の中なら短い間隔で描く）
+      if (t.spec.sp) t.spv = r[(t.subs ? 23 : 21) + (t.spec.clip ? 1 : 0)] || 0;
+      if (t.spec.charge) { t.spv = r[t.subs ? 23 : 21] || 0; t.charge = t.spv > 100 ? 0 : t.spv / 100; }      // ためた量（自分の戦車の予測の速さにも使う）      // 報酬の近未来戦車の武器の様子（熱・溜め・弾倉の残り）      // 弾倉式の残りの発数（装填の輪は弾倉の中なら短い間隔で描く）
       if (t === B.player && !t.dead && m.ack && m.ack[S.me]) { serverMine = { r, ack: m.ack[S.me] }; if (t.hist) t.hist.length = 0; continue; }
       t.v = r[11]; t.trackL = r[16]; t.trackR = r[17]; t.off = r[19];
       (t.hist || (t.hist = [])).push({ at: clock, r });
