@@ -17,7 +17,7 @@ window.TK = window.TK || {};
   // 対戦の戦場: 街と沼はそのまま。ほかは順に特色を割り当てる（元の見た目のままの戦場も残す）
   for (const list of [TK.ZONE_MAPS, TK.BEACON_MAPS, TK.CORE_MAPS]) for (const m of list) {
     const s = TK.STAGES[m.id];
-    if (!m.wide || !s || s.town || s.longTown || s.marsh || /雪|市街|泥|沼|砂|森/.test(s.name)) continue;
+    if (!m.wide || !s || s.town || s.plan || s.longTown || s.marsh || /雪|市街|泥|沼|砂|森/.test(s.name)) continue;
     const t = T[names[n++ % (names.length + 1)]];
     if (t) TK.STAGES[m.id] = Object.assign({}, s, t);
   }

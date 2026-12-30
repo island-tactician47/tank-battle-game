@@ -27,7 +27,7 @@ TK.SHOP = (function () {
     zsu234: 650, m3a2: 9000, bmp1: 4850,                                                                  // 対空・歩兵戦闘車
     m901: 0, brdm_at: 0, centauro: 0,                                                                     // ミサイル車・装輪車
     bmpt: 0, progvev: 0, it1: 0, otomatic: 0, s2s38: 0, vt1k: 0, udes20k: 0, obj268k: 0,                                                                          // 機関砲とミサイル・地雷処理車・ミサイル戦車
-    ontos_k: 0, amx13_k: 0, m551_k: 0, m3stuart_k: 0, t35_k: 0, smk_k: 0, oi_k: 0                          // 現代化改修版（架空）
+    ontos_k: 0, amx13_k: 0, m551_k: 0, m3stuart_k: 0, t35_k: 0, smk_k: 0                                   // 現代化改修版（架空）
   };
   // 車庫の車両を売るときの金額。売れなければ null。md: 勲章で交換した車両
   function sellPay(g) {

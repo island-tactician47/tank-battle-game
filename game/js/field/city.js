@@ -261,7 +261,59 @@ TK.city = (function () {
       m.castShadow = true; m.receiveShadow = true;
       o.mesh = m; group.add(m);
     }
+    if (TK.weather.now === 'night') lights(group, data, height, H);
     return debris;
+  }
+
+  // ---- 夜の明かり: 窓と街灯（夜の市街は看板も）。本物の光源は使わず、光って見える板だけ（描画を増やしすぎない）
+  //  窓の位置は textures.js の wall の模様（128の座標）に合わせる
+  function lights(group, data, height, H) {
+    const G = TK.fieldGround, neon = TK.world.stage.night;
+    const lin = h => new THREE.Color(h).convertSRGBToLinear();
+    const winMat = new THREE.MeshBasicMaterial({ vertexColors: true }), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0);
+    const at = (x, y, z, yaw) => M4.clone().compose(P.set(x, y, z), Q.setFromAxisAngle(UP, yaw || 0), S);
+    const tint = [0xffd48a, 0xffc066, 0xffe6b8, 0xbfdcff], SIGN = [0xff4f7a, 0x3fd8ff, 0xffd23a, 0x6dff8a, 0xc27bff];
+    for (const o of data.obstacles) {
+      if (o.kind !== 'house' || !o.mesh) continue;
+      const parts = [], floors = Math.max(1, Math.round(o.h / 3.2)), step = o.h / floors, win = o.style === 'office' ? [14, 22, 100, 64] : [34, 26, 60, 58];
+      const faces = [[0, o.hx, o.hz], [Math.PI, o.hx, o.hz], [Math.PI / 2, o.hz, o.hx], [-Math.PI / 2, o.hz, o.hx]];     // 向き・面の半分の幅・中心からの距離
+      faces.forEach(([yaw, half, out], k) => {
+        const n = Math.max(1, Math.round(half * 2 / 3.4)), w = half * 2 / n, sin = Math.sin(yaw), cos = Math.cos(yaw);
+        const put = (s, y, d, bw, bh, c) => parts.push({ g: new THREE.PlaneGeometry(bw, bh), c: lin(c), m: at(sin * d + cos * s, y, cos * d - sin * s, yaw) });
+        for (let i = 0; i < n; i++) for (let j = 0; j < floors; j++) {
+          if (H(o, k * 997 + i * 31 + j * 7 + 100) > (o.ruin ? 0.04 : 0.27)) continue;
+          put(-half + (i + (win[0] + win[2] / 2) / 128) * w, -o.h / 2 + (j + 1 - (win[1] + win[3] / 2) / 128) * step, out + 0.07,
+            win[2] / 128 * w * 0.9, win[3] / 128 * step * 0.86, tint[Math.floor(H(o, k + i * 5 + j * 11 + 200) * tint.length)]);
+        }
+        if (neon && !o.ruin && H(o, k + 300) < 0.4) {       // 看板: 2階の高さに横長の色の板
+          const c = SIGN[Math.floor(H(o, k + 320) * SIGN.length)], bw = Math.min(half * 1.5, 2.5 + H(o, k + 340) * 3), y = -o.h / 2 + Math.min(o.h - 0.7, 3.6 + H(o, k + 360) * 1.6);
+          put((H(o, k + 380) - 0.5) * (half * 2 - bw), y, out + 0.3, bw, 0.9, c); put((H(o, k + 380) - 0.5) * (half * 2 - bw), y, out + 0.32, bw * 0.8, 0.22, 0xffffff);
+        }
+      });
+      if (parts.length) o.mesh.add(new THREE.Mesh(G.merge(parts), winMat));
+    }
+    // 街灯: 道の端に28mおき。足元の明かりは地面に重ねる丸
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const x2 = c.getContext('2d'), grad = x2.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grad.addColorStop(0, 'rgba(255,196,110,0.55)'); grad.addColorStop(1, 'rgba(255,196,110,0)'); x2.fillStyle = grad; x2.fillRect(0, 0, 64, 64);
+    const poles = [], bulbs = [], pools = [];
+    for (const r of data.roads) {
+      const along = r.dir === 'z', len = along ? r.hz : r.hx, side = (along ? r.hx : r.hz) + 0.6;
+      for (let s = -len + 9, i = 0; s < len; s += 28, i++) {
+        const e = i % 2 ? 1 : -1, x = along ? r.x + e * side : r.x + s, z = along ? r.z + s : r.z + e * side, y = height(x, z);
+        const lx = along ? x - e * 1.1 : x, lz = along ? z : z - e * 1.1;
+        poles.push({ g: new THREE.BoxGeometry(0.16, 5.4, 0.16), c: new THREE.Color(0x30343a), m: at(x, y + 2.7, z) });
+        poles.push({ g: new THREE.BoxGeometry(along ? 1.2 : 0.1, 0.1, along ? 0.1 : 1.2), c: new THREE.Color(0x30343a), m: at((x + lx) / 2, y + 5.4, (z + lz) / 2) });
+        bulbs.push({ g: new THREE.BoxGeometry(0.5, 0.22, 0.5), c: new THREE.Color(0xfff0c8), m: at(lx, y + 5.3, lz) });
+        const pool = new THREE.PlaneGeometry(11, 11, 4, 4).rotateX(-Math.PI / 2), q = pool.attributes.position;
+        for (let v = 0; v < q.count; v++) q.setXYZ(v, q.getX(v) + lx, height(q.getX(v) + lx, q.getZ(v) + lz) + 0.17, q.getZ(v) + lz);
+        pools.push({ g: pool });
+      }
+    }
+    if (!poles.length) return;
+    group.add(new THREE.Mesh(G.merge(poles), winMat), new THREE.Mesh(G.merge(bulbs), winMat));
+    const tex = new THREE.CanvasTexture(c);
+    group.add(new THREE.Mesh(G.merge(pools), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 })));
   }
 
   // 壊れた木の家・塀を瓦礫に置き換える

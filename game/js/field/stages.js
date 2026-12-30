@@ -7,6 +7,16 @@ TK.STAGES = {
   forest: { name: '深い森', sky: 0x93aec4, fog: [90, 420], sun: 0xf6efd8, low: 0x3f5a2a, high: 0x6b7340, rock: 0x6f6c60, amp: 4.0, rocks: 26, trees: 900, leaf: 0x2f4a22, leaf2: 0x46612c, ground: 'forest', grass: 1600, dense: 1, clearings: 1, paths: 1 },
   marsh: { name: '湿地', sky: 0xa3b2b8, fog: [100, 480], sun: 0xeee8d8, low: 0x56623a, high: 0x7c7c4c, rock: 0x6d6a5c, amp: 2.4, rocks: 8, trees: 70, leaf: 0x4b5a30, ground: 'mud', grass: 1400, reeds: 900, marsh: 1, dead: 1, paths: 1, soft: 1 },
   town: { name: '市街地', sky: 0xa4adb3, fog: [110, 480], sun: 0xe8e0d4, low: 0x58554d, high: 0x69655b, rock: 0x77736b, amp: 1.0, town: 1, rocks: 0, trees: 40, leaf: 0x4b5a30, ground: 'dirt', grass: 300 },
+  // 夜の市街: 形は市街地と同じ。いつも夜で、窓の明かり・街灯・看板が点く（field/city.js の lights）
+  night_town: { name: '夜の市街', night: 1, sky: 0xa4adb3, fog: [110, 480], sun: 0xe8e0d4, low: 0x58554d, high: 0x69655b, rock: 0x77736b, amp: 1.0, town: 1, rocks: 0, trees: 40, leaf: 0x4b5a30, ground: 'dirt', grass: 300 },
+  // 決まった形の戦場（field/sites.js の plan）。level: 港と川の水面の高さ。water: 掘る所（block は通れない範囲。掘らない所が橋）、sheet: 水面 [x, z, 半幅, 半長]、nav: 経路探索を使う [格子, 車両の太さ]
+  base: { name: '軍事基地', plan: 'base', town: 1, nav: [5, 3], sky: 0xa6b4be, fog: [150, 600], sun: 0xf0e8d8, low: 0x6a6a52, high: 0x7c7a5e, rock: 0x77736b, amp: 0.4, rocks: 0, trees: 24, leaf: 0x46562e, ground: 'dirt', grass: 500 },
+  port: { name: '港', plan: 'port', town: 1, nav: [5, 3], sky: 0x9db4c6, fog: [140, 620], sun: 0xf2ecdc, low: 0x5c5a54, high: 0x6c6a62, rock: 0x77736b, amp: 0.3, lift: 0.5, level: -2.4, rocks: 0, trees: 8, leaf: 0x4b5a30, ground: 'dirt', grass: 80,
+    water: [{ x: 406, z: 0, hx: 294, hz: 700, block: [406, 0, 294, 700] }], sheet: [[406, 0, 294, 700]] },
+  bridge: { name: '大橋', plan: 'bridge', nav: [5, 3], sky: 0x9fbbd2, fog: [150, 640], sun: 0xf6ecd6, low: 0x495f30, high: 0x76764a, rock: 0x7d796c, amp: 0.6, lift: 0.6, level: -3.2, rocks: 0, trees: 170, leaf: 0x3d5a26, ground: 'grass', grass: 1500,
+    water: [{ x: -423.5, z: 0, hx: 276.5, hz: 30 }, { x: -75.1, z: 0, hx: 57.9, hz: 30, block: [-75, 0, 58, 30] },
+      { x: 75.1, z: 0, hx: 57.9, hz: 30, block: [75, 0, 58, 30] }, { x: 423.5, z: 0, hx: 276.5, hz: 30 }], sheet: [[0, 0, 700, 30]] },
+  trench: { name: '塹壕戦', plan: 'trench', nav: [5, 3], sky: 0x9aa0a2, fog: [130, 520], sun: 0xd8d4c8, low: 0x4c432e, high: 0x6a5c3e, rock: 0x6d6a5c, amp: 0.9, rocks: 0, trees: 40, leaf: 0x4b5a30, ground: 'mud', grass: 350, dead: 1 },
   desert: { name: '砂漠', sky: 0xd9c9a4, fog: [160, 700], sun: 0xffe9bc, low: 0xb39460, high: 0xd6bb82, rock: 0x93764f, amp: 5.0, rocks: 60, trees: 0, leaf: 0, ground: 'sand', dunes: 1, paths: 1, soft: 1, track: 0x6e5a3c },
   snow: { name: '雪原', sky: 0xbfcbd6, fog: [100, 460], sun: 0xe8eefc, low: 0xcfd6de, high: 0xf2f5f8, rock: 0x6f737a, amp: 4.5, rocks: 30, trees: 180, leaf: 0x34493c, ground: 'snow', snowy: 1, paths: 1, soft: 1 },
   // 迎撃戦の実在の駅前（field/city_gunma.js）。cityMap があると市街地の配置をそこから取る。ほかのモードのステージには出さない

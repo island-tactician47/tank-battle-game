@@ -114,7 +114,7 @@ TK.special = (function () {
       sec: Object.assign({}, t.spec, { dmg: S.rapid.dmg * t.spec.dmg / S.dmg }), chip: GATLING.chip, supp: GATLING.supp });
     A.emit('fire', t, m.pos, m.dir);
     t.recoil = 0.15;
-    if (--t.drum <= 0) { t.drum = GATLING.drum; t.spin = 0; t.reload = t.reloadMax = GATLING.swap * reloadK(t, A); if (t.isPlayer) A.emit('special', t, 'swap'); }
+    if (--t.drum <= 0) { t.drum = GATLING.drum; t.spin = 0; t.reload = t.reloadMax = GATLING.swap * t.spec.reload / S.reload * reloadK(t, A); if (t.isPlayer) A.emit('special', t, 'swap'); }
     else t.reload = t.reloadMax = lerp(GATLING.slow, GATLING.fast, t.spin || 0) * t.spec.reload / S.reload * reloadK(t, A);
     return true;
   }

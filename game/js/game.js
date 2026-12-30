@@ -13,6 +13,14 @@ TK.game = (function () {
   const sel = { mode: 'team', stage: 'plain', size: 5, difficulty: 'normal', era: 'ww2', nation: 'de', tank: 'tiger', enemyNation: '' };
 
   // ------------------------------------------------ 準備
+  let hemi = null;
+  // 時間帯と天気の光を当てる（空と霧は world.js の build）
+  function sky(key) {
+    TK.weather.set(scene, key);
+    const k = TK.weather.kind, L = k.hemi;
+    sun.color.setHex(k.sun || TK.world.stage.sun); sun.intensity = k.power;
+    hemi.color.setHex(L[0]); hemi.groundColor.setHex(L[1]); hemi.intensity = L[2];
+  }
   function init() {
     renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true });
     renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.75));
@@ -20,7 +28,7 @@ TK.game = (function () {
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     scene = new THREE.Scene();
     camera = new THREE.PerspectiveCamera(62, 1, 0.3, 1500);
-    scene.add(new THREE.HemisphereLight(0xdfeaff, 0x6a604c, 0.95));
+    scene.add(hemi = new THREE.HemisphereLight(0xdfeaff, 0x6a604c, 0.95));
     sun = new THREE.DirectionalLight(0xfff1d6, 1.35);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1536, 1536);
@@ -76,8 +84,8 @@ TK.game = (function () {
       for (const v of views.values()) drop(v);
       views.clear(); FX.clear(); TK.missionView.detach(); TK.foeView.clear();
       TK.hmapView.restore(scene);
+      sky(B.weather);
       W.build(scene);
-      sun.color.setHex(W.stage.sun);
     };
     const addView = t => {
       const v = TK.models.build(t.id);
@@ -352,14 +360,14 @@ TK.game = (function () {
     squadShown = null;
     net = opt && opt.net || null;
     if (net) camp = net.reward ? opt : null;              // 通信プレイ: 報酬はホストだけ（net/ui.js が決める）
-    else if (opt && (opt.campaign || opt.history || opt.siege)) camp = opt; else if (opt) { camp = null; sel.allies = sel.foes = null; Object.assign(sel, opt); }
+    else if (opt && (opt.campaign || opt.history || opt.siege)) camp = opt; else if (opt) { camp = null; sel.allies = sel.foes = sel.weather = null; Object.assign(sel, opt); }
     campDone = false;
     A.unlock(); C.reset(); camera.clearViewOffset(); C.state.scope = false; $('scope').classList.remove('on'); C.state.he = false;
     $('feed').innerHTML = ''; $('msg').className = ''; $('banner').classList.remove('show'); nextTip = '';
     if (net) { B.start(opt); TK.net.session.began(opt); if (camp && camp.siege && !isGuest()) TK.siege.begin(camp.siege); }   // 種は全員で同じ
     else if (camp && camp.siege) { B.start(camp); TK.siege.begin(camp.siege); }
     else if (camp) B.start(Object.assign({}, camp, { seed: Math.floor(Math.random() * 1e9) + 1 }));
-    else B.start({ mode: sel.mode, stage: sel.stage, size: +sel.size, difficulty: sel.difficulty, tank: sel.tank, enemyNation: sel.enemyNation, seed: sel.seed, allies: sel.allies, foes: sel.foes });
+    else B.start({ mode: sel.mode, stage: sel.stage, size: +sel.size, difficulty: sel.difficulty, tank: sel.tank, enemyNation: sel.enemyNation, seed: sel.seed, allies: sel.allies, foes: sel.foes, weather: sel.weather });
     profileStart(opt || { tank: sel.tank });
     TK.camo.release();
     for (const t of B.tanks) { const v = views.get(t); if (v && t.camo) TK.models.paint(v, t.camo); }   // 買った迷彩
@@ -591,7 +599,7 @@ TK.game = (function () {
       camera.position.set(top.x - Math.sin(top.yaw) * 45, y + 100, top.z - Math.cos(top.yaw) * 45);
       camera.lookAt(top.x, y, top.z);
       jolt(dt);
-      sun.position.set(top.x + 60, y + 100, top.z + 35); sun.target.position.set(top.x, y, top.z);
+      { const o = TK.weather.kind.off; sun.position.set(top.x + o[0], y + o[1], top.z + o[2]); } sun.target.position.set(top.x, y, top.z);
       return;
     }
     if (top) { cam.yaw = Math.atan2(top.x - t.pos.x, top.z - t.pos.z); cam.pitch = -0.1; lastTop = top; top = null; }     // 戻ったら、狙っていた方を向く
@@ -634,7 +642,7 @@ TK.game = (function () {
     }
     camera.lookAt(seen.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).add(camera.position));
     jolt(dt);
-    sun.position.set(sunAt.x + 60, sunAt.y + 100, sunAt.z + 35); sun.target.position.copy(sunAt);
+    const o = TK.weather.kind.off; sun.position.set(sunAt.x + o[0], sunAt.y + o[1], sunAt.z + o[2]); sun.target.position.copy(sunAt);
   }
 
   // 自分が自走砲のときの着弾点の輪（緑は撃てる、赤は砲が向くまで待つ）
@@ -877,7 +885,9 @@ TK.game = (function () {
     if (long) mini.translate(-X(p.pos.x), -Y(p.pos.z));
     if (B.map) TK.hmapView.mini(mini, X, Y, s);
     mini.fillStyle = 'rgba(200,200,190,.45)';
-    for (const o of W.obstacles) if (!o.ghost) mini.fillRect(X(o.x) - o.hx * s, Y(o.z) - o.hz * s, o.hx * 2 * s, o.hz * 2 * s);
+    for (const o of W.obstacles) if (!o.ghost && o.kind !== 'water') mini.fillRect(X(o.x) - o.hx * s, Y(o.z) - o.hz * s, o.hx * 2 * s, o.hz * 2 * s);
+    mini.fillStyle = 'rgba(70,130,190,.6)';
+    for (const o of W.obstacles) if (o.kind === 'water') mini.fillRect(X(o.x) - o.hx * s, Y(o.z) - o.hz * s, o.hx * 2 * s, o.hz * 2 * s);
     mini.strokeStyle = 'rgba(255,211,77,.9)'; mini.lineWidth = 2; mini.strokeRect(-W.WIDE * s, -edge, W.WIDE * s * 2, edge * 2); mini.lineWidth = 1;      // 戦場の端
     TK.missionMini.draw(mini, X, Y, s, cam.yaw);              // 任務の目標と範囲円（mission/mini_map.js）
     if (B.mission && B.mission.items) { mini.fillStyle = '#4dff6a'; for (const it of B.mission.items) { mini.fillRect(X(it.x) - 5, Y(it.z) - 1.5, 10, 3); mini.fillRect(X(it.x) - 1.5, Y(it.z) - 5, 3, 10); } }
@@ -958,7 +968,7 @@ TK.game = (function () {
       // メニューの後ろで選んだ車両を回して見せる
       showcase(dt);
     }
-    renderer.render(scene, camera);
+    TK.weather.update(camera, dt, C.state.scope); renderer.render(scene, camera);
   }
   let show = null, showId = '', showStage = '', spin = 0;
   function dropShow() { scene.remove(show.root); if (show.hullMat) show.hullMat.dispose(); }
@@ -994,7 +1004,7 @@ TK.game = (function () {
     if (showStage !== sel.stage) {
       for (const v of views.values()) drop(v);
       views.clear(); FX.clear();
-      showStage = sel.stage; TK.hmapView.restore(scene); W.generate(sel.stage, 7); W.build(scene); sun.color.setHex(W.stage.sun);
+      showStage = sel.stage; TK.hmapView.restore(scene); W.generate(sel.stage, 7); sky('clear'); W.build(scene);
     }
     if (showId !== sel.tank || (show && !show.root.parent)) {
       if (show) dropShow();

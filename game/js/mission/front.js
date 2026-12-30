@@ -127,7 +127,10 @@ TK.front = (function () {
       M.persona = opt.front.lineup.persona;
       M.mines = map.mines && [].concat(...[1, -1].map(s => map.mines.map(([x, z, r, count]) => [s * x * TK.world.WIDE, s * z * H, r, count])));
       const X = TK.world.WIDE;
-      if (map.wide) for (const x of [-X - 3, X + 3]) for (let z = -H; z < H; z += 20) block(x, z + 10, 3, 10, 7);      // 縦長の戦場の横の壁
+      if (map.wide) for (const x of map.openSea ? [-X - 3] : [-X - 3, X + 3]) for (let z = -H; z < H; z += 20) {      // wallGap: 川の中（|z| がこの内側）は置かない
+        const g = map.wallGap || 0;
+        for (const [a, b] of [[z, Math.min(z + 20, -g)], [Math.max(z, g), z + 20]]) if (g ? b - a > 0.5 : a === z && b === z + 20) block(x, (a + b) / 2, 3, (b - a) / 2, 7);
+      }      // 縦長の戦場の横の壁
       B.endless = true; B.lives = 0; M.map = map.name; M.choke = !!map.choke;
       for (const [x0, z0, x1, z1, thick] of map.walls) for (const s of [1, -1]) {
         const flat = z0 === z1, len = Math.abs(flat ? x1 - x0 : z1 - z0) * (flat ? X : H), k = Math.max(1, Math.ceil(len / 16)), wide = thick ? thick * H / 2 : 2.5;

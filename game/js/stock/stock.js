@@ -123,7 +123,7 @@ TK.stock = (function () {
       if (prices.progvev) prices.progvev = 35;
       for (const [id, v] of [['vt1k', 120], ['udes20k', 100], ['obj268k', 150]]) if (prices[id]) prices[id] = v;      // 駆逐戦車の「改」（仮の値段）
       //  現代化改修版: 勲章ショップの同じくらいの戦力（約6000〜7000）の現代の車両（50〜70）に合わせる
-      for (const [id, v] of [['ontos_k', 70], ['amx13_k', 70], ['m551_k', 70], ['m3stuart_k', 70], ['t35_k', 70], ['smk_k', 70], ['oi_k', 70]]) if (prices[id]) prices[id] = v;
+      for (const [id, v] of [['ontos_k', 70], ['amx13_k', 70], ['m551_k', 70], ['m3stuart_k', 70], ['t35_k', 70], ['smk_k', 70]]) if (prices[id]) prices[id] = v;
       if (prices.bmpt) prices.bmpt = 100;      // 武器を2つ持つので、ほかの戦闘車両より高くする
     }
     return prices;

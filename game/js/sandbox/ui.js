@@ -25,7 +25,7 @@ TK.sandboxUI = (function () {
     };
     set = {
       tank: have.includes(s.tank) ? s.tank : me, allies: counts(s.allies, MAX - 1), foes: counts(s.foes, MAX),
-      stage: stages().some(x => x[0] === s.stage) ? s.stage : stages()[0][0], difficulty: DIFF.some(x => x[0] === s.difficulty) ? s.difficulty : 'normal'
+      stage: stages().some(x => x[0] === s.stage) ? s.stage : stages()[0][0], difficulty: DIFF.some(x => x[0] === s.difficulty) ? s.difficulty : 'normal', weather: TK.weather.KINDS[s.weather] ? s.weather : 'auto'
     };
   }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(set)); } catch (e) { /* 保存できない環境では、そのまま続ける */ } };
@@ -42,10 +42,11 @@ TK.sandboxUI = (function () {
     const n = set[side][id] || 0;
     return '<div class="sbNum"><em>' + label + '</em><button data-act="sub" data-v="' + side + ':' + id + '"' + (n ? '' : ' disabled') + '>−</button><b>' + n + '</b><button data-act="add" data-v="' + side + ':' + id + '"' + (full ? ' disabled' : '') + '>＋</button></div>';
   };
+  const weathers = () => [['auto', 'おまかせ']].concat(TK.weather.allowed(set.stage).map(k => [k, TK.weather.KINDS[k].name]));
   function body() {
     const a = total(set.allies) + 1, f = total(set.foes);
     let h = '<p class="dim">車庫にある車種を、何両でも並べられます（片側' + MAX + '両まで）。報酬はありません。改造は反映しません。</p>' +
-      chips('stage', stages(), set.stage) + chips('diff', DIFF, set.difficulty) +
+      chips('stage', stages(), set.stage) + chips('weather', weathers(), set.weather) + chips('diff', DIFF, set.difficulty) +
       '<div class="sbGo"><span><b class="good">味方 ' + a + '</b>（自分を含む）　<b class="bad">敵 ' + f + '</b>　自分: ' + TK.byId[set.tank].name + '</span>' +
       '<button data-act="clear">両数を消す</button><button class="cGo" data-act="go"' + (f ? '>出撃' : ' disabled>敵を1両以上入れてください') + '</button></div>';
     for (const [tier, row] of TK.SHOP.byTier(owned().map(id => ({ id })))) {
@@ -65,10 +66,11 @@ TK.sandboxUI = (function () {
     if (a === 'menu') { close(); if (TK.netUI.inRoom()) TK.netUI.open(); else TK.game.toMenu(); return; }
     if (a === 'go') {
       close();
-      TK.game.start({ mode: 'team', stage: set.stage, difficulty: set.difficulty, tank: set.tank, allies: list(set.allies), foes: list(set.foes) });
+      TK.game.start({ mode: 'team', stage: set.stage, difficulty: set.difficulty, tank: set.tank, allies: list(set.allies), foes: list(set.foes), weather: set.weather });
       return;
     }
     if (a === 'stage') set.stage = v;
+    else if (a === 'weather') set.weather = v;
     else if (a === 'diff') set.difficulty = v;
     else if (a === 'me') set.tank = v;
     else if (a === 'clear') { set.allies = {}; set.foes = {}; }

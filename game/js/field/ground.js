@@ -112,6 +112,7 @@ TK.fieldGround = (function () {
     owned.push(maskTex, noiseTex, gritTex);
     // 明るい地面（雪・砂。themes.js で色だけ変えた戦場も含む）の外周は、ふだんは岩肌の山。戦いによっては（dune）なだらかな雪山・砂山にする
     const lo = lin(stage.low), pale = 0.21 * lo.r + 0.72 * lo.g + 0.07 * lo.b > 0.28, calm = !!(dune && (stage.snowy || stage.ground === 'sand' || pale));
+    const rain = TK.weather.now === 'rain';
     const u = {
       gMask: { value: maskTex }, gNoise: { value: noiseTex }, gGrit: { value: gritTex }, gM: { value: shade.M },
       gTint: { value: new THREE.Vector3(...K.tint) }, gBare: { value: lin(K.bare[0]) }, gBareK: { value: K.bare[1] * (stage.town ? 0.6 : 1) },
@@ -120,8 +121,8 @@ TK.fieldGround = (function () {
       gHalf: { value: half }, gCap: { value: outer ? calm && stage.ground === 'sand' ? 0.78 : hazeCap(stage) : 1 }, gOuter: { value: outer ? 1 : 0 },
       gCliff: { value: lin(stage.rock).lerp(lin(stage.snowy ? 0x50565e : stage.dunes || stage.ground === 'sand' ? 0x9a6a3c : 0x6a5640), 0.5) },
       gVeg: { value: stage.snowy ? lin(0xf0f4f8) : stage.dunes || calm ? lin(stage.high) : lin(stage.town ? 0x55584a : stage.leaf || stage.low).lerp(lin(stage.low), 0.55) },
-      gSky: { value: lin(stage.sky) }, gWet: { value: stage.marsh || stage.bogs || stage.town || river ? 0 : stage.ground === 'mud' ? 0.9 : stage.ground === 'forest' ? 0.5 : 0 },
-      gPud: { value: stage.ground === 'forest' ? 0.81 : 0.71 },                            // 森の水たまりはごくまれに
+      gSky: { value: lin(TK.weather.look(stage).sky).multiplyScalar(rain ? 1.7 : 1) }, gWet: { value: rain ? 1 : stage.marsh || stage.bogs || stage.town || river ? 0 : stage.ground === 'mud' ? 0.9 : stage.ground === 'forest' ? 0.5 : 0 },
+      gPud: { value: rain ? 0.62 : stage.ground === 'forest' ? 0.81 : 0.71 },                            // 森の水たまりはごくまれに
       gMud: { value: stage.marsh || stage.bogs ? 1 : 0 }, gMudC: { value: lin(0x4a3b26) }, gWater: { value: -0.55 },   // 沼地の泥（gWater は world.js の水面）
       gCalm: { value: calm ? 1 : 0 }                       // 1 なら明暗と筋を抑えたなだらかな山
     };

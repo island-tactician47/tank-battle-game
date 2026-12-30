@@ -242,7 +242,7 @@ TK.campaignUI = (function () {
   // ---- 結果: 報酬・昇進・仲間の成長
   function result(r) {
     const L = ['基本報酬 ' + yen(r.base) + '　撃破 ' + r.kills + '両（うち自分 ' + r.myKills + '両）', '与ダメージ報酬 ' + yen(r.dmgPay) + '（敵 ' + r.dealt.toFixed(1) + '両分、うち自分 ' + r.myDealt.toFixed(1) + '両分）', '受け取り ' + yen(r.pay) + (r.bonus > 1 ? '（階級で ' + Math.round((r.bonus - 1) * 100) + '%増し）' : '')];
-    if (r.gift) L.unshift('★ 全クリア報酬: ' + TK.byId[K.REWARD].name + ' を手に入れました（車庫に入っています）');
+    if (r.gift) L.unshift('★ 全クリア報酬: ' + TK.byId[K.REWARD].name + ' と ' + TK.byId.oi_k.name + ' を手に入れました（車庫に入っています）');
     if (r.promoted) L.push('★ ' + r.promoted + ' に昇進！');
     for (const n of r.joined || []) L.push('★ ' + n + ' が仲間に加わった（出撃画面で戦車を選べます）');
     for (const c of r.crew) L.push(c.name + '　経験 +' + c.gain + (c.lv > c.lv0 ? '　★ Lv' + c.lv + ' に上がった' : '　Lv' + c.lv) + (c.dead ? '（撃破された）' : ''));

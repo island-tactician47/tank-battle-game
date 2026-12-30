@@ -30,6 +30,8 @@ TK.roles = (function () {
   function goal(t, o, B) {
     const s = t.spec, ai = t.ai;
     if (!plain(s) || base(o) || busy(t, B)) return;
+    if (on(t, B, 'peek')) peek(t, o, B);
+    if (on(t, B, 'front')) front(t, B);
     const d = t.pos.distanceTo(o.pos);
     const mine = Math.atan2(t.pos.x - o.pos.x, t.pos.z - o.pos.z);      // 相手から自分への向き
     if (isLight(s) && d < 140 && on(t, B, 'light')) {      // 軽戦車: 狙われていれば横へ動き続け、よそを向いていれば側面の後ろ寄りへ
@@ -40,6 +42,44 @@ TK.roles = (function () {
       // 機関砲車: 今の向きで抜けない相手には、横へ回り込む（指揮役の行き先より先）
       if (!o.spec.fly && !TK.smartAI.canPen(t, o, TK.smartAI.faceTo(o, t)) && TK.smartAI.canPen(t, o, 'side')) { to(t, o, o.heading + ai.side * 95 * DEG, 42); count('rapidFlank', t); }
     }
+  }
+
+  // 覗き（peek）: 指揮役の行き先に着いたまま、見えない敵を4秒以上待っている車両は、横へ少しだけ（10〜18m）出て撃てる所を探す。
+  //  撃つか8秒たったら元の行き先へ戻り、6秒は次を探さない（陰から顔を出して撃ち、引っ込む）。2026-12-31 の測りでは「判断で止まる」のほぼ全部がこの待ち
+  const eyeAt = (x, z, h) => new THREE.Vector3(x, TK.world.height(x, z) + h, z);
+  function peek(t, o, B) {
+    const ai = t.ai, W = TK.world, now = B.time;
+    const P = t.peek || (t.peek = { since: null, at: null, until: 0, rest: 0, reload: t.reload });
+    const fired = t.reload > P.reload + 0.3; P.reload = t.reload;
+    if (P.at) {
+      if (now < P.until && !fired && !o.dead) { ai.goal.set(P.at.x, 0, P.at.z); ai.cover = null; return; }
+      P.at = null; P.rest = now + 6; P.since = null; return;
+    }
+    const gd = Math.hypot(ai.goal.x - t.pos.x, ai.goal.z - t.pos.z);
+    if (ai.vis || fired || gd > 10 || o.spec.fly || t.hp < t.spec.hp * 0.35 || now < P.rest || t.pos.distanceTo(o.pos) > 260) { P.since = null; return; }
+    if (P.since === null) { P.since = now; return; }
+    if (now - P.since < 4) return;
+    const h = t.spec.H * 0.92, from = eyeAt(t.pos.x, t.pos.z, 1.5), to = eyeAt(o.pos.x, o.pos.z, o.spec.H * 0.92);
+    const toward = Math.atan2(o.pos.x - t.pos.x, o.pos.z - t.pos.z);
+    for (const [side, r] of [[1, 10], [-1, 10], [1, 18], [-1, 18], [0, 12]]) {
+      const a = toward + (side ? side * ai.side * Math.PI / 2 : 0), x = t.pos.x + Math.sin(a) * r, z = t.pos.z + Math.cos(a) * r;
+      if (Math.abs(x) > W.WIDE - 8 || Math.abs(z) > W.HALF - 8 || W.blocked(x, z, t.radius) || W.rayWorld(from, eyeAt(x, z, 1.5)) < 0.99) continue;
+      if (W.rayWorld(eyeAt(x, z, h), to) > 0.99) { P.at = { x, z }; P.until = now + 8; ai.goal.set(x, 0, z); ai.cover = null; count('peek', t); return; }
+    }
+    P.since = now - 2;      // 見つからなければ2秒後にもう一度
+  }
+
+  // 前へ（front）: 戦車が味方の自走砲より自陣側へ行き先を取らない。行き先が自走砲の並び＋15m より後ろなら、自走砲より 25m 前へ出す。
+  //  弱って（耐久35%未満）下がる車両はそのまま。2026-12-31 の測りでは、戦車が自走砲より後ろにいる時間は約34%
+  function front(t, B) {
+    if (t.hp < t.spec.hp * 0.35) return;
+    let n = 0, z = 0;
+    for (const a of B.tanks) if (!a.dead && !a.gone && a.team === t.team && a.spec.arty) { n++; z += a.pos.z; }
+    if (!n) return;
+    const sg = t.team ? 1 : -1, line = z / n * sg, g = t.ai.goal;
+    if (g.z * sg <= line - 15) return;
+    const to = clamp((line - 25) * sg, -TK.world.HALF + 8, TK.world.HALF - 8);
+    if (!TK.world.blocked(g.x, to, t.radius)) { g.z = to; count('front', t); }
   }
 
   // steer() が舵を決めた後: 車体の正面を相手に向けたまま後退する

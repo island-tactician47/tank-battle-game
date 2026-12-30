@@ -54,6 +54,7 @@ def main():
     assert (OUT / "index.html").stat().st_size < 32 * 1024 * 1024, "index.html が 32MiB を超えた"
     ships = ROOT / "models" / "ships"
     shutil.copytree(ships, OUT / "models" / "ships")
+    shutil.copytree(ROOT / "models" / "planes", OUT / "models" / "planes")
     size = sum(p.stat().st_size for p in OUT.rglob("*") if p.is_file())
     print("ファイル", sum(1 for p in OUT.rglob("*") if p.is_file()), "個", round(size / 1e6, 1), "MB")
 

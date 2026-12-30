@@ -12,10 +12,17 @@ TK.world = (function () {
   let lookSeed = 0;
   function rnd() { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }
 
+  const level = () => stage.level ?? WATER;                     // 水面の高さ（港と大橋は岸より低い）
   const hm = () => TK.hmap && TK.hmap.on;                      // 史実の固定地図（history/map.js）
+  // 川と海は戦場の外まで続く: 水の近くは外周の山を低くする（0=水の上、1=水から70m以上）
+  function openness(x, z) {
+    let d = 70;
+    if (stage.water) for (const w of stage.water) d = Math.min(d, Math.hypot(Math.max(0, Math.abs(x - w.x) - w.hx), Math.max(0, Math.abs(z - w.z) - w.hz)));
+    return d / 70;
+  }
   function height(x, z) {
     if (hm()) return TK.hmap.height(x, z);
-    let h = Math.sin(x * 0.031 + ph[0]) * Math.cos(z * 0.027 + ph[1]) * amp * 0.62
+    let h = (stage.lift || 0) + Math.sin(x * 0.031 + ph[0]) * Math.cos(z * 0.027 + ph[1]) * amp * 0.62
       + Math.sin((x + z) * 0.017 + ph[2]) * amp * 0.45
       + Math.sin(x * 0.083 - z * 0.061 + ph[3]) * amp * 0.09;
     if (stage.dunes) {                                          // 砂丘: 風下に長く伸びる尾根
@@ -41,7 +48,12 @@ TK.world = (function () {
     // 川（橋のある戦場）: 中央を東西に掘る。橋の所は地面のまま
     if (stage.river) { const R = stage.river, d = R.half - Math.abs(z); if (d > 0 && !R.bridges.some(bx => Math.abs(x - bx) < R.bw)) h -= R.depth * Math.min(1, d / 4); }
     const e = Math.max(Math.abs(x), Math.abs(z)) - HALF;        // 戦場の外は山
-    if (e > 0) h += Math.min(e * e * 0.012, 45);
+    if (e > 0) h += Math.min(e * e * 0.012, 45) * (stage.water ? openness(x, z) : 1);
+    // 港の海・大橋の川（stages.js の water）。縁の4mで落とす
+    if (stage.water) for (const w of stage.water) {
+      const a = w.hx - Math.abs(x - w.x), b = w.hz - Math.abs(z - w.z); if (a <= 0 || b <= 0) continue;
+      const to = level() - 3.5; if (h > to) h += (to - h) * Math.min(1, Math.min(a, b) / 4);
+    }
     return h;
   }
 
@@ -55,21 +67,23 @@ TK.world = (function () {
   // 平原・森の土の道（南北にうねる1本）
   const pathAt = (x, z) => stage.paths && Math.abs(x - (Math.sin(z * 0.011 + ph[0]) * 60 + Math.sin(z * 0.031) * 12)) < 3.2;
   // 南北の道の x（車列護衛の道筋）。草原・森は土の道、市街地は大通り、ほかはゆるい曲線
-  const pathX = z => stage.paths ? Math.sin(z * 0.011 + ph[0]) * 60 + Math.sin(z * 0.031) * 12 : stage.town ? 0 : Math.sin(z * 0.012 + ph[0]) * 25;
+  const pathX = z => stage.paths ? Math.sin(z * 0.011 + ph[0]) * 60 + Math.sin(z * 0.031) * 12 : stage.town || stage.plan ? 0 : Math.sin(z * 0.012 + ph[0]) * 25;
 
   // 戦場を決める。表示は作らないので、画面なしの試験でも使える
   function generate(key, s, half, map) {
     lookSeed = s | 0;                                          // 見た目の違いを選ぶだけ（配置の乱数は使わない。通信の相手も同じになる）
     WIDE = 0;
     if (TK.hmap) TK.hmap.reset();
-    stage = TK.STAGES[key]; HALF = stage.town ? 200 : half || 200;      // 市街地は道路が決まっているので広げない
+    stage = TK.STAGES[key]; HALF = (stage.town || stage.plan) && !stage.long ? 200 : half || 200;      // 市街地は道路が決まっているので広げない
     const area = (HALF / 200) ** 2; seed = (s % 2147483646) + 1; rnd(); rnd();
     amp = stage.amp; ph = [rnd() * 6, rnd() * 6, rnd() * 6, rnd() * 6];
     obstacles = []; trees = []; city = null; clearings = [];
     if (map) { obstacles = TK.hmap.setup(map); trees = TK.hmap.trees(rnd); HALF = TK.hmap.data.half; return; }
     const spawnClear = (x, z) => Math.abs(z) < HALF - 72 || Math.abs(x) > 70;
     function free(x, z, r) { return obstacles.every(o => Math.abs(o.x - x) > o.hx + r || Math.abs(o.z - z) > o.hz + r); }
-    if (stage.town) { city = (stage.cityMap ? TK.cityMaps[stage.cityMap] : TK.city).layout(rnd, HALF); obstacles = city.obstacles; }
+    if (stage.town || stage.plan) { city = maker().layout(rnd, HALF); obstacles = city.obstacles; }
+    // 通れない水面は、弾と視線が通る「当たる物」にする（木や岩も置かれない）
+    if (stage.water) for (const w of stage.water) { const [x, z, hx, hz] = w.block || [w.x, w.z, w.hx, w.hz]; obstacles.push({ kind: 'water', x, z, hx, hz, h: 0.1, moveOnly: true }); }
     if (stage.clearings) for (let i = 0; i < Math.round(7 * area); i++) clearings.push({ x: (rnd() - 0.5) * 1.5 * HALF, z: (rnd() - 0.5) * 1.1 * HALF, r: 18 + rnd() * 22 });
     clearings.push({ x: 0, z: 50 - HALF, r: 40 }, { x: 0, z: HALF - 50, r: 40 });       // 出撃の場所は木を少なく
     if (stage.longTown) { city = TK.city[stage.longTown.mixed ? 'mixedLayout' : 'longLayout'](rnd, stage.longTown.x, HALF, stage.longTown.cut); obstacles = city.obstacles; }      // 8対8の市街地
@@ -91,11 +105,13 @@ TK.world = (function () {
       if (stage.river && Math.abs(z) < stage.river.half + 2) continue;      // 川の中と橋には木を生やさない
       // 8対8の森: 戦場の幅の外（横の壁の向こう）と、司令部の場所には植えない
       if (stage.treeX && (Math.abs(x) > stage.treeX || Math.abs(z) > HALF || Math.hypot(x, Math.abs(z) - 110) < 22)) continue;
-      if (stage.bogs && height(x, z) < WATER + 0.2) continue;
+      if ((stage.bogs && height(x, z) < WATER + 0.2) || (stage.water && height(x, z) < level() + 0.4)) continue;
       if (free(x, z, 2) && !inClearing(x, z) && !pathAt(x, z) && !onRoad(x, z, 2) && !(stage.marsh && height(x, z) < WATER + 0.2)) trees.push({ x, z, k, type, down: 0 });
     }
     for (const o of obstacles) o.y = height(o.x, o.z) - (o.kind === 'house' ? 1.0 : o.kind === 'shack' || o.kind === 'wall' ? 0.3 : 0.4);
   }
+
+  const maker = () => stage.plan ? TK.sites[stage.plan] : stage.cityMap ? TK.cityMaps[stage.cityMap] : TK.city;
 
   // 線分が建物・岩に当たる位置（0〜1）。当たらなければ 2
   // hard: 砲弾用（木の家・塀は抜けるので数えない）
@@ -270,7 +286,7 @@ TK.world = (function () {
       for (let i = 0; i <= n; i++) for (const o of [0, w]) {
         // o: 外側へのずれ。角は外側どうしがつながる
         const t = i / n * 2 * (lim + o) - o, x = ax * (lim + o) + dx * t, z = az * (lim + o) + dz * t;
-        pos.push(x, Math.max(height(x, z), WATER) + 0.25, z);
+        pos.push(x, Math.max(height(x, z), level()) + 0.25, z);
       }
       for (let i = 0; i < n; i++) { const k = base + i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
     }
@@ -291,10 +307,11 @@ TK.world = (function () {
       });
     }
     group = new THREE.Group(); scene.add(group); debrisMat = null;
-    TK.scenery.sky(group, stage);
+    const view = TK.weather.look(stage);      // 時間帯と天気を重ねた空と霧
+    TK.scenery.sky(group, view);
     borderLine();
-    scene.background = new THREE.Color(stage.sky);
-    scene.fog = new THREE.Fog(stage.sky, stage.fog[0], stage.fog[1]);
+    scene.background = new THREE.Color(view.sky);
+    scene.fog = new THREE.Fog(view.sky, view.fog[0], view.fog[1]);
     const size = HALF * 3.4, seg = hm() ? 270 : Math.round(190 * HALF / 200);
     const g = new THREE.PlaneGeometry(size, size, seg, seg).rotateX(-Math.PI / 2);
     const p = g.attributes.position, cols = [];
@@ -336,15 +353,19 @@ TK.world = (function () {
       dune: TK.hillLook ? TK.hillLook === 'dune' : TK.fieldGround.hash(lookSeed, 91, 7) < 0.3 });      // 雪原・砂漠の外周は、3回に1回ほど砂山・雪山の版
     const ground = new THREE.Mesh(g, gmat);
     ground.receiveShadow = true; group.add(ground);
-    if (hills) TK.scenery.ridge(group, { stage, half: HALF, height, mat: gmat, soft: hist });
-    if (!hist) TK.scenery.farForest(group, { stage, half: HALF, height, patch: m => TK.fieldGround.haze(m, stage, HALF) });
+    if (hills) TK.scenery.ridge(group, { stage, half: HALF, height, mat: gmat, soft: hist, openness: stage.water ? openness : null });
+    if (!hist) TK.scenery.farForest(group, { stage, half: HALF, height, openness: stage.water ? openness : null, patch: m => TK.fieldGround.haze(m, stage, HALF) });
     TK.fieldGround.near(group, ground, { stage, half: HALF, height: hm() ? TK.hmap.ground : height, shade, water: stage.marsh || stage.bogs ? WATER : null,
       onRoad: hm() ? (x, z) => TK.hmap.inWater(x, z, -2) || TK.hmap.roadDist(x, z) < 0.5 : onRoad });
     if ((stage.marsh || stage.bogs)) {                                             // 湿地の水面
       const w = new THREE.Mesh(new THREE.PlaneGeometry(HALF * 2.2, HALF * 2.2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: lin(0x46564c), roughness: 0.15, metalness: 0.2, transparent: true, opacity: 0.82 }));
       w.position.y = WATER; w.receiveShadow = true; group.add(w);
     }
-    if (city) debrisMat = (stage.cityMap ? TK.cityMaps[stage.cityMap] : TK.city).build(group, city, height, lin);
+    if (city) debrisMat = maker().build(group, city, height, lin);
+    if (stage.sheet) for (const [x, z, hx, hz] of stage.sheet) {
+      const w = new THREE.Mesh(new THREE.PlaneGeometry(hx * 2, hz * 2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: lin(0x2e5266), roughness: 0.12, metalness: 0.25, transparent: true, opacity: 0.86 }));
+      w.position.set(x, level(), z); w.receiveShadow = true; group.add(w);
+    }
     if (hm()) TK.hmapView.build(group, height, lin);
 
     rocks();
@@ -422,7 +443,7 @@ TK.world = (function () {
       while (n < count && guard++ < count * 6) {
         const x = (Math.random() - 0.5) * HALF * 2, z = (Math.random() - 0.5) * HALF * 2;
         if (near && !near(x, z)) continue;
-        if (stage.marsh && !near && height(x, z) < WATER + 0.05) continue;
+        if ((stage.marsh && !near && height(x, z) < WATER + 0.05) || (stage.water && height(x, z) < level() + 0.2)) continue;
         if (city && city.roads.some(q => Math.abs(q.x - x) < q.hx + 1 && Math.abs(q.z - z) < q.hz + 1)) continue;
         if (obstacles.some(o => Math.abs(o.x - x) < o.hx && Math.abs(o.z - z) < o.hz)) continue;
         if (hm() && (TK.hmap.inWater(x, z, -2) || TK.hmap.roadDist(x, z) < 0.5)) continue;
@@ -467,7 +488,7 @@ TK.world = (function () {
   //  heavy（超重戦車）: 建物・生け垣・石垣のほかの、岩・瓦礫・木の小屋・塀も潰す（見た目を消せるものだけ）
   const HEAVY = { rock: 1, rubble: 1, shack: 1, wall: 1 };
   // 自分で乗るラーテが乗り越える物（史実の固定地図の家・生け垣・塀・残骸・壕。弾と視線はそのまま止める）
-  const GIANT = { house: 1, hedge: 1, stonewall: 1, wreck: 1, ditch: 1 };
+  const GIANT = { house: 1, hedge: 1, stonewall: 1, wreck: 1, barricade: 1, ditch: 1 };
   function crush(x, z, r, dir, heavy) {
     for (let i = 0; i < trees.length; i++) {
       const t = trees[i];

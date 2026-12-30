@@ -15,11 +15,12 @@ TK.scenery = (function () {
       side: THREE.BackSide, depthWrite: false, fog: false,
       uniforms: {
         uN: { value: noise }, uHor: { value: new THREE.Color(stage.sky) }, uSun: { value: new THREE.Color(stage.sun) },
-        uCover: { value: dense ? 0.4 : sunny ? 0.53 : 0.47 }, uDeep: { value: dense ? 0.3 : 1 }
+        uCover: { value: dense ? 0.4 : sunny ? 0.53 : 0.47 }, uDeep: { value: dense ? 0.3 : 1 },
+        uLit: { value: stage.lit === undefined ? 1 : stage.lit }
       },
       vertexShader: 'varying vec3 vD;\nvoid main(){ vD = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = p.xyww; }',
       fragmentShader: `varying vec3 vD;
-uniform sampler2D uN; uniform vec3 uHor, uSun; uniform float uCover, uDeep;
+uniform sampler2D uN; uniform vec3 uHor, uSun; uniform float uCover, uDeep, uLit;
 void main(){
   vec3 d = normalize(vD);
   float h = max(d.y, 0.0);
@@ -28,9 +29,9 @@ void main(){
   float n = texture2D(uN, p * 0.09).r * 0.62 + texture2D(uN, p * 0.27 + 0.3).g * 0.28 + texture2D(uN, p * 0.9).b * 0.14;
   float cl = smoothstep(uCover, uCover + 0.14, n) * smoothstep(0.025, 0.2, h);
   float thick = smoothstep(uCover + 0.05, uCover + 0.3, n);
-  vec3 lit = mix(uHor, vec3(1.0), 0.55) * mix(vec3(1.0), uSun, 0.5), shade = uHor * 0.82;
+  vec3 lit = mix(uHor, mix(uHor, vec3(1.0), 0.55) * mix(vec3(1.0), uSun, 0.5), uLit), shade = uHor * 0.82;
   col = mix(col, mix(lit, shade, thick), cl * mix(0.55, 0.9, uDeep));
-  col += uSun * pow(max(dot(d, normalize(vec3(0.6, 0.4, 0.35))), 0.0), 10.0) * 0.16 * uDeep * smoothstep(0.0, 0.15, h);
+  col += uSun * pow(max(dot(d, normalize(vec3(0.6, 0.4, 0.35))), 0.0), 10.0) * 0.16 * uDeep * uLit * smoothstep(0.0, 0.15, h);
   gl_FragColor = vec4(col, 1.0);
 }`
     });
@@ -57,7 +58,7 @@ void main(){
     const rows = [[-6, 0], [22, 0.45], [42, 0.4], [70, 1], [100, 0.82], [165, -0.6]], pos = [], uv = [], col = [], c = lin(stage.high);
     const P = [];
     for (let i = 0; i < N; i++) {
-      const [x, z] = pt(i), base = height(x, z), peak = (22 + 92 * Math.pow(wave(i, 11), 1.6) + 26 * wave(i, 29) + 14 * hash(i, 1, 8)) * low;
+      const [x, z] = pt(i), base = height(x, z), peak = (22 + 92 * Math.pow(wave(i, 11), 1.6) + 26 * wave(i, 29) + 14 * hash(i, 1, 8)) * low * (o.openness ? o.openness(x, z) : 1);
       P.push(rows.map(([d, k], r) => {
         const j = r ? (hash(i, r, 12) - 0.5) * 16 : 0, s = 1 + (d + j) / S;
         return [x * s, r === 0 ? base - 3 : base + peak * k * (r === 3 ? 1 : 0.75 + hash(i, r, 13) * 0.5), z * s];
@@ -94,7 +95,7 @@ void main(){
     for (let i = 0; n < count && i < count * 5; i++) {
       const c = Math.floor(i / 14), cx = (hash(c, 1, 21) - 0.5) * half * 3.3, cz = (hash(c, 2, 21) - 0.5) * half * 3.3;       // 固まりで生える
       const x = cx + (hash(i, 3, 21) - 0.5) * 34, z = cz + (hash(i, 4, 21) - 0.5) * 34, e = Math.max(Math.abs(x), Math.abs(z));
-      if (e < half * 1.27 && e < half + 55 || e > half * 1.69) continue;
+      if (e < half * 1.27 && e < half + 55 || e > half * 1.69 || o.openness && o.openness(x, z) < 0.15) continue;
       const k = 0.7 + hash(i, 5, 21) * 0.8;
       m.setMatrixAt(n, M4.compose(P.set(x, height(x, z) - 0.6, z), Q, S.set(k, k * (0.8 + hash(i, 6, 21) * 0.5), k)));
       m.setColorAt(n++, tint.setScalar(0.75 + hash(c, 7, 21) * 0.5));

@@ -500,20 +500,22 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
     const o = list.find(t => t.id === from);
     add([id, o.nation, 'modern', 2030, name, o.L, o.W, o.H, kmh, o.gunL, trav, Object.assign({}, o.m)], Object.assign({ stock: true, kai: from }, more));
   };
-  KAI('ontos_k', 'ontos', 'M50 オントス改', 65, 40, { arc: [40, 40], noBlow: true, clip: { n: 6, gap: 0.8 }, fixReload: 35.6, twin: 0.85, fixHp: 185, fixDmg: 36 });      // fixDmg: 6発を撃ち切っても現代の主力を丸ごとは削れない値
+  KAI('ontos_k', 'ontos', 'M50 オントス改', 65, 40, { arc: [40, 40], noBlow: true, clip: { n: 6, gap: 0.8 }, fixReload: 27, twin: 0.85, fixHp: 195, fixDmg: 36 });      // fixDmg: 6発を撃ち切っても現代の主力を丸ごとは削れない値
   //  AMX-13改だけは弾倉式ではなく「ためて撃つ」: 押している間にためて、離すと min〜max 発を gap 秒おきに撃つ。
   //   full: 最大までためる秒、hold: 最大のまま持てる秒（過ぎると撃つ）、slow: ためている間の速さの割合。撃った後の装填は fixReload × 撃った数 / max
   KAI('amx13_k', 'amx13', 'AMX-13改', 70, 40, { charge: { min: 2, max: 6, full: 2, hold: 3, gap: 0.22, slow: 0.5 }, fixReload: 23, fixHp: 195, fixDmg: 30 });
-  KAI('m551_k', 'm551', 'M551 シェリダン改', 70, 36, { fixHp: 195 });
-  KAI('m3stuart_k', 'm3stuart', 'M5A1 スチュアート改', 68, 40, { fixHp: 190 });
-  //  多砲塔の改: 副砲塔は架空の40mm機関砲。全部の砲を合わせた毎秒の威力が現代の主力1両（約10〜13）を超えないように、威力と装填を抑える
+  KAI('m551_k', 'm551', 'M551 シェリダン改', 70, 36, { fixHp: 205, fixDmg: 62, fixReload: 5.8 });
+  KAI('m3stuart_k', 'm3stuart', 'M5A1 スチュアート改', 68, 40, { fixHp: 190, fixDmg: 32 });
+  //  多砲塔の改: 副砲塔は架空の40mm機関砲。全部の砲を当て続けたときの毎秒の威力は約13〜15（レオパルト2A7 は約13）。
+  //   AI 同士の1対1では射界が揃わず、遅くて大きいので、現代の主力4両に3〜4割しか勝てない（2026-12-31 の対戦で合わせた値）。耐久は 2A7（253）より下
   const MULTI = (id, from, name, fixHp, fixDmg, fixReload, subDmg, subReload) => {
     const o = list.find(t => t.id === from);
     KAI(id, from, name, 55, 30, { fixHp, fixDmg, fixReload, subs: Object.assign({}, o.subs, { dmg: subDmg, pen: 180, cal: 40, rico: 80, reload: subReload, shell: 300 }) });
   };
-  MULTI('t35_k', 't35', 'T-35改 多砲塔戦車', 195, 40, 8.5, 10, 4);
-  MULTI('smk_k', 'smk', 'SMK改 多砲塔戦車', 198, 42, 6.5, 12, 3.5);
-  MULTI('oi_k', 'oi', 'オイ車改 多砲塔戦車', 202, 45, 9, 10, 4);
+  MULTI('t35_k', 't35', 'T-35改 多砲塔戦車', 250, 52, 6, 10, 3.2);
+  MULTI('smk_k', 'smk', 'SMK改 多砲塔戦車', 225, 52, 5.8, 14, 3.2);
+  MULTI('oi_k', 'oi', 'オイ車改 多砲塔戦車', 250, 52, 6.8, 10, 3.5);
+  list[list.length - 1].proto = true;      // オイ車改はオイ車と一緒にもらう報酬（店に並ばず、売れない）
   Object.assign(TK.NATIONS, SD.nations);
 
   // 敵専用の車両（enemy/roster.js）

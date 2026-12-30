@@ -176,3 +176,27 @@ for (const [list, id, name, look, wall] of [[TK.ZONE_MAPS, 'zone11L', '隘路の
     TK.STAGES[id] = Object.assign({}, TK.STAGES[look], { name, hidden: 1 }, stage);
   }
 })();
+
+// 軍事基地・港・大橋・塹壕戦・夜の市街の縦長版。3つのルールのどれにも出る。建物と遮蔽は field/sites.js の縦長版が置く
+(function () {
+  const lift = water => water.map(w => Object.assign({}, w));
+  const sea = { water: lift([{ x: 398, z: 0, hx: 302, hz: 700, block: [399, 0, 301, 700] }]), sheet: [[399, 0, 301, 700]] };
+  const river = { water: lift([
+    { x: -413.5, z: 0, hx: 286.5, hz: 30 }, { x: -65.1, z: 0, hx: 47.9, hz: 30, block: [-65, 0, 48, 30] }, { x: 65.1, z: 0, hx: 47.9, hz: 30, block: [65, 0, 48, 30] }, { x: 413.5, z: 0, hx: 286.5, hz: 30 }]), sheet: [[0, 0, 700, 30]] };
+  //  [戦場, 名前, 中央の外の占領地点 [横, 前寄り], 追加の設定]
+  for (const [key, name, side, three, more] of [
+    ['base', '軍事基地', [-0.56, 0.04], -0.27, { plan: 'baseL', trees: 0 }],
+    ['port', '港', [-0.25, 0.1], -0.27, Object.assign({ plan: 'portL', trees: 0 }, sea)],
+    ['bridge', '大橋', [-0.75, 0.13], -0.3, Object.assign({ plan: 'bridgeL', trees: 260, treeX: 160 }, river)],
+    ['trench', '塹壕戦', [-0.66, 0.03], -0.26, { plan: 'trenchL', trees: 50, treeX: 160 }],
+    ['night_town', '夜の市街', [-0.7, 0], -0.32, { town: 0, longTown: { x: 160 }, trees: 0 }]
+  ]) for (const [list, mode] of [[TK.ZONE_MAPS, 'zone'], [TK.BEACON_MAPS, 'beacon'], [TK.CORE_MAPS, 'core']]) {
+    const m = { id: mode + '_' + key, name: name + '（縦長）', wall: 0x8c8880, half: 350, wide: 160, walls: [], nav: [5, 3] };
+    if (key === 'port') m.openSea = 1;      // 東の横の壁は海の中になるので置かない
+    if (key === 'bridge') m.wallGap = 30;    // 川の中には横の壁を置かない
+    if (mode === 'zone') Object.assign(m, { three: [[0, 0], side], five: [[0, 0], side, [0, three]] });
+    if (mode === 'beacon') m.five = [[0, 0]];
+    list.push(m);
+    TK.STAGES[m.id] = Object.assign({}, TK.STAGES[key], { name: m.name, hidden: 1, long: 1, rocks: 0 }, more);
+  }
+})();

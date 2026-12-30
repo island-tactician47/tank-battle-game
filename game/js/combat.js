@@ -1002,6 +1002,7 @@ TK.combat = (function () {
     // 指揮役の AI（enemy/tactics.js）の行き先: 敵がすぐ近くにいる間は、目の前の撃ち合いを先に
     if (t.tac && d > 35) { ai.goal.set(t.tac.x, 0, t.tac.z); if (ai.cover && TK.smartAI.unit(t, B, 'angle')) { ai.cover = null; if (TK.roles) TK.roles.count('angle', t); } }      // 指揮役の行き先へ向かうときは陰にいないので、車体を斜めに構える
     if (TK.roles) TK.roles.goal(t, best, B);               // 車両の特徴ごとの動き（enemy/roles.js）
+    if (TK.trench) TK.trench.goal(t, best, B);             // 塹壕戦: 土のうに車体を隠す（enemy/trench.js）
     // キャンペーンの敵は陣地を守る: 撃たれるか、相手が陣地の近くへ来るまでは陣地から 60m 以上出ない
     if (t.home && !ai.hitBy && best.pos.distanceTo(t.home) > 150) {
       const g = ai.goal, hx = g.x - t.home.x, hz = g.z - t.home.z, hd = Math.hypot(hx, hz);
@@ -1067,6 +1068,7 @@ TK.combat = (function () {
     // 照準：車体の中ほどと砲塔の間を狙う
     inp.aim.set(o.pos.x, o.pos.y + o.p.deck * 0.95, o.pos.z);
     if (t.smart) TK.smartAI.aim(t, o, inp.aim);            // 抜ける所（車体か砲塔）を狙う
+    if (t.aimTurret) inp.aim.y = o.pos.y + o.p.deck + o.p.th * 0.5;      // 車体が土のうに隠れた相手は砲塔
     inp.aim.add(ai.err);
     const d = t.pos.distanceTo(o.pos);
     const lead = t.spec.atgm ? 0 : o.v * (d / t.spec.shell) * (t.level && t.team === 0 && t.smart && TK.smartAI.has(t, 'lead') ? 1 : 0.8);     // 誘導弾は見越し射撃をしない
@@ -1092,6 +1094,7 @@ TK.combat = (function () {
     const near = via && (to !== via || !via.last) ? 1.5 : ai.near || 7;
     let want = turn ? Math.atan2(turn[0] - t.pos.x, turn[1] - t.pos.z) : Math.atan2(dx, dz), thr = gd > near ? (ai.free && !(via && !via.last) ? clamp(gd / 18, 0.35, 1) * (ai.pace || 1) : 1) : 0;
     if (via && via.wait) thr = 0;
+    if (thr && t.seat && gd < 9) thr = 0.45;      // 土のうの席には、ゆっくり寄せる
     // 在庫の車両と、迎撃戦の置き換えで敵に出るようになった固定戦闘室の車両は、相手が見えて届く距離なら止まって車体を向ける（回り込み続けると一度も撃てない）。前から敵に出る車両は変えない
     if (t.spec.arc && !t.unit && (!t.squad || t.duelAI) && !t.rush && !t.haul && (t.spec.stock || t.spec.casemate || (t.team === 1 || t.duelAI) && (t.spec.shopOnly || t.spec.hist)) && !t.spec.jet && o && ai.vis && !(via && via.direct) && t.pos.distanceTo(o.pos) < 170) thr = 0;
     if (thr && !(via && via.direct)) {
@@ -1113,7 +1116,7 @@ TK.combat = (function () {
       ai.back = 0; ai.stuck = 0;
       if (via.back) { inp.throttle = -1; inp.steer = 0; }
     } else if (ai.back > 0) { ai.back -= dt; inp.throttle = -1; inp.steer = ai.side; }
-    else if (o && ai.vis && t.pblock && (ai.tilt = (ai.tilt || 0) + dt) > 1.2) { ai.tilt = -2; ai.back = 1.6; ai.side = -ai.side; }      // 砲が届かない姿勢なら、下がって撃ち直す
+    else if (o && ai.vis && t.pblock && !(t.seat && t.seat.in) && (ai.tilt = (ai.tilt || 0) + dt) > 1.2) { ai.tilt = -2; ai.back = 1.6; ai.side = -ai.side; }      // 砲が届かない姿勢なら、下がって撃ち直す
     else if (inp.throttle > (B.map ? 0.3 : 0.5)) {              // 固定地図は押し合いで止まりやすいので、弱い前進でも数える
       // 動き出しは加速が遅いので、速さが出ていないうえに進んでいないときだけ数える
       ai.stuck = t.moved < t.spec.speed * dt * 0.12 && Math.abs(t.v) < 1.2 ? ai.stuck + dt : Math.max(0, ai.stuck - dt);
@@ -1172,7 +1175,7 @@ TK.combat = (function () {
     const road = siege && team === 1 && id !== 'truck' && !TK.byId[id].fly && !TK.byId[id].rail && !TK.byId[id].scale && W.roadSpot(x, z, min, (a, b) => !taken(a, b) && (!TK.byId[id].fixed || !B.lead || Math.hypot(B.lead.pos.x - a, B.lead.pos.z - b) < 170));
     if (road) { [px, pz] = road; if (TK.byId[id].fixed && B.lead) heading = Math.atan2(B.lead.pos.x - px, B.lead.pos.z - pz); }
     for (let i = 0; i < (siege ? 120 : 40) && (W.blocked(px, pz, min) || taken(px, pz)); i++) { const k = siege ? 1 + Math.max(0, i - 10) / 30 : 1; px = x + (rand() - 0.5) * 40 * k; pz = z + (rand() - 0.5) * 20 * k; }
-    if (siege && (W.blocked(px, pz, min) || taken(px, pz))) [px, pz] = W.freeSpot(px, pz, min, (a, b) => !taken(a, b));
+    if ((siege && (W.blocked(px, pz, min) || taken(px, pz))) || W.stage.water && W.blocked(px, pz, min)) [px, pz] = W.freeSpot(px, pz, min, (a, b) => !taken(a, b));
     return makeTank(id, team, px, pz, heading, isPlayer);
   }
 
@@ -1213,8 +1216,12 @@ TK.combat = (function () {
     B.smartFoes = opt.smartFoes != null ? opt.smartFoes : !opt.map && TK.smartAI.foesSmart(opt);   // 史実の固定地図は部隊の動きが決まっているので、いつものAI
     TK.smartAI.init({ expect });
     B.nextId = 1; B.rules = null; B.fairAI = false; B.sight = null; B.winner = null; B.netStatus = null;
-    W.generate(opt.stage, Math.floor(rand() * 1e9) + 1, opt.mission && opt.roster ? TK.missions.halfFor(opt.mission, opt) : 200, opt.map);
+    const mapSeed = Math.floor(rand() * 1e9) + 1;
+    W.generate(opt.stage, mapSeed, opt.mission && opt.roster ? TK.missions.halfFor(opt.mission, opt) : 200, opt.map);
+    B.weather = opt.map || opt.history ? 'clear' : TK.weather.pick(opt.stage, mapSeed, opt.weather);      // 史実の固定地図は晴れ（地図が決めた空のまま）
+    B.sight = TK.weather.KINDS[B.weather].sight ? [0, 1].map(() => TK.weather.KINDS[B.weather].sight) : null;
     if (opt.roster && opt.roster.foes.some(id => TK.byId[id].foe === 'train')) W.clearBand(TK.foes.railZ(), 5);
+    if (TK.nav && W.stage.nav && !opt.map) TK.nav.build(...W.stage.nav);      // 長い壁や水面のある戦場は道を探す（任務の側で作り直すこともある）
     emit('world');
     const me = TK.byId[opt.tank], era = me.era;
     const pz = opt.mode === 'team' ? -145 : -90;

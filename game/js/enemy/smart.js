@@ -93,7 +93,7 @@ TK.smartAI = (function () {
   //  比べるとき（ai-loop/ab.py）は TK.unitAB = { test: 案, side: 入れる陣営 } で、試す1つだけ陣営ごとに切り替える
   //  試した案（2026-12-29: counter・scatter）はどれも採用の判定が出なかった。中身は ai-loop/results/log.md
   //  下は車両の特徴ごとの動きと深追いしない判断（enemy/roles.js・tactics.js。2026-12-31 に測定なしで入れた）。scoot は自走砲が撃ったら場所を変える（熟練から）
-  const ADOPT = new Set([]);      // 車両ごとの動き（light・rapid・casemate・heavy・angle・scoot・nochase）は、陣営を入れ替えた比較で勝ち越せず不採用（2026-12-31）。中身は roles.js に残る
+  const ADOPT = new Set(['front']);      // front（戦車が味方の自走砲より後ろへ下がらない、enemy/roles.js）は陣営を入れ替えた64組で43勝19敗2分で採用（2026-12-31）。車両ごとの動き（light・rapid・casemate・heavy・angle・scoot・nochase）は、陣営を入れ替えた比較で勝ち越せず不採用（2026-12-31）。中身は roles.js に残る
   function unit(t, B, key) {
     const M = B.mission;
     if (!M || TK.roleOff && TK.roleOff.includes(key) || !TK.front || !TK.front.duel(M.kind) || t.team === 1 && (M.g || 0) < 300) return false;

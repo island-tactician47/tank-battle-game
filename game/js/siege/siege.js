@@ -127,10 +127,12 @@ TK.siege = (function () {
   const priceOf = (lv, count, g, key) => { let n = 0; for (let i = 0; i < count; i++) n += costOf(lv + i, g, key); return n; };
 
   // ---- 敵の編成。地形を先に決め、その地形に出せる組み合わせだけを引く（装輪戦車は市街と草原、列車は草原と砂漠）
-  const STAGES = ['plain', 'town', 'desert', 'snow', 'forest'];
-  const WHEEL_OK = { plain: 1, town: 1, takasaki: 1, isesaki: 1 }, TRAIN_OK = { plain: 1, desert: 1 };
+  const STAGES = ['plain', 'town', 'night_town', 'desert', 'snow', 'forest', 'base', 'port', 'bridge', 'trench'];
+  const WHEEL_OK = { plain: 1, town: 1, night_town: 1, base: 1, port: 1, bridge: 1, takasaki: 1, isesaki: 1 }, TRAIN_OK = { plain: 1, desert: 1 };
   // 輸送部隊のトラックは戦場の中央を縦にまっすぐ走る。駅前の2戦場はそこに建物があるので出さない
-  const CONVOY_OK = { plain: 1, town: 1, desert: 1, snow: 1, forest: 1 };
+  const CONVOY_OK = { plain: 1, town: 1, night_town: 1, desert: 1, snow: 1, forest: 1, base: 1, port: 1, bridge: 1 };
+  // 自分で突っ込んでくる爆弾は道を探さないので、水面のある戦場には出さない
+  const DRY = s => !TK.STAGES[s] || !TK.STAGES[s].water;
   //  keep: 解禁の後は、段階が上がっても候補に残す
   const OLD_MIN_SHARE = 0.8;          // 旧式の大群: 冷戦＋現代の割合がこれを超えるゲージから（今の表では150より上）
   const CONVOY = { trucks: 3, escort: 1.6 };                // 輸送部隊: トラックの両数・護衛は通常の波の何倍か
@@ -163,8 +165,8 @@ TK.siege = (function () {
     //  ヘリと対空砲は、冷戦の戦車が出始めたら（段階1＝ゲージ50から）。ヘリは建物の高い駅前には出さない
     heli: { name: 'ヘリの襲撃', tier: 1, keep: true, ok: s => s !== 'takasaki' && s !== 'isesaki' },
     flak: { name: '対空砲の弾幕', tier: 1, keep: true },
-    panjan: { name: 'パンジャンドラムの突撃', tier: 1, keep: true },
-    goliath: { name: 'ゴリアテの群れ', tier: 0, keep: true },
+    panjan: { name: 'パンジャンドラムの突撃', tier: 1, keep: true, ok: s => DRY(s) },
+    goliath: { name: 'ゴリアテの群れ', tier: 0, keep: true, ok: s => DRY(s) },
     old: { name: '旧式の大群', tier: 0, keep: true, ok: (s, g) => 1 - mixAt(g)[0] > OLD_MIN_SHARE + 1e-9 }
   };
   const HALF_ODDS = { panjan: 1, goliath: 1 };             // この2つは、ほかの組み合わせの半分の確率で出る
