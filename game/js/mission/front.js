@@ -37,7 +37,7 @@ TK.front = (function () {
   const BEACON = { goal: 0.7, goalR: 16, pickR: 9, carry: 0.55, back: 20, open: 25 };
   const ZONE = { r: 26, take: 12, keep: 90, limit: 300, base: 0.84, revive: 8, kill: 10, half: 220 };
   const HOLD = { half: 230, zone: 34, ring: 72, edge: 200, waveSec: 85, batch: 4, every: 5, heal: 0.3, fixed: 4 };
-  const ASSAULT = { half: 400, wide: 110, start: -372, hq: [-185, -15, 170, 345], walls: [-290, -105, 60, 250], gate: 46, gates: [-55, 55], wake: 110, drop: 0.22, items: 6, midCap: 2400 };
+  const ASSAULT = { half: 400, wide: 110, start: -372, hq: [-185, -15, 170, 345], walls: [-290, -105, 60, 250], gate: 46, gates: [-55, 55], wake: 110, drop: 0.22, items: 6, hqHp: 720 };      // hqHp: 戦車3両分。難易度では増やさない
   const SPECIAL = ['heli', 'goliath', 'panjan', 'long', 'fort', 'naval'], GIANTS = ['oi', 'musashi_e', 'ratte'];
   // 始めに形を読んでおく車両（戦車はいつも読み込み済みのものを使う）
   const POOL = ['mi24', 'ah1', 'ah64', 'ka52', 'goliath', 'panjan', 'zu23', 'fort_n', 'oi', 'musashi_e', 'ratte', 'hq'];
@@ -187,8 +187,8 @@ TK.front = (function () {
       crew.forEach((t, i) => put(t, ((i % 4) - 1.5) * 16, ASSAULT.start - Math.floor(i / 4) * 16, 0));
       M.anchor = { x: 0, z: ASSAULT.start, h: 0 };
       M.hqs = ASSAULT.hq.map(z => { const t = api.spawnAt('hq', 1, 0, z, Math.PI); t.pos.set(0, TK.world.height(0, z), z); api.orient(t); t.dorm = true; t.hq = true; t.flag = true; return t; });
-      // 司令部の耐久は、難易度と味方の数で上がる（増え方は前の半分。途中の3つは2400で打ち止め、最奥だけ上限なしでゲージ400より上も増える）
-      M.hqs.forEach((t, i) => { const last = i === M.hqs.length - 1, grow = Math.round(t.spec.hp * (1 + (last ? M.gz : M.g) / 400) * scale()), hp = last ? grow : Math.min(ASSAULT.midCap, grow); t.spec = Object.assign({}, t.spec, { hp }); t.hp = hp; });
+
+      M.hqs.forEach(t => { const hp = ASSAULT.hqHp; t.spec = Object.assign({}, t.spec, { hp }); t.hp = hp; });
       M.spawned = [false, false, false, false]; M.done = 0;
       section(0);
     }
@@ -283,14 +283,24 @@ TK.front = (function () {
       const x = fixed ? (i % 2 ? 1 : -1) * (32 + (i % 3) * 30) : (col - 2.5) * 32 + (api.rand() - 0.5) * 10;
       const zz = fixed ? z + 6 : z - 32 + row * 18 + (api.rand() - 0.5) * 8;
       const t = spawn(id, x, clamp(zz, z - 36, z + 40), Math.PI);
-      t.home = t.pos.clone(); t.dorm = true; t.sec = k;
+      t.home = t.pos.clone(); t.dorm = k === 0; t.sec = k;      // 2つ目から先は、出た時点で動き出す（出るのは、壊した・近づいた・撃ったとき）
+      if (!t.dorm && !t.spec.fixed && !t.spec.arty) t.home = null;
       t.input.aim.set(t.pos.x, t.pos.y + 2, t.pos.z - 100);
     });
+  }
+  // 侵攻戦の司令部に当たった。true ならダメージを受けない（味方の流れ弾と、2つ以上先の司令部のシールド）
+  function hqHit(t, from) {
+    const i = M && M.hqs ? M.hqs.indexOf(t) : -1;
+    if (i < 0) return false;
+    if (from.team === t.team) return true;
+    if (i > M.done && !t.struck) { t.struck = true; api.emit('objective', i >= M.done + 2 ? 'この司令部はまだシールドで守られている。敵が動き出した' : '先の司令部を攻撃した。敵が動き出した'); }
+    return i >= M.done + 2;
   }
   function assault(dt) {
     const mine = friends().filter(t => !t.dead);
     // 次の区画は、前の司令部を壊すか、近づくと出てくる
-    for (let k = 1; k < 4; k++) if (!M.spawned[k] && (M.hqs[k - 1].dead || mine.some(t => t.pos.z > ASSAULT.walls[k] - 60))) section(k);
+    // 先の司令部を撃ったときは、そこまでの区画がまとめて出る
+    for (let k = 1; k < 4; k++) if (!M.spawned[k] && (M.hqs[k - 1].dead || mine.some(t => t.pos.z > ASSAULT.walls[k] - 60) || M.hqs.some((h, j) => j >= k && h.struck))) section(k);
     for (const t of M.hqs) if (!t.dead) t.dorm = true;
     // 気づく距離とまとめて動く数は、達人ゲージで増える
     const wake = ASSAULT.wake + M.g * 0.1, limit = Math.round((5 + M.g / 80) * scale());
@@ -435,6 +445,8 @@ TK.front = (function () {
   }
   // 司令部の丸屋根が今あれば、その半径（無ければ 0）。割れて露出している間は丸屋根が消え、司令部の箱で当たる
   const domeOf = t => { const c = t.core !== undefined && M && M.core && M.core[t.core]; return c && c.open <= 0 ? DOME : 0; };
+  // 司令部の頭の上のバー: 耐久の残り（0〜1）。司令部戦の司令部でなければ null
+  const coreLeft = t => { const c = t.core !== undefined && M && M.core && M.core[t.core]; return c ? Math.max(0, 1 - c.hurt / (c.max * CORE.ko)) : null; };
   const shieldText = c => (c.open > 0 ? '露出中 あと' + Math.ceil(c.open) + '秒' : 'シールド ' + Math.ceil(c.shield / c.max * 100) + '%') + '・耐久 ' + Math.max(0, Math.ceil(100 - c.hurt / (c.max * CORE.ko) * 100)) + '%';
 
   // ---------------------------------------------- ビーコン戦
@@ -587,5 +599,5 @@ TK.front = (function () {
     ai.free = true;
   }
 
-  return { KINDS, POOL, SAFE, BASE, DOME, domeOf, respawn, fence, duel, coreHit, pct, carrier, halfFor, start, update, judge, status, botGoal, snap, apply };
+  return { hqHit, coreLeft, KINDS, POOL, SAFE, BASE, DOME, domeOf, respawn, fence, duel, coreHit, pct, carrier, halfFor, start, update, judge, status, botGoal, snap, apply };
 })();

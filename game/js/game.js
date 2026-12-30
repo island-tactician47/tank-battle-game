@@ -236,10 +236,10 @@ TK.game = (function () {
     return s;
   }
   function paintBar(v, t) {
-    const b = v.bar, hp = Math.max(0, Math.ceil(t.hp));
-    if (b.userData.hp === hp && b.userData.max === t.spec.hp) return;   // 最大値が後から届くことがある（通信ゲストのラーテ）
-    b.userData.hp = hp; b.userData.max = t.spec.hp;
-    const tex = b.material.map, g = tex.image.getContext('2d'), r = Math.min(1, hp / t.spec.hp);
+    const b = v.bar, left = t.core !== undefined ? TK.front.coreLeft(t) : null, max = left === null ? t.spec.hp : 1000, hp = Math.max(0, Math.ceil(left === null ? t.hp : left * 1000));
+    if (b.userData.hp === hp && b.userData.max === max) return;   // 最大値が後から届くことがある（通信ゲストのラーテ）
+    b.userData.hp = hp; b.userData.max = max;
+    const tex = b.material.map, g = tex.image.getContext('2d'), r = Math.min(1, hp / max);
     g.clearRect(0, 0, 128, 14);
     g.fillStyle = 'rgba(0,0,0,.7)'; g.fillRect(0, 0, 128, 14);
     g.fillStyle = r > 0.5 ? '#6fd25a' : r > 0.25 ? '#e8b53a' : '#e5483a'; g.fillRect(3, 3, 122 * r, 8);

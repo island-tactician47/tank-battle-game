@@ -128,6 +128,11 @@ TK.missionView = (function () {
       const H = TK.world.HALF, z = (i ? 1 : -1) * H * TK.front.BASE, mat = new THREE.MeshBasicMaterial({ color: lin(i ? 0xff5540 : 0x49b6ff), transparent: true, opacity: 0.3, depthWrite: false });
       for (let x = 5 - TK.world.WIDE; x < TK.world.WIDE; x += 10) { const d = new THREE.Mesh(new THREE.BoxGeometry(9, 1.2, 0.3), mat); d.position.set(x, TK.world.height(x, z) + 0.6, z); group.add(d); }
     }
+    if (M.kind === 'assault' && M.hqs) domes = M.hqs.map(t => {
+      const d = new THREE.Mesh(new THREE.SphereGeometry(14, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: lin(0xff5540), transparent: true, opacity: 0.25, depthWrite: false, side: THREE.DoubleSide }));
+      d.position.set(t.pos.x, TK.world.height(t.pos.x, t.pos.z), t.pos.z); d.visible = false; group.add(d);
+      return d;
+    });
     if (M.kind === 'core') domes = M.core.map((c, i) => {
       const p = c.unit.pos, d = new THREE.Mesh(new THREE.SphereGeometry(TK.front.DOME, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: lin(i ? 0xff5540 : 0x49b6ff), transparent: true, opacity: 0.25, depthWrite: false, side: THREE.DoubleSide }));
       d.position.set(p.x, TK.world.height(p.x, p.z), p.z); group.add(d); flag(p.x + 16, p.z, i ? 0xff5540 : 0x49b6ff);
@@ -168,6 +173,7 @@ TK.missionView = (function () {
       mark.userData.body.rotation.y = performance.now() / 500;
       for (const m of mark.userData.mat) m.color.copy(col);
     }
+    if (M.kind === 'assault' && M.hqs) M.hqs.forEach((t, i) => { if (domes[i]) domes[i].visible = !t.dead && i >= M.done + 2; });
     if (M.kind === 'zone') M.points.forEach((p, i) => {
       if (!marks[i]) return;
       const tone = team => lin(team === 0 ? 0x49b6ff : team === 1 ? 0xff5540 : 0xdddddd), [line, fill, cloth] = marks[i];

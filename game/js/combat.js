@@ -134,7 +134,20 @@ TK.combat = (function () {
   // 司令部戦の司令部: 耐久は減らさず、任務の側でシールドと与えたダメージを数える
   function coreHit(t, from, dmg, info) {
     if (t.safeUntil > B.time) return true;                  // 復活直後の保護
-    if (t.core === undefined) return false;
+    if (t.core === undefined) {
+      if (!t.hq) return false;
+      if (from && TK.front.hqHit(t, from)) return true;
+      // 侵攻戦の司令部: 同じ相手から6秒間に入るのは耐久の半分まで（ロケットの一斉射でも一撃で壊れない）
+      const hits = t.burst || (t.burst = new Map());
+      let e = hits.get(from);
+      if (!e || B.time - e.at > 6) hits.set(from, e = { at: B.time, sum: 0 });
+      const d = Math.min(Math.round(dmg), Math.ceil(t.spec.hp / 2) - e.sum);
+      if (d <= 0 || t.dead) return true;
+      e.sum += d; credit(t, from, d); t.hp -= d; t.lastHitBy = from; t.lastHitAt = B.time;
+      emit('hit', t, from, Object.assign({ face: 'top', part: 'hull' }, info, { kind: 'pen', dmg: d }));
+      if (t.hp <= 0) killed(t, from, false);
+      return true;
+    }
     const r = TK.front.coreHit(t, from, dmg);
     if (r) emit('hit', t, from, Object.assign({ face: 'top', part: 'hull' }, info, { kind: 'pen', dmg: r.dmg, core: r.shield ? 'shield' : 'hq' }));
     return true;
