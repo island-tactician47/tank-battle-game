@@ -55,13 +55,16 @@ TK.scoreboard = (function () {
   // 貢献度: 与ダメージ（敵1両を削り切って1）と功績値（占領・防衛・運搬・護衛・シールド割りなど。front.js）の合計 ×100
   const score = t => Math.round(((t.dealt || 0) + (t.merit || 0)) * 100);
   const kd = t => { const k = t.kills || 0, d = (t.sb || {}).deaths || 0; return d ? k / d : k; };
+  // 仲間の呼び名（NATO フォネティックコード）。3番目までは仲間、その後は 8人戦の AI
+  const CALL = ['アルファ', 'ブラボー', 'チャーリー', 'デルタ', 'エコー', 'フォックストロット', 'ゴルフ', 'ホテル', 'インディア', 'ジュリエット'];
+  const call = i => CALL[i] || 'AI';
   function nameOf(t) {
     if (t.vsName) return t.vsName;
     if (t.isPlayer) return 'あなた';
     if (t.crew && TK.campaign && TK.campaign.state) {
       const c = (TK.campaign.state().crew || []).find(c => c.uid === t.crew);
       if (c) return c.name;
-      if (/^fill\d/.test(t.crew)) return 'AI ' + (+t.crew.slice(4) + 1);
+      if (/^fill\d/.test(t.crew)) return call(+t.crew.slice(4) + 3);
     }
     return '';
   }
@@ -109,6 +112,8 @@ TK.scoreboard = (function () {
     return out;
   }
   const label = t => { const n = nameOf(t); return (n ? '<b>' + esc(n) + '</b> ' : '') + '<small>' + esc(t.spec.name) + '</small>'; };
+  // 表の中は、敵味方で高さがそろうように必ず2行（呼び名と車両名）
+  const cell = t => '<b>' + esc(nameOf(t) || 'AI') + '</b><small>' + esc(t.spec.name) + '</small>';
   function html(B) {
     const S = sides(B), all = [].concat(...S.map(s => s.rows));
     if (!all.length) return '';
@@ -118,10 +123,10 @@ TK.scoreboard = (function () {
     const table = s => {
       const rows = s.rows.slice().sort((a, b) => score(b) - score(a) || (b.kills || 0) - (a.kills || 0));
       return '<div class="sbSide"><h4 class="' + (s.cls || '') + '">' + s.label + '</h4><table class="sb"><tr><th>参加者</th><th>撃破</th><th>やられ</th><th>キルレ</th><th>貢献度</th></tr>' +
-        rows.map(t => '<tr class="' + (t.isPlayer ? 'me' : '') + '"><td>' + label(t) + '</td><td>' + (t.kills || 0) + '</td><td>' + ((t.sb || {}).deaths || 0) + '</td><td>' + kd(t).toFixed(2) + '</td><td class="pt"><span><i style="width:' + Math.round(Math.max(0, score(t)) / best * 100) + '%"></i></span>' + score(t) + '</td></tr>').join('') + '</table></div>';
+        rows.map(t => '<tr class="' + (t.isPlayer ? 'me' : '') + '"><td>' + cell(t) + '</td><td>' + (t.kills || 0) + '</td><td>' + ((t.sb || {}).deaths || 0) + '</td><td>' + kd(t).toFixed(2) + '</td><td class="pt"><span><i style="width:' + Math.round(Math.max(0, score(t)) / best * 100) + '%"></i></span>' + score(t) + '</td></tr>').join('') + '</table></div>';
     };
     return (medal ? '<div class="awards">' + medal + '</div>' : '') + '<div class="sbWrap">' + S.map(table).join('') + '</div>' +
       '<p class="sbNote">キルレ＝撃破÷やられた数（やられていなければ撃破数）　貢献度＝与ダメージ（敵1両を削り切って100）＋占領・防衛・運搬などの働き</p>';
   }
-  return { note, tick, pack, unpack, html, score, kd, awards, sides, AWARDS };
+  return { call, nameOf, note, tick, pack, unpack, html, score, kd, awards, sides, AWARDS };
 })();

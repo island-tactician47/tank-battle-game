@@ -62,6 +62,15 @@ TK.tactics = (function () {
     };
     // 性格の編成では、同じ車両は3両まで
     const count = {}, ids = comp.roles.map(role => { let id = one(role); for (let k = 0; P && k < 12 && count[id] >= 3; k++) id = one(role); count[id] = (count[id] || 0) + 1; return id; });
+    // 性格の無い編成は、4回に1回、同じ国の車両でそろえる（自走砲などの役はそのまま）
+    if (!P && rand() < 0.25) {
+      const all = plain.concat(L >= 300 ? (TK.siege.VET.ids.cold || []).map(id => TK.byId[id]) : []), nations = [...new Set(all.map(t => t.nation))].filter(n => TK.siege.NATION[n] && all.filter(t => t.nation === n).length >= 2);
+      if (nations.length) {
+        const n = pick(nations), own = all.filter(t => t.nation === n);
+        ids.forEach((id, i) => { if (comp.roles[i] === 'tank' || comp.roles[i] === 'heavy') ids[i] = pick(own).id; });
+        return { name: TK.siege.NATION[n] + '統一', plays: comp.plays, ids, persona };
+      }
+    }
     return { name: comp.name, plays: comp.plays, ids, persona };
   }
 

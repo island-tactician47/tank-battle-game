@@ -72,6 +72,27 @@ TK.heli = (function () {
       if (++s.rkN >= 6) { s.rkN = 0; s.rk = 8 + rand() * 4; } else s.rk = 0.16;
     }
   }
+  // 人が乗るヘリ: 前後で速さ、左右で向き。撃っている間は機関銃、装填が済んでいればロケット弾を6発
+  function pilot(t, dt, B, rand, emit) {
+    const H = TK.world.HALF - 15, inp = t.input, s = t.fly || (t.fly = { mg: 0, rk: 0, rkN: 0 });
+    const turn = -clamp(inp.steer || 0, -1, 1) * TURN, want = clamp(inp.throttle || 0, -0.35, 1) * SPEED;
+    t.heading = wrap(t.heading + turn * dt);
+    t.bank = (t.bank || 0) + (-turn * 0.25 - (t.bank || 0)) * Math.min(1, dt * 3);
+    t.v += clamp(want - t.v, -12 * dt, 12 * dt);
+    const x = t.pos.x, z = t.pos.z;
+    t.pos.x = clamp(x + Math.sin(t.heading) * t.v * dt, -H, H); t.pos.z = clamp(z + Math.cos(t.heading) * t.v * dt, -H, H);
+    t.moved = t.v * dt;
+    orient(t);
+    t.reload = Math.max(0, t.reload - dt); s.mg -= dt; s.rk -= dt;
+    const fire = inp.fire; inp.fire = false;
+    if (B.state !== 'fight') return;
+    const at = { pos: inp.aim, p: { deck: 0 }, heading: 0, v: 0 };
+    if (t.reload <= 0 && fire) { s.rkN = 6; t.reload = t.spec.reload; t.safeUntil = t.fresh = 0; }
+    if (s.rkN > 0 && s.rk <= 0) { const m = shot(t, at, B, rand, 80, false, 0.05, ROCKET); emit('subFire', t, m.pos, m.dir); s.rkN--; s.rk = 0.14; }
+    if (fire) s.mgOn = 0.25;
+    s.mgOn -= dt;
+    if (s.mgOn > 0 && s.mg <= 0) { const m = shot(t, at, B, rand, 220, true, 0.025, MG); emit('subFire', t, m.pos, m.dir); s.mg = 0.1; }
+  }
   // やられたヘリは回りながら落ちて、地面に残る
   function fall(t, dt) {
     if (t.grounded) return;
@@ -85,5 +106,5 @@ TK.heli = (function () {
     if (t.pos.y <= ground) { t.pos.y = ground; t.grounded = true; t.v = 0; t.bank = 0.35; }
     t.quat.setFromEuler(_e.set(0.15, t.heading, t.bank));
   }
-  return { ALT, orient, ai, fall };
+  return { ALT, orient, ai, pilot, fall };
 })();

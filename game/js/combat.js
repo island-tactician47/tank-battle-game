@@ -122,7 +122,8 @@ TK.combat = (function () {
     t.turretOff = turretOff;
     emit('kill', t, from);
     // 通信の協力: 人の戦車は残機を使って復活する（残機は全員で共有。無い時にやられたら失敗）
-    if (B.endless && (t.team === 0 || B.versus && !t.hq)) { t.down = B.reviveSec || REVIVE_SEC; if (t.human) emit('objective', (t.vsName || t.spec.name) + ' がやられた　まもなく復活'); }
+    if (B.endless && t.team === 0 && !B.versus && TK.front.noRevive()) { if (t.human) emit('objective', (t.vsName || t.spec.name) + ' がやられた　復活はもう残っていない'); }
+    else if (B.endless && (t.team === 0 || B.versus && !t.hq)) { t.down = B.reviveSec || REVIVE_SEC; if (t.human) emit('objective', (t.vsName || t.spec.name) + ' がやられた　まもなく復活'); }
     else if (B.lives != null && t.human && t.team === 0) {
       if (B.lives > 0) { B.lives--; t.down = REVIVE_SEC; emit('objective', (t.vsName || t.spec.name) + ' がやられた　残機 ' + B.lives); }
       else B.outOfLives = true;
@@ -1217,6 +1218,7 @@ TK.combat = (function () {
     for (const t of B.tanks) {
       if (t.spec.fly) {                                       // ヘリは飛ぶ動きと撃ち方が別（enemy/heli.js）
         if (t.dead) TK.heli.fall(t, dt);
+        else if (t.isPlayer || t.human) TK.heli.pilot(t, dt, B, rand, emit);
         else if (!t.dorm) TK.heli.ai(t, dt, B, rand, emit);
         continue;
       }

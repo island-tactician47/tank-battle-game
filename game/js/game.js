@@ -156,7 +156,7 @@ TK.game = (function () {
       const face = { front: '正面', side: '側面', rear: '背面', top: '上面' }[r.face];
       const word = { pen: '貫通！', partial: '浅い', bounce: '跳弾' }[r.kind];
       if (r.core) { if (from.isPlayer) say(r.core === 'shield' ? 'シールド −' + r.dmg : r.dmg ? '司令部に −' + r.dmg : '司令部はまだ撃てない', r.core === 'shield' ? 'partial' : 'pen'); return; }
-      if (from.isPlayer && t.team !== from.team) { t.shotAt = B.time; say(word + ' ' + face + ' −' + r.dmg, r.kind); if (r.cut) feed('★ ' + t.spec.name + ' の履帯を切った', 'good'); }
+      if (from.isPlayer && t.team !== from.team) { TK.juice.hit(r.kind); t.shotAt = B.time; say(word + ' ' + face + ' −' + r.dmg, r.kind); if (r.cut) feed('★ ' + t.spec.name + ' の履帯を切った', 'good'); }
       else if (from.isPlayer && t !== from) say('味方を爆風に巻き込んだ −' + r.dmg, 'bounce');
       if (t.isPlayer && !r.ram) {
         const f0 = salvoHit.from, same = !!f0 && (f0 === from || !f0.nid && !from.nid && f0.spec.name === from.spec.name) && B.time - salvoHit.at < 2;               // 斉射の連続した被弾は合計で出す
@@ -182,8 +182,12 @@ TK.game = (function () {
       A.heavy(Math.max(0.35, vol(at)));
     };
     B.on.artyBoom = a => { if (a.nuke) return nukeBlast(a); TK.foeView.boom(FX, a); const v = Math.max(0.3, vol(TK.foeView.point(a))); if (a.salvo) A.thud(v); else A.boom(v); if (TK.foeView.big(a)) { A.boom(v); shake = Math.max(shake, 0.5 * v); } };
+    killedBy = ''; TK.juice.reset();
     B.on.kill = (t, from) => {
+      if (t.isPlayer && from && from.spec) { const n = from === t ? '' : TK.scoreboard.nameOf(from); killedBy = from === t ? '自分の爆風で' : (n ? n + '（' + from.spec.name + '）' : from.spec.name) + ' に'; }
       FX.explode(t.pos.clone()); A.boom(t.isPlayer ? 1 : vol(t.pos));
+      if (t.isPlayer) TK.juice.died();
+      else if (from.isPlayer && t.team !== from.team && TK.juice.kill(t.spec.name, B.time)) shake = Math.max(shake, 0.35);
       const v = views.get(t);
       if (v) {
         for (const m of v.meshes) m.material = wreck;
@@ -278,7 +282,7 @@ TK.game = (function () {
   }
   let bannerT = 0, missionT = 0, nextTip = '';
   // 負けた理由（任務ごと）
-  const REASON = { knockout: '敵が先に40両を撃破した（ノックアウト）', kills: '時間切れ。撃破数で負けた', core: '時間切れ。司令部に与えたダメージが少なかった', coreko: '味方の司令部の耐久を削り切られた（ノックアウト）', carried: '敵がビーコンを運び込んだ', depth: '時間切れ。敵より深く運べなかった', zones: '敵が地点の過半数を持ち続けた', points: '時間切れ。得点で負けた', overrun: '中央の拠点が占拠された', lives: '残機がなくなった（3回やられた）', idle: '自分の砲弾が1発も当たっていない', lead: '隊長車がやられ、隊は撤退した', captured: '拠点を奪われた', absent: '拠点を守り切れなかった（拠点にいた時間が足りない）', convoy: 'トラックを2台失った', engineers: '工兵のトラックを失い、橋を落とせなかった', breach: '陣地を突破された', late: '時間切れ', surrounded: '退路を断たれ、包囲された', net: 'ホストとの通信が切れた' };
+  const REASON = { wiped: '復活を使い切って、隊が全滅した', knockout: '敵が先に40両を撃破した（ノックアウト）', kills: '時間切れ。撃破数で負けた', core: '時間切れ。司令部に与えたダメージが少なかった', coreko: '味方の司令部の耐久を削り切られた（ノックアウト）', carried: '敵がビーコンを運び込んだ', depth: '時間切れ。敵より深く運べなかった', zones: '敵が地点の過半数を持ち続けた', points: '時間切れ。得点で負けた', overrun: '中央の拠点が占拠された', lives: '残機がなくなった（3回やられた）', idle: '自分の砲弾が1発も当たっていない', lead: '隊長車がやられ、隊は撤退した', captured: '拠点を奪われた', absent: '拠点を守り切れなかった（拠点にいた時間が足りない）', convoy: 'トラックを2台失った', engineers: '工兵のトラックを失い、橋を落とせなかった', breach: '陣地を突破された', late: '時間切れ', surrounded: '退路を断たれ、包囲された', net: 'ホストとの通信が切れた' };
   function banner(text, sec) { $('banner').textContent = text; $('banner').classList.add('show'); bannerT = sec; }
 
   // ------------------------------------------------ 開始と終了
@@ -358,6 +362,7 @@ TK.game = (function () {
     $('againBtn').textContent = net ? (net.role === 'host' && net.from ? { campaign: 'キャンペーンへ', siege: camp && camp.siege && camp.siege.front ? '8人戦の画面へ' : '迎撃戦の画面へ', history: '史実モードへ', sandbox: 'サンドボックスへ' }[net.from] : '部屋へ戻る') : camp ? (camp.history ? '史実モードへ' : camp.siege ? (camp.siege.front ? '8人戦の画面へ' : '迎撃戦の画面へ') : 'キャンペーンへ') : 'もう一度';
     C.lock();
   }
+  let killedBy = '';                        // 自分を倒した相手（観戦の帯に出す）
   const isGuest = () => !!net && net.role === 'guest';
   // 迎撃戦: 勝敗が決まった後、結果が出る前に抜けても、その勝敗を数える
   function keepResult() {
@@ -405,6 +410,7 @@ TK.game = (function () {
     // 撃破されたときは、何にやられたかを結果にも出す
     const P = B.player, by = P && P.dead && (P.ownBlast || P.lastHitBy);
     if (by && by.spec) $('resText').insertAdjacentHTML('afterbegin', (by === P ? '自分の爆風に巻き込まれて' : P.ownBlast ? by.spec.name + ' の爆風に巻き込まれて' : P.ramHit !== undefined && P.ramHit === P.lastHitAt ? by.spec.name + ' に轢かれて' : by.spec.name + (by.spec.blast ? 'に巻き込まれて' : (by.spec.arty ? ' の砲撃' : ' の弾') + 'で')) + '撃破された<br>');
+    $('rematchBtn').hidden = !(!net && camp && camp.siege && camp.siege.front && TK.front.duel(camp.siege.front));
     $('resBoard').innerHTML = TK.scoreboard.html(B);           // 参加者ごとの撃破・キルレ・貢献度と表彰（scoreboard.js）
     C.unlock();
     $('result').hidden = false;
@@ -769,7 +775,7 @@ TK.game = (function () {
       cr.left = (v.x * 0.5 + 0.5) * innerWidth + 'px'; cr.top = (-v.y * 0.5 + 0.5) * innerHeight + 'px';
     } else cr.left = cr.top = '';
     $('spectate').hidden = !(p.dead && B.state === 'fight');
-    if (p.dead) { const text = p.down > 0 ? 'やられた。復活まで ' + Math.ceil(p.down) + ' 秒' : '撃破された。味方の戦いを観戦中', n = $('spectate').firstChild; if (n.textContent !== text) n.textContent = text; }
+    if (p.dead) { const text = killedBy + (p.down > 0 ? 'やられた。復活まで ' + Math.ceil(p.down) + ' 秒' : '撃破された。味方の戦いを観戦中'), n = $('spectate').firstChild; if (n.textContent !== text) n.textContent = text; }
     if (p.dead) C.unlock();                                    // 観戦中はメニューのボタンを押せるように
     document.body.classList.toggle('dead', p.dead);
     document.body.classList.toggle('scoped', C.state.scope && !p.dead && !p.spec.arty);
@@ -886,7 +892,9 @@ TK.game = (function () {
     const stage = camp && camp.campaign ? camp.campaign.stage : -1, S = stage >= 0 ? TK.CAMPAIGN.STAGES[stage] : null;
     const boss = S && (S.mission === 'yamato' || S.mission === 'dora') || B.tanks.some(t => !t.dead && t.spec.foe === 'boss');
     const era = S ? S.era : B.player && B.player.spec.era;
-    const scene = boss ? 'boss' : camp && camp.siege ? 'siege' : camp && camp.history ? 'history' : era === 'cold' || era === 'modern' ? era : 'ww2';
+    // 迎撃戦・8対8・サンドボックスは明るい長い曲（防衛線・侵攻戦は今までの曲、史実モードはそのまま）
+    const front = camp && camp.siege && camp.siege.front, bright = camp ? !!camp.siege && (!front || TK.front.duel(front)) : !net || net.from === 'sandbox';
+    const scene = boss ? 'boss' : bright ? 'bright' : camp && camp.siege ? 'siege' : camp && camp.history ? 'history' : era === 'cold' || era === 'modern' ? era : 'ww2';
     const list = Object.keys(TK.SONGS).filter(k => k === scene || k.startsWith(scene + '_'));
     if (S) return list[stage % list.length];
     if (camp && camp.history) return list[[...String(camp.history.battle)].reduce((n, c) => n + c.charCodeAt(0), 0) % list.length];
@@ -942,6 +950,7 @@ TK.game = (function () {
     cancelNet: () => { netWaiting++; }, keep: () => { if (net) keepResult(); },      // keep: 次の出撃が届く前に、決着した戦いの記録を残す
     // メニューの大きいボタン
     go() { TK.campaignUI.open(); },
+    rematch() { keepResult(); const s = camp.siege; $('result').hidden = true; start(TK.siege.frontOpt(s.front, s.fixed ? s.gauge : undefined)); },
     again() { keepResult(); if (net) toMenu(); else if (camp && campDone) toMenu(); else start(camp && camp.siege && camp.siege.front ? TK.siege.frontOpt(camp.siege.front, camp.siege.fixed ? camp.siege.gauge : undefined) : camp && camp.siege ? TK.siege.battleOpt(camp.siege.fixed ? { level: camp.siege.gauge } : undefined) : camp || undefined); },      // 迎撃戦のやり直しは負けに数えて編成も引き直す
     profile(open) { if (open) $('profBody').innerHTML = TK.profile.view(); $('profBox').hidden = !open; if (open && TK.playlog) TK.playlog.view(); },
     volume(open) {

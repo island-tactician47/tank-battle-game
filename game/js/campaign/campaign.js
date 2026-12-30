@@ -123,7 +123,7 @@ TK.campaign = (function () {
 
   // ---- 出撃: 戦闘の設定を作る。乗る車両のない仲間は留守番
   // 癖の強い車両（ミサイル・火炎・爆風）は AI に乗せない。前の保存で乗っている仲間は留守番
-  const aiCanRide = id => { const t = TK.byId[id]; return !!t && !(t.atgm || t.msl || t.flameAlt || t.jet); };
+  const aiCanRide = id => { const t = TK.byId[id]; return !!t && !(t.atgm || t.msl || t.flameAlt || t.jet || t.fly); };
   // 8人戦の追加の枠: ヘリは出られない
   const extraCanRide = id => aiCanRide(id) && !TK.byId[id].fly;
   // 8人戦の8両: 自分・仲間3人・追加の4枠。売った車両や重なった車両の枠は空にする
@@ -131,7 +131,7 @@ TK.campaign = (function () {
     const st = state(), seen = new Set([st.player].concat(st.crew.map(c => c.tank)));
     const extra = [0, 1, 2, 3].map(i => { const u = (st.extra || [])[i], g = u && tankOf(u); if (!g || seen.has(u) || !extraCanRide(g.id)) return null; seen.add(u); return u; });
     return D.CREW.map(m => { const c = st.crew.find(c => c.name === m.name); return { who: c ? c.uid : null, label: m.name, g: c && c.tank && tankOf(c.tank) && aiCanRide(tankOf(c.tank).id) ? tankOf(c.tank) : null }; })
-      .concat(extra.map((u, i) => ({ who: 'x' + i, label: 'AI ' + (i + 4), g: u ? tankOf(u) : null })));
+      .concat(extra.map((u, i) => ({ who: 'x' + i, label: TK.scoreboard.call(i + 3), g: u ? tankOf(u) : null })));
   }
   // 空いている枠は、余っている強い車両で埋める（自走砲は1両まで。画面で自由に変えられる）
   function fillEight() {

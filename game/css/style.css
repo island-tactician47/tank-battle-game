@@ -285,8 +285,21 @@ body.playing #menuSound{display:none}
 #resBoard .sb th{font-weight:600;color:rgba(255,255,255,.6);text-align:right;padding:2px 4px;border-bottom:1px solid rgba(255,255,255,.2)}
 #resBoard .sb th:first-child,#resBoard .sb td:first-child{text-align:left}
 #resBoard .sb td{text-align:right;padding:2px 4px;white-space:nowrap;border-bottom:1px solid rgba(255,255,255,.07)}
-#resBoard .sb td:first-child{white-space:normal}
+#resBoard .sb td:first-child{max-width:0;width:44%;overflow:hidden;text-overflow:ellipsis}#resBoard .sb td:first-child b,#resBoard .sb td:first-child small{display:block;overflow:hidden;text-overflow:ellipsis}
+#resBoard .sb th{white-space:nowrap}
 #resBoard .sb tr.me td{background:rgba(120,200,255,.16)}
 #resBoard .sb td.pt span{display:inline-block;width:40px;height:5px;margin-right:5px;vertical-align:middle;background:rgba(255,255,255,.12);border-radius:3px;overflow:hidden}
 #resBoard .sb td.pt i{display:block;height:100%;background:linear-gradient(90deg,#e8b53a,#ffe08a)}
 #resBoard .sbNote{margin:6px 0 0;font-size:11px;color:rgba(255,255,255,.55)}
+/* 演出（js/juice.js） */
+#juice{position:fixed;inset:0;pointer-events:none;z-index:6;overflow:hidden}
+#juice .jHit{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:40px;font-weight:700;color:#fff;text-shadow:0 0 6px #000;animation:jPop .28s ease-out}
+#juice .jHit.pen{color:#ff5a3c;font-size:52px}#juice .jHit.bounce{color:#b9c2cc;font-size:30px}
+#juice .jKill{position:absolute;left:50%;top:58%;transform:translate(-50%,0);text-align:center;white-space:nowrap;animation:jIn 1.8s ease-out forwards}
+#juice .jKill b{display:block;font-size:30px;color:#ffd24a;text-shadow:0 0 10px #c2410c,0 2px 2px #000}
+#juice .jKill span{display:inline-block;padding:4px 18px;font-size:17px;font-weight:700;color:#fff;background:linear-gradient(90deg,transparent,rgba(190,40,25,.85),transparent)}
+#juice .jFlash{position:absolute;inset:0;box-shadow:inset 0 0 90px 20px rgba(255,190,60,.55);animation:jOut .35s ease-out forwards}
+@keyframes jPop{from{transform:translate(-50%,-50%) scale(1.9);opacity:.3}to{transform:translate(-50%,-50%) scale(1);opacity:1}}
+@keyframes jIn{0%{transform:translate(-50%,0) scale(1.6);opacity:0}12%{transform:translate(-50%,0) scale(1);opacity:1}80%{opacity:1}100%{opacity:0}}
+@keyframes jOut{from{opacity:1}to{opacity:0}}
+.netInfo{font-size:12px;line-height:1.6;margin:4px 0 6px;padding:6px 10px;background:rgba(255,255,255,.08);border-radius:6px}

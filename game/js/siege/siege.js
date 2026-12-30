@@ -71,15 +71,15 @@ TK.siege = (function () {
   // 1波の敵は少しずつ出る（batch 両ずつ every 秒ごと。全部倒せばすぐ次）。lo・hi は車両の強さの範囲がゲージで上がる幅
 
   // ---- 限定車両: 敵専用の装輪戦車と自走砲。勲章と交換する（資金では買えない・売れない）
-  const COST = { wheeled: { ww2: 30, cold: 45, modern: 60 } };      // 自走砲の勲章は戦力の順（stock.js の price）
-  const limited = () => TK.FOE_TANKS.filter(t => t.foe === 'wheeled' || t.foe === 'spg');
+  const COST = { wheeled: { ww2: 30, cold: 45, modern: 60 }, heli: { cold: 80, modern: 120 } };      // ヘリは試験的（2026-12-30）。自分だけが乗れる      // 自走砲の勲章は戦力の順（stock.js の price）
+  const limited = () => TK.FOE_TANKS.filter(t => t.foe === 'wheeled' || t.foe === 'spg' || t.foe === 'heli');
   const price = id => { const t = TK.byId[id]; return t && COST[t.foe] ? COST[t.foe][t.era] : TK.stock ? TK.stock.price(id) : undefined; };
   // 勲章ショップに並ぶもの全部: 前からの限定車両と、在庫から入れた車両
   const medalShop = () => limited().concat(TK.stock ? TK.stock.medalList() : []);
 
   // 交換できるのは、キャンペーンでその車両が敵に出る面をクリアしてから
   const needs = id => D.STAGES.findIndex(s => s.foes.includes(id)) + 1;      // 面の番号（1から）
-  const released = id => (TK.stock && TK.stock.isStock(id)) || (needs(id) > 0 && K.state().cleared >= needs(id));   // 在庫の車両は条件なし
+  const released = id => TK.byId[id].foe === 'heli' || (TK.stock && TK.stock.isStock(id)) || (needs(id) > 0 && K.state().cleared >= needs(id));   // 在庫の車両は条件なし
 
   const gauge = () => K.state().gauge;
   const medals = () => K.state().medals;
@@ -172,7 +172,7 @@ TK.siege = (function () {
   // いまの段階と、その3つ下までの組み合わせから引く（低い段階の組は出なくなっていく）
   const pool = (t, stage, g) => { const list = Object.keys(COMPS).filter(k => COMPS[k].tier <= t && (COMPS[k].keep || COMPS[k].tier >= t - 3) && (!COMPS[k].ok || COMPS[k].ok(stage, g))); return list.length ? list : ['tank']; };
 
-  // 敵の時代の割合（自分の戦車に関係なく、ゲージで決める）。[ゲージ, 第二次大戦, 冷戦, 現代]
+  // 敵の時代の割合。[ゲージ, 第二次大戦, 冷戦, 現代]
   const MIX = [[0, 1, 0, 0], [50, 0.8, 0.2, 0], [100, 0.5, 0.5, 0], [150, 0.2, 0.7, 0.1], [200, 0, 0.6, 0.4], [250, 0, 0.4, 0.6], [300, 0, 0.2, 0.8], [350, 0, 0, 1], [400, 0, 0, 1]];
   const MAUS = 0.05;                                       // 冷戦を引いた1両がマウスになる割合
   const ERA_LIST = ['ww2', 'cold', 'modern'];
@@ -184,8 +184,40 @@ TK.siege = (function () {
   function drawEra(g, rand) { const m = mixAt(g); let r = rand(); for (let i = 0; i < 3; i++) if ((r -= m[i]) < 0) return ERA_LIST[i]; return ERA_LIST[m[2] > 0 ? 2 : m[1] > 0 ? 1 : 0]; }
 
   // 防衛線・侵攻戦の戦車1両（その難易度の時代と強さ）
+  // ---- 敵の特色（2026-12-30）: 終盤は、現代戦車並みに強化した冷戦・WW2の車両（○○改）が時々混じる
+  const VET = { ids: {}, chance: 0.15, from: 300 };
+  (() => {
+    const ok = t => !t.proto && !t.stock && !t.hist && !t.arty && !t.fly && !t.fixed && !t.rapid && t.id !== 'maus' && !t.subs;
+    const byPower = e => TK.TANKS.filter(t => t.era === e && ok(t)).sort((a, b) => D.power(b) - D.power(a));
+    const mod = byPower('modern'), ref = mod[Math.floor(mod.length / 2)];
+    if (!ref) return;
+    for (const era of ['cold', 'ww2']) VET.ids[era] = byPower(era).slice(0, 8).map(b => {
+      const id = b.id + '_v', plates = {};
+      for (const part of ['hull', 'turret']) {
+        const i = part === 'hull' ? 0 : 3, k = Math.max(1, ref.armor[i] * 0.85 / Math.max(1, b.armor[i]));      // 盛るのは正面装甲
+        plates[part] = Object.assign({}, b.plates[part], { front: Object.assign({}, b.plates[part].front, { mm: Math.round(b.plates[part].front.mm * k) }) });
+      }
+      const more = key => Math.max(b[key], ref[key] * 0.9);
+      TK.byId[id] = Object.assign({}, b, { id, name: b.name + '改', model: b.model || b.id, plates,
+        armor: b.armor.map((v, i) => i === 0 || i === 3 ? Math.max(v, Math.round(ref.armor[i] * 0.85)) : v),
+        hp: Math.round(Math.max(b.hp, ref.hp)), pen: Math.round(more('pen')), dmg: Math.round(more('dmg')), reload: Math.min(b.reload, ref.reload * 1.1),
+        shell: Math.round(more('shell')), rico: ref.rico, speed: more('speed'), speedRoad: more('speedRoad'), turn: more('turn'), accel: more('accel') });
+      if (TK.SPECS && TK.SPECS[b.id]) TK.SPECS[id] = TK.SPECS[b.id];
+      return id;
+    });
+  })();
+  // ゲージ g の戦いで、時々「改」を1両。引かなければ null
+  function veteran(g, rand) {
+    if (g < VET.from || rand() >= VET.chance) return null;
+    const list = VET.ids[rand() < 0.7 ? 'cold' : 'ww2'];
+    return list && list.length ? list[Math.floor(rand() * list.length)] : null;
+  }
+  // 敵の編成を同じ国でそろえるときの呼び名
+  const NATION = { jp: '日本', us: 'アメリカ', su: 'ソ連', de: 'ドイツ', uk: 'イギリス', fr: 'フランス' };
   function tankFor(g, rand) {
-    const e = drawEra(g, rand), list = TK.TANKS.filter(t => t.era === e && t.id !== 'maus' && !t.proto && !t.stock && !t.hist).sort((a, b) => D.power(a) - D.power(b));
+    const e = drawEra(g, rand), v = e === 'modern' ? veteran(g, rand) : null;
+    if (v) return v;
+    const list = TK.TANKS.filter(t => t.era === e && t.id !== 'maus' && !t.proto && !t.stock && !t.hist).sort((a, b) => D.power(a) - D.power(b));
     if (e === 'cold' && rand() < MAUS) return 'maus';
     const lo = Math.floor((0.05 + TUNE.lo * Math.min(1, g / 250)) * (list.length - 1)), hi = Math.ceil((0.45 + 0.55 * Math.min(1, g / GAUGE.max)) * (list.length - 1));
     return list[lo + Math.floor(rand() * (hi - lo + 1))].id;
@@ -464,6 +496,6 @@ TK.siege = (function () {
     if (!g || !spent(g)) return 'リセットする強化がありません';
     st.medals += resetBack(g); delete g.mod; K.save(); return true;
   }
-  return { FRONT_LEVELS, frontWon, streak, FRONT_MAX, fillLevel, bossStats, tankFor, front, frontOpt, DOWN, downGain, lower, RATE, exchange, exchangeOpen, BOSS, bossStats, claim, catchBase, LEVELS, won, ammoMax, spent, refund, resetBack, resetMods, needs, released, GAUGE, UPGRADES, BREAK_AT, pct, LEVEL_LIMIT, maxOf, move, costOf, priceOf, STAGES, COMPS, TIER_NAME, limited, medalShop, price, gauge, medals, tier, tierCap, trade, level, upgrade, makeWaves, mixAt, settle, battleOpt, begin, finish };
+  return { veteran, VET, NATION, FRONT_LEVELS, frontWon, streak, FRONT_MAX, fillLevel, bossStats, tankFor, front, frontOpt, DOWN, downGain, lower, RATE, exchange, exchangeOpen, BOSS, bossStats, claim, catchBase, LEVELS, won, ammoMax, spent, refund, resetBack, resetMods, needs, released, GAUGE, UPGRADES, BREAK_AT, pct, LEVEL_LIMIT, maxOf, move, costOf, priceOf, STAGES, COMPS, TIER_NAME, limited, medalShop, price, gauge, medals, tier, tierCap, trade, level, upgrade, makeWaves, mixAt, settle, battleOpt, begin, finish };
 })();
 

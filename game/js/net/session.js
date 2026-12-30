@@ -66,6 +66,8 @@ TK.net.session = (function () {
   // 防衛線・侵攻戦に連れて行く自分の仲間（3両まで）
   const cleanAI = list => (Array.isArray(list) ? list : []).slice(0, 3).filter(a => a && Object.prototype.hasOwnProperty.call(TK.byId, a.id) && a.id !== 'hq' && TK.campaign.aiCanRide(a.id) && !['fly', 'boomer', 'fixed', 'naval', 'rail'].some(k => TK.byId[a.id][k]))
     .map(a => ({ id: a.id, mod: cleanMod(a.mod), camo: cleanCamo(a.camo), level: Math.max(1, Math.min(TK.CAMPAIGN.MAX_LEVEL || 30, Math.floor(Number(a.level)) || 1)) }));
+  // 進み具合は数だけを受ける
+  const cleanInfo = i => { const n = v => Math.max(0, Math.floor(Number(v)) || 0), f = i.f || {}; return { c: n(i.c), g: n(i.g), b: n(i.b), w: n(i.w), k: n(i.k), n: n(i.n), f: { hold: n(f.hold), assault: n(f.assault), zone: n(f.zone) } }; };
   function hostMsg(m) {
     const p = S.players.find(x => x.peer === m.from);
     if (m.type === 'hello' && !p && !S.inGame && !S.preparing && S.players.length < MAX_PLAYERS) {
@@ -74,7 +76,7 @@ TK.net.session = (function () {
       lobby();
     } else if (m.type === 'hello' && p) lobby();
     else if (m.type === 'hello' && (S.inGame || S.preparing)) S.link.send({ type: 'busy' }, m.from);
-    else if (m.type === 'pick' && p) { if (TK.byId[m.tank]) Object.assign(p, { tank: m.tank, mod: cleanMod(m.mod), camo: cleanCamo(m.camo), ai: cleanAI(m.ai) }); if (m.team === 0 || m.team === 1) p.team = m.team; if (typeof m.ready === 'boolean') p.ready = m.ready; lobby(); }
+    else if (m.type === 'pick' && p) { if (TK.byId[m.tank]) Object.assign(p, { tank: m.tank, mod: cleanMod(m.mod), camo: cleanCamo(m.camo), ai: cleanAI(m.ai) }); if (m.info) p.info = cleanInfo(m.info); if (m.team === 0 || m.team === 1) p.team = m.team; if (typeof m.ready === 'boolean') p.ready = m.ready; lobby(); }
     else if (m.type === 'bye' && p) { S.players.splice(S.players.indexOf(p), 1); if (S.inGame) lost(m.from); else lobby(); }
     // 'in' は今の戦いのものだけ受ける: 前の戦いの入力は番号が大きく、残すと新しい入力が全部古い扱いになる
     else if (m.type === 'in' && S.inGame && m.n === round) { const r = remote[m.from]; if (r && !(m.q <= r.q)) { r.f = m.f; r.q = m.q; r.at = clock; if (m.f[5]) r.fire = true; } }

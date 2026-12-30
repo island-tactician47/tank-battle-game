@@ -10,6 +10,7 @@ TK.missionView = (function () {
     for (let i = 0; i < p.count; i++) p.setY(i, W.height(x + p.getX(i), z + p.getZ(i)) + lift);
     return geo;
   }
+  let holdMarks = null;
   function ring(x, z, r, color) {
     const mat = o => new THREE.MeshBasicMaterial({ color: lin(color), transparent: true, opacity: o, depthWrite: false, fog: false });
     const g = new THREE.Mesh(drape(new THREE.RingGeometry(r - 0.8, r, 96).rotateX(-Math.PI / 2), x, z, 0.35), mat(0.75));
@@ -139,7 +140,7 @@ TK.missionView = (function () {
       return d;
     });
     if (M.kind === 'beacon') { M.goals.forEach((g, i) => { const c = i ? 0xff5540 : 0x49b6ff; ring(g.x, g.z, g.r, c); flag(g.x, g.z, c); }); mark = beaconMesh(); }
-    if (M.kind === 'hold') { ring(M.zone.x, M.zone.z, M.zone.r, 0xe8b53a); flags.push(flag(0, 0, 0xe8b53a)); }
+    if (M.kind === 'hold') holdMarks = [0, M.back].map(z => { const n = group.children.length; ring(0, z, M.zone.r, 0xe8b53a); flags.push(flag(0, z, 0xe8b53a)); return group.children.slice(n); });
     if (M.kind === 'withdraw') ring(M.exit.x, M.exit.z, M.exit.r, 0x6fe35a);
     if (M.kind === 'escort') {
       ring(TK.world.pathX(178), 178, 16, 0x6fe35a);                            // 到着地点
@@ -174,6 +175,7 @@ TK.missionView = (function () {
       for (const m of mark.userData.mat) m.color.copy(col);
     }
     if (M.kind === 'assault' && M.hqs) M.hqs.forEach((t, i) => { if (domes[i]) domes[i].visible = !t.dead && i >= M.done + 2; });
+    if (M.kind === 'hold' && holdMarks) holdMarks.forEach((list, i) => list.forEach(o => { o.visible = i === (M.done ? 1 : 0); }));
     if (M.kind === 'zone') M.points.forEach((p, i) => {
       if (!marks[i]) return;
       const tone = team => lin(team === 0 ? 0x49b6ff : team === 1 ? 0xff5540 : 0xdddddd), [line, fill, cloth] = marks[i];

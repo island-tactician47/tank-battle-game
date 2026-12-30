@@ -67,7 +67,15 @@ TK.netUI = (function () {
   // 部屋へ知らせる自分の戦車（勲章の強化と迷彩も一緒に）
   // 防衛線・侵攻戦に連れて行く仲間
   const myAI = () => TK.campaign.team().map(c => { const g = TK.campaign.tankOf(c.tank); return { id: g.id, mod: g.mod || null, camo: g.camo || null, level: TK.campaign.level(c) }; });
-  const loadout = id => ({ tank: id, mod: best(id).mod || null, camo: camoOf(id) || null, ai: myAI() });
+  const loadout = id => ({ tank: id, mod: best(id).mod || null, camo: camoOf(id) || null, ai: myAI(), info: myInfo() });
+  // 部屋の画面で見せる、自分の進み具合
+  const myInfo = () => { const s = TK.campaign.state(); return { c: s.cleared, g: s.gauge, f: s.fronts || {}, b: s.stats.battles, w: s.stats.wins, k: s.stats.kills, n: s.garage.length }; };
+  let seen = '';                                                   // 詳細を開いている参加者
+  function detail(p) {
+    const i = p.info, f = i && i.f || {}, n = v => Math.floor(Number(v)) || 0;
+    if (!i) return '<div class="netInfo dim">進み具合はまだ届いていません</div>';
+    return '<div class="netInfo">シナリオ ' + n(i.c) + '／' + TK.CAMPAIGN.STAGES.length + '面クリア　車両 ' + n(i.n) + '両<br>戦闘 ' + n(i.b) + '回・勝ち ' + n(i.w) + '回・撃破 ' + n(i.k) + '両<br>達人ゲージ　迎撃戦 ' + n(i.g) + '・防衛線 ' + n(f.hold) + '・侵攻戦 ' + n(f.assault) + '・8対8 ' + n(f.zone) + '</div>';
+  }
   let sent = '';
   // 部屋にいる間の車庫の変化（売った・強化した・塗った）を知らせる。店にいる間に出撃されても古いままにならない
   function sync() {
@@ -122,12 +130,13 @@ TK.netUI = (function () {
       h += '<h4>AIの強さ</h4>' + chips('diff', [['easy', 'やさしい'], ['normal', 'ふつう'], ['hard', 'むずかしい']], st.difficulty, host);
       h += '<p class="dim">「' + (st.fill ? 'AIの仲間も出撃する' : '人だけで戦う') + '」の設定は、対戦では人の足りない枠を AI 戦車で埋めるかどうかになります。</p>';
     }
+    if (!host && !vs && st.picked) { const c = COOP.find(x => x[0] === st.picked); if (c) h += '<p class="cNote">部屋主は「' + c[1] + '」を選んでいます。</p>'; }
     h += '<h4>参加者（' + S.players.length + '／' + N.MAX_PLAYERS + '人）</h4><ul class="team netPlayers">';
     for (const p of S.players) {
       const mine = p.peer === S.me, t = TK.byId[p.tank];
-      h += '<li><b>' + esc(p.name) + '</b>' + (p === S.players[0] ? '（ホスト）' : '') + (mine ? '（あなた）' : '') + (p === S.players[0] ? '' : p.ready ? '　<b class="netReady">✔準備完了</b>' : '　<span class="dim">準備中</span>') + '　' +
+      h += '<li><button data-act="seen" data-v="' + esc(p.peer) + '">' + esc(p.name) + (seen === p.peer ? ' ▲' : ' ▼') + '</button>' + (p === S.players[0] ? '（ホスト）' : '') + (mine ? '（あなた）' : '') + (p === S.players[0] ? '' : p.ready ? '　<b class="netReady">✔準備完了</b>' : '　<span class="dim">準備中</span>') + '　' +
         (mine ? tankButton(p.tank) : '<span class="netPic">' + pic(p.tank, p.camo) + '</span>' + esc(t ? t.name : p.tank)) +
-        (st.kind === 'vs-team' ? '　' + ((host || mine) ? '<button data-act="team" data-peer="' + p.peer + '" class="' + (p.team ? 'netRed' : 'netBlue') + '">' + (p.team ? '赤チーム' : '青チーム') + '</button>' : (p.team ? '赤チーム' : '青チーム')) : '') + '</li>';
+        (st.kind === 'vs-team' ? '　' + ((host || mine) ? '<button data-act="team" data-peer="' + p.peer + '" class="' + (p.team ? 'netRed' : 'netBlue') + '">' + (p.team ? '赤チーム' : '青チーム') + '</button>' : (p.team ? '赤チーム' : '青チーム')) : '') + (seen === p.peer ? detail(p) : '') + '</li>';
     }
     const me = S.players.find(p => p.peer === S.me);
     h += '</ul>' + (me ? tankCards(me.tank) : '') + '<div class="cRow">' + (host ? (vs ? '<button class="cGo" data-act="start">対戦に出撃</button>' : '') : '<button class="cGo" data-act="ready">' + (me && me.ready ? '準備完了を取り消す' : '出撃準備完了') + '</button><span class="dim">' + (me && me.ready ? '部屋主の出撃を待っています' : '全員が押すと、部屋主が出撃できます') + '</span>') + '<button data-act="leave">部屋を出る</button></div>';
@@ -149,7 +158,8 @@ TK.netUI = (function () {
     const el = e.target.closest('[data-act]'); if (!el || el.tagName === 'INPUT') return;
     const act = el.dataset.act, v = el.dataset.v;
     note = '';
-    if (act === 'open') { N.setSetup({ kind: '' }); close(); COOP.find(c => c[0] === v)[2]().open(); return; }
+    if (act === 'seen') { seen = seen === v ? '' : v; draw(); return; }
+    if (act === 'open') { N.setSetup({ kind: '', picked: v }); close(); COOP.find(c => c[0] === v)[2]().open(); return; }
     if ((act === 'shop' || act === 'medals') && S.role === 'guest') N.pick({ ready: false });      // 店にいる間に出撃されないように
     if (act === 'ready') { const p = S.players.find(x => x.peer === S.me); if (p) N.pick({ ready: !p.ready }); }
     if (act === 'shop') { close(); TK.campaignUI.open('shop'); return; }

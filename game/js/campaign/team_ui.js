@@ -8,7 +8,12 @@ TK.teamUI = (function () {
   let slot = -1, backTop = 0, big = false;                        // slot: 選んでいる枠（-1 は編成の画面を開いていない）
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const on = () => slot >= 0;
-  const reset = () => { slot = -1; painting = false; see = null; };
+  const reset = () => { slot = -1; painting = false; see = null; starring = false; };
+  // お気に入り: 車種を端末に覚えるだけ（セーブコードには入れない）
+  const FAV = 'tk.fav';
+  let starring = false;                                            // true の間、車両を押すと お気に入りの出し入れ
+  const favs = () => { try { const v = JSON.parse(localStorage.getItem(FAV)); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
+  const toggleFav = id => { const v = favs(), i = v.indexOf(id); if (i < 0) v.push(id); else v.splice(i, 1); try { localStorage.setItem(FAV, JSON.stringify(v)); } catch (e) {} };
   const image = (id, camo) => TK.siegeUI.parts.image(id, '', camo) || '<div class="noImg">画像なし</div>';
 
   // 4つの枠。stage は史実の面の番号（キャンペーン・迎撃戦は null）。hist は車両のない枠を埋める史実の車両
@@ -46,15 +51,17 @@ TK.teamUI = (function () {
     if (x.key !== 'player') h += '<button class="sCard mCard' + (x.g ? '' : ' on') + '" data-act="ride" data-v=""><div class="noImg">' + (stage === null ? '乗らない' : '史実の車両') + '</div><b>' + (stage === null ? '乗らない（留守番）' : '乗せない（史実の車両を使う）') + '</b></button>';
     h += '</div>';
     // 車庫の車両は、購入の画面と同じ tier の段に並べる
-    for (const [tier, list] of TK.SHOP.byTier(s.garage)) {
+    const fav = favs(), starred = s.garage.filter(g => fav.includes(g.id));
+    h += '<button class="tEdit" data-act="tStar">' + (starring ? '★ 選び終わる' : '☆ お気に入りを選ぶ') + '</button>' + (starring ? '<p class="cNote">車両を押すと、お気に入りに出し入れできます。</p>' : '');
+    for (const [tier, list] of (starred.length ? [['★ お気に入り', starred]] : []).concat(TK.SHOP.byTier(s.garage))) {
       h += '<div class="sRow"><em>' + tier + '</em><div class="mList">';
       for (const g of list) {
         const mine = x.g && x.g.uid === g.uid, holder = K.holder(g.uid);
-        const name = !holder || holder === x.key ? '' : holder === 'player' ? '自分' : holder[0] === 'x' ? 'AI ' + (+holder.slice(1) + 4) : (s.crew.find(c => c.uid === holder) || {}).name;
+        const name = !holder || holder === x.key ? '' : holder === 'player' ? '自分' : holder[0] === 'x' ? TK.scoreboard.call(+holder.slice(1) + 3) : (s.crew.find(c => c.uid === holder) || {}).name;
         // ほかの人の車両は、押すと入れ替わる。選べないのは、自分の戦車がなくなる場合だけ
         const why = mine ? '' : holder === 'player' && x.key !== 'player' && !x.g ? '自分の戦車がなくなります' : x.key[0] === 'x' && (TK.byId[g.id].fly || !K.aiCanRide(g.id)) ? '追加の枠には選べません' : '';
         const note = mine ? '今の車両' : why || (name ? name + 'と入れ替え' : '');
-        h += '<button class="sCard mCard' + (mine ? ' on' : '') + (why ? ' dimc' : '') + '" data-act="ride" data-v="' + g.uid + '"' + (why ? ' disabled' : '') + '>' + image(g.id, g.camo) + '<b>' + TK.byId[g.id].name + '</b><small>' + TK.siegeUI.parts.tunedStats(g) + '</small>' +
+        h += '<button class="sCard mCard' + (mine ? ' on' : '') + (why && !starring ? ' dimc' : '') + '" data-act="' + (starring ? 'tFav" data-v="' + g.id : 'ride" data-v="' + g.uid) + '"' + (why && !starring ? ' disabled' : '') + '>' + image(g.id, g.camo) + '<b>' + (fav.includes(g.id) ? '★ ' : '') + TK.byId[g.id].name + '</b><small>' + TK.siegeUI.parts.tunedStats(g) + '</small>' +
           '<span>' + TK.siegeUI.parts.levels(g) + '</span>' + (note ? '<i class="why">' + esc(note) + '</i>' : '') + '</button>';
       }
       h += '</div></div>';
@@ -69,7 +76,9 @@ TK.teamUI = (function () {
       if (!on()) backTop = box.scrollTop;
       slot = +v; see = null; return { r: true, top };
     }
-    if (a === 'teamBack') { slot = -1; painting = false; see = null; return { r: true, top: backTop }; }
+    if (a === 'teamBack') { slot = -1; painting = false; see = null; starring = false; return { r: true, top: backTop }; }
+    if (a === 'tStar') { starring = !starring; return { r: true, top: -1 }; }
+    if (a === 'tFav') { toggleFav(v); return { r: true, top: -1 }; }
     const x = slots(null)[slot];
     if (a === 'tPaint') { painting = !painting; see = null; return { r: true, top: -1 }; }
     if (a === 'tCamoSee') { see = v; return { r: true, top: -1 }; }
@@ -85,6 +94,6 @@ TK.teamUI = (function () {
     else if (x.key && x.key[0] === 'x' && st.extra) { st.extra[+x.key.slice(1)] = null; K.save(); }
     return { r: true, top: -1 };
   }
-  const ACTS = ['team', 'teamBack', 'ride', 'tPaint', 'tCamoSee', 'tCamoSet', 'tCamoBuy'];   // 車庫の塗装（camoSee など）とは別の名前にする
+  const ACTS = ['tStar', 'tFav', 'team', 'teamBack', 'ride', 'tPaint', 'tCamoSee', 'tCamoSet', 'tCamoBuy'];   // 車庫の塗装（camoSee など）とは別の名前にする
   return { on, reset, slots, summary, screen, act, ACTS };
 })();

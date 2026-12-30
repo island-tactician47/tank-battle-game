@@ -105,6 +105,7 @@
     <label>曲 <input type="range" min="0" max="100" step="5" data-vol="bgm"><output></output></label>
     <label>効果音 <input type="range" min="0" max="100" step="5" data-vol="se"><output></output></label>
     <button class="soundBtn" onclick="TK.game.sound()">音 ON</button>
+    <button class="juiceBtn" onclick="TK.juice.toggle()">演出 新</button>
     <button onclick="TK.game.volume(false)">閉じる</button>
   </div>
 </div>
@@ -121,7 +122,7 @@
     <h2 id="resTitle"></h2>
     <p id="resText"></p>
     <div id="resBoard"></div>
-    <button id="againBtn" onclick="TK.game.again()">もう一度</button>
+    <button id="rematchBtn" onclick="TK.game.rematch()" hidden>もう一度出撃</button> <button id="againBtn" onclick="TK.game.again()">もう一度</button>
     <button onclick="TK.game.toMenu(true)">メニューへ</button>
     <button onclick="TK.game.volume(true)">音量</button>
   </div>
@@ -359,9 +360,11 @@
 <script src="js/campaign/squad.js"></script>
 <script src="js/music_songs.js"></script>
 <script src="js/music_battle.js"></script>
+<script src="js/music_bright.js"></script>
 <script src="js/music.js"></script>
 <script src="js/fx.js"></script>
 <script src="js/hitfx.js"></script>
+<script src="js/juice.js"></script>
 <script src="js/mission/mission_view.js"></script>
 <script src="js/mission/mini_map.js"></script>
 <script src="js/enemy/foe_view.js"></script>

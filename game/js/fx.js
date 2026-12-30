@@ -270,7 +270,18 @@ TK.audio = (function () {
   }
   let rotorAt = 0;
   function rotor(vol) { if (!ctx || ctx.currentTime - rotorAt < 0.09) return; rotorAt = ctx.currentTime; burst(0.55 * vol, 190, 0.075); }
+  // 短い通知音（演出）。freqs の音を step 秒ずつずらして鳴らす
+  function chime(freqs, step, len) {
+    if (!ctx || muted || !seOut) return;
+    freqs.forEach((f, i) => {
+      const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + i * step;
+      o.type = 'triangle'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.18, t); g.gain.exponentialRampToValueAtTime(0.001, t + len);
+      o.connect(g); g.connect(seOut); o.start(t); o.stop(t + len);
+    });
+  }
   return {
+    chime,
     unlock, mg, flame, rotor,
     cannon: v => { burst(v * 0.9, 700, 0.55); burst(v * 0.6, 160, 1.3); },
     boom: v => { burst(v, 420, 1.6); burst(v * 0.7, 90, 2.0); },
