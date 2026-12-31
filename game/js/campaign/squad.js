@@ -90,6 +90,7 @@ TK.squad = (function () {
       if (B.mission && B.mission.kind === 'hold' && B.mission.hqPos && Math.hypot(o.pos.x - B.mission.hqPos.x, o.pos.z - B.mission.hqPos.z) < 90) sc *= 0.35;   // 防衛線: 司令部に迫る敵を先に
       if (o === t.focus) sc *= o.core === undefined ? 0.4 : 0.15;
       if (o.core !== undefined && o !== t.focus) sc *= 3;
+      sc *= TK.depress.penalty(t, o, B);
       sc *= 0.9 + rand() * 0.2;
       if (sc < score) { score = sc; best = o; }
     }

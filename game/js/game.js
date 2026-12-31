@@ -674,6 +674,7 @@ TK.game = (function () {
   }
 
   // 自分が自走砲のときの着弾点の輪（緑は撃てる、赤は砲が向くまで待つ）
+  //  上から狙う視点では、画面の中心の十字が狙いで、輪は砲が向いている所。黄色の間は十字を追いかけていて、重なると緑
   let artyRing = null;
   function aimRing() {
     const p = B.player, on = running && B.state === 'fight' && p && !p.dead && p.spec.arty;
@@ -682,11 +683,11 @@ TK.game = (function () {
       artyRing = new THREE.Mesh(new THREE.RingGeometry(0.82, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.8, depthTest: false, fog: false }));
       artyRing.renderOrder = 4; scene.add(artyRing);
     }
-    const a = TK.foes.aimAt(p);
+    const above = topAiming() && top, a = above ? TK.foes.gunPoint(p) : TK.foes.aimAt(p);
     artyRing.visible = true; artyRing.position.set(a.x, W.height(a.x, a.z) + 0.4, a.z);
     const nk = p.nukeLeft > 0 && p.input.he;
     artyRing.scale.setScalar(nk ? TK.NUKE.r : p.spec.arty.hr + (p.spec.arty.spread || 0));   // 斉射はばらける広さまで
-    artyRing.material.color.setHex((p.off || 0) > TK.foes.OFF ? 0xff5040 : 0x6fff8a);
+    artyRing.material.color.setHex((p.off || 0) > TK.foes.OFF ? (above ? 0xffd34d : 0xff5040) : 0x6fff8a);
   }
 
   // ------------------------------------------------ 毎フレーム
@@ -887,12 +888,6 @@ TK.game = (function () {
       if (!h) { h = document.createElement('div'); h.id = 'tiltHint'; $('cross').parentNode.appendChild(h); }
       h.textContent = tilt ? '主砲はこれ以上' + (tilt > 0 ? '上げられない' : '下げられない') : ''; h.hidden = !tilt;
     }
-    // 上から狙う視点: 十字は砲が向いている所。画面の中心の円（狙い）を後から追いかける
-    const cr = $('cross').style;
-    if (topAiming() && top) {
-      const q = TK.foes.gunPoint(p), v = new V3(q.x, W.height(q.x, q.z) + 0.4, q.z).project(camera);
-      cr.left = (v.x * 0.5 + 0.5) * innerWidth + 'px'; cr.top = (-v.y * 0.5 + 0.5) * innerHeight + 'px';
-    } else cr.left = cr.top = '';
     $('spectate').hidden = !(p.dead && B.state === 'fight');
     if (p.dead) { const text = killedBy + (p.down > 0 ? 'やられた。復活まで ' + Math.ceil(p.down) + ' 秒' : '撃破された。味方の戦いを観戦中'), n = $('spectate').firstChild; if (n.textContent !== text) n.textContent = text; }
     if (p.dead) C.unlock();                                    // 観戦中はメニューのボタンを押せるように
@@ -937,12 +932,12 @@ TK.game = (function () {
       else { mini.moveTo(0, -5); mini.lineTo(3.5, 4); mini.lineTo(-3.5, 4); }
       mini.fill(); mini.restore();
     }
-    // 自走砲の上からの視点: 狙っている所を、自分からの線と着弾の円で出す（色は地面の円と同じ）
+    // 自走砲の上からの視点: 狙っている所は白い十字と自分からの線、砲が向いている所は着弾の円で出す（色は地面の円と同じ）
     if (topAiming() && top) {
-      const nk = p.nukeLeft > 0 && p.input.he, r = nk ? TK.NUKE.r : p.spec.arty.hr + (p.spec.arty.spread || 0), x = X(top.x), y = Y(top.z), gp = TK.foes.gunPoint(p), gx = X(gp.x), gy = Y(gp.z);      // 円が狙い。白い十字は砲が向いている所で、後から追いかける
+      const nk = p.nukeLeft > 0 && p.input.he, r = nk ? TK.NUKE.r : p.spec.arty.hr + (p.spec.arty.spread || 0), x = X(top.x), y = Y(top.z), gp = TK.foes.gunPoint(p), gx = X(gp.x), gy = Y(gp.z);      // 白い十字が狙い。円は砲が向いている所で、後から追いかける
       mini.strokeStyle = 'rgba(255,255,255,.6)'; mini.beginPath(); mini.moveTo(X(p.pos.x), Y(p.pos.z)); mini.lineTo(x, y); mini.stroke();
-      mini.strokeStyle = (p.off || 0) > TK.foes.OFF ? '#ff5040' : '#6fff8a'; mini.lineWidth = 2.5; mini.beginPath(); mini.arc(x, y, Math.max(6, r * s), 0, Math.PI * 2); mini.stroke(); mini.lineWidth = 1;
-      mini.strokeStyle = '#fff'; mini.beginPath(); mini.moveTo(gx - 5, gy); mini.lineTo(gx + 5, gy); mini.moveTo(gx, gy - 5); mini.lineTo(gx, gy + 5); mini.stroke();
+      mini.strokeStyle = (p.off || 0) > TK.foes.OFF ? '#ffd34d' : '#6fff8a'; mini.lineWidth = 2.5; mini.beginPath(); mini.arc(gx, gy, Math.max(6, r * s), 0, Math.PI * 2); mini.stroke(); mini.lineWidth = 1;
+      mini.strokeStyle = '#fff'; mini.beginPath(); mini.moveTo(x - 5, y); mini.lineTo(x + 5, y); mini.moveTo(x, y - 5); mini.lineTo(x, y + 5); mini.stroke();
     }
     mini.restore();
   }

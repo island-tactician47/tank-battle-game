@@ -982,7 +982,7 @@ TK.combat = (function () {
       const sc = d * (vis ? 1 : 2.6) * (t.spec.atgm && d < t.spec.atgm.min + 12 ? 3 : 1) * (o === ai.target ? 0.75 : 1) * (o === ai.hitBy ? 0.6 : 1) * (o === t.focus ? (o.core === undefined ? 0.4 : 0.15) : o.core === undefined ? 1 : 3) * (0.85 + rand() * 0.3) * (t.smart ? TK.smartAI.pref(t, o, B) : 1) * (t.rival ? TK.rivals.pref(t, o, B) : 1) * air;
       // 8人戦: 指揮の的でなければ、もう3両以上が狙っている相手は後回し
       const crowd = B.mission && o !== t.focus && !o.hq && o.core === undefined && TK.front.KINDS[B.mission.kind] ? B.tanks.reduce((n, m) => n + (m !== t && !m.dead && m.team === t.team && m.ai && m.ai.target === o ? 1 : 0), 0) : 0;
-      const sc2 = sc * (1 + Math.max(0, crowd - 2) * 0.3);
+      const sc2 = sc * (1 + Math.max(0, crowd - 2) * 0.3) * TK.depress.penalty(t, o, B);
       if (sc2 < score) { score = sc2; best = o; }
     }
     const same = best === ai.target;
@@ -1071,6 +1071,7 @@ TK.combat = (function () {
     inp.aim.set(o.pos.x, o.pos.y + o.p.deck * 0.95, o.pos.z);
     if (t.smart) TK.smartAI.aim(t, o, inp.aim);            // 抜ける所（車体か砲塔）を狙う
     if (t.aimTurret || ai.over) inp.aim.y = o.pos.y + o.p.deck + o.p.th * 0.5;      // 車体が土のうに隠れた相手は砲塔
+    TK.depress.aim(t, o, inp.aim, B);                     // 下がり切らない近くの相手は砲塔（enemy/depress.js）
     inp.aim.add(ai.err);
     const d = t.pos.distanceTo(o.pos);
     const lead = t.spec.atgm ? 0 : o.v * (d / t.spec.shell) * (t.smart && (t.level && t.team === 0 && TK.smartAI.has(t, 'lead') || t.team === 1 && B.versus && !cfg.even && B.mission.g >= 300) ? 1 : 0.8);     // 誘導弾は見越し射撃をしない
@@ -1086,19 +1087,20 @@ TK.combat = (function () {
       }
     }
     // 固定地図: 川の向こうへは橋を通る。建物は経路探索でよける
-    let to = ai.goal, via = null, turn = null;
+    const shift = TK.depress.goal(t, o, B), dest = shift || ai.goal;      // 砲が下がらない時は、撃てる位置へ移る
+    let to = dest, via = null, turn = null;
     if (B.map) {
-      via = TK.hmap.route(t, ai.goal, B);
+      via = TK.hmap.route(t, dest, B);
       to = via.direct ? via : TK.nav.way(t, via, B.time) || via;
       if (to !== via && Array.isArray(to)) to = { x: to[0], z: to[1] };
-    } else turn = TK.nav.way(t, ai.goal, B.time);          // 壁がある面: まっすぐ行けないときは道をたどる
+    } else turn = TK.nav.way(t, dest, B.time);          // 壁がある面: まっすぐ行けないときは道をたどる
     const dx = to.x - t.pos.x, dz = to.z - t.pos.z, gd = Math.hypot(dx, dz);
-    const near = via && (to !== via || !via.last) ? 1.5 : ai.near || 7;
+    const near = via && (to !== via || !via.last) ? 1.5 : shift ? 2 : ai.near || 7;
     let want = turn ? Math.atan2(turn[0] - t.pos.x, turn[1] - t.pos.z) : Math.atan2(dx, dz), thr = gd > near ? (ai.free && !(via && !via.last) ? clamp(gd / 18, 0.35, 1) * (ai.pace || 1) : 1) : 0;
     if (via && via.wait) thr = 0;
     if (thr && t.seat && gd < 9) thr = 0.45;      // 土のうの席には、ゆっくり寄せる
     // 在庫の車両と、迎撃戦の置き換えで敵に出るようになった固定戦闘室の車両は、相手が見えて届く距離なら止まって車体を向ける（回り込み続けると一度も撃てない）。前から敵に出る車両は変えない
-    if (t.spec.arc && !t.unit && (!t.squad || t.duelAI) && !t.rush && !t.haul && (t.spec.stock || t.spec.casemate || (t.team === 1 || t.duelAI) && (t.spec.shopOnly || t.spec.hist)) && !t.spec.jet && o && ai.vis && !(via && via.direct) && t.pos.distanceTo(o.pos) < 170) thr = 0;
+    if (t.spec.arc && !shift && !t.unit && (!t.squad || t.duelAI) && !t.rush && !t.haul && (t.spec.stock || t.spec.casemate || (t.team === 1 || t.duelAI) && (t.spec.shopOnly || t.spec.hist)) && !t.spec.jet && o && ai.vis && !(via && via.direct) && t.pos.distanceTo(o.pos) < 170) thr = 0;
     if (thr && !(via && via.direct)) {
       if (ai.detour > 0) { ai.detour -= dt; want += ai.detourDir * 1.3; }
       // 行き先そのものが残骸に重なるときは、近くではそれを避けない（周りを回り続けないように）
@@ -1118,7 +1120,7 @@ TK.combat = (function () {
       ai.back = 0; ai.stuck = 0;
       if (via.back) { inp.throttle = -1; inp.steer = 0; }
     } else if (ai.back > 0) { ai.back -= dt; inp.throttle = -1; inp.steer = ai.side; }
-    else if (o && ai.vis && t.pblock && !(t.seat && t.seat.in) && (ai.tilt = (ai.tilt || 0) + dt) > 1.2) { ai.tilt = -2; ai.back = 1.6; ai.side = -ai.side; }      // 砲が届かない姿勢なら、下がって撃ち直す
+    else if (TK.depress.stuck(t, o, dt, B)) { /* 砲が届かない姿勢なら、撃てる位置へ移るか下がる */ }
     else if (inp.throttle > (B.map ? 0.3 : 0.5)) {              // 固定地図は押し合いで止まりやすいので、弱い前進でも数える
       // 動き出しは加速が遅いので、速さが出ていないうえに進んでいないときだけ数える
       ai.stuck = t.moved < t.spec.speed * dt * 0.12 && Math.abs(t.v) < 1.2 ? ai.stuck + dt : Math.max(0, ai.stuck - dt);
