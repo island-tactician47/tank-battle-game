@@ -35,7 +35,7 @@ window.TK = window.TK || {};
       return id;
     }));
     // 地形が違う地図: 川（橋だけ渡れる。mission/front.js）と市街（field/field_maps.js）。色違いに埋もれないように、抽選の半分より多くする
-    for (const [kind, extra] of [['river', { rivers: RIVERS[mode] }], ['city', { fieldMap: mode + '_city', layout: 0, grass: 120 }]]) {
+    for (const [kind, extra] of [['river', { rivers: RIVERS[mode] }], ['city', { fieldMap: mode + '_city', layout: 0, grass: 120, nav: [4, 3.5] }]]) {
       const ids = [null, 'dusk', 'snow'].map((theme, i) => {
         const id = mode + '_field_' + kind + '_' + i;
         TK.STAGES[id] = Object.assign({}, base, theme ? T[theme] : {}, extra);

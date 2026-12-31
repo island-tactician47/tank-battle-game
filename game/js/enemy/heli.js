@@ -3,8 +3,8 @@ window.TK = window.TK || {};
 
 TK.heli = (function () {
   const V3 = THREE.Vector3, ALT = 18, SPEED = 21, TURN = 1.3, G = 9.8;
-  const JINK = { speed: 14, accel: 50, min: 0.8, max: 1.6, bob: 2.5, bobSec: 1.8 };              // 回避の横すべり(m/s)と、向きを変える間隔(秒)
-  const opt = { jink: true, J: JINK };                                              // 確かめ用に止められる
+  // 攻撃ヘリの飛び方: 目標へ機首を向けて突っ込みながら撃つ（または離れた所で止まって撃つ）→ 旋回して離れる → 向き直ってまた入る
+  const NEAR = 55, FAR = 140, HOVER = 115;      // 離脱を始める距離・入り直す距離・止まって撃つ距離
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
   const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
   const _e = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -19,7 +19,8 @@ TK.heli = (function () {
     for (const o of W.obstacles) if (o.h > 12 && Math.abs(o.x - x) < o.hx + 24 && Math.abs(o.z - z) < o.hz + 24) need = Math.max(need, (o.y !== undefined ? o.y : W.height(o.x, o.z)) + o.h + 6 - t.pos.y);
     t.lift = t.lift === undefined ? need : t.lift + clamp(need - t.lift, -0.12, 0.25);
     t.pos.y += t.lift;
-    t.quat.setFromEuler(_e.set(t.v / SPEED * 0.12, t.heading, t.bank || 0));
+    t.pos.y += t.climb || 0;
+    t.quat.setFromEuler(_e.set(t.nose !== undefined ? t.nose : t.v / SPEED * 0.12, t.heading, t.bank || 0));
   }
   const target = (t, B) => {
     let best = null, near = 1e9;
@@ -45,42 +46,45 @@ TK.heli = (function () {
   const ROCKET = { cal: 80, pen: 0, flat: 1, rocket: true, blast: { r: 5, dmg: 12 } };
   function ai(t, dt, B, rand, emit) {
     const a = t.ai, H = TK.world.HALF - 15;
-    const s = a.heli || (a.heli = { side: rand() < 0.5 ? -1 : 1, r: 70, turn: 0, think: 0, mg: 2 + rand() * 2, mgN: 0, rk: 6 + rand() * 4, rkN: 0 });
+    const s = a.heli || (a.heli = { side: rand() < 0.5 ? -1 : 1, mode: 'in', hover: false, t: 0, yaw: 0, think: 0, mg: 2 + rand() * 2, mgN: 0, rk: 3 + rand() * 2, rkN: 0 });
     s.think -= dt;
     if (s.think <= 0 || (a.target && a.target.dead)) { a.target = target(t, B); s.think = 2; }
-    s.turn -= dt;
-    if (s.turn <= 0) { s.turn = 4 + rand() * 5; s.r = 55 + rand() * 45; if (rand() < 0.4) s.side = -s.side; }
-    const o = a.target, cx = o ? o.pos.x : 0, cz = o ? o.pos.z : 0;
-    const rel = Math.atan2(t.pos.x - cx, t.pos.z - cz) + s.side * 0.7;
-    const gx = clamp(cx + Math.sin(rel) * s.r, -H, H), gz = clamp(cz + Math.cos(rel) * s.r, -H, H);
-    const dh = wrap(Math.atan2(gx - t.pos.x, gz - t.pos.z) - t.heading), turn = clamp(dh * 2, -TURN, TURN);
-    t.heading = wrap(t.heading + turn * dt);
-    t.bank = (t.bank || 0) + (-turn * 0.25 - (t.bank || 0)) * Math.min(1, dt * 3);
-    t.v += clamp(SPEED - t.v, -8 * dt, 8 * dt);
-    t.pos.x += Math.sin(t.heading) * t.v * dt; t.pos.z += Math.cos(t.heading) * t.v * dt;
-    t.moved = t.v * dt;
-    // 回避: 相手から見て左右にすべる。先に機体を傾けるので、向きを読める。ロケット弾を撃っている間は止まる（主砲の狙いどき）
-    s.jt = (s.jt || 0) - dt;
-    if (s.jt <= 0) { s.jt = JINK.min + rand() * (JINK.max - JINK.min); s.jd = s.jd === 1 ? -1 : s.jd === -1 ? 1 : s.side; }
-    const want = opt.jink && o && !s.rkN ? s.jd * JINK.speed : 0;
-    s.slide = (s.slide || 0) + clamp(want - (s.slide || 0), -JINK.accel * dt, JINK.accel * dt);
-    if (o) {
-      const to = Math.atan2(o.pos.x - t.pos.x, o.pos.z - t.pos.z);
-      t.pos.x = clamp(t.pos.x + Math.cos(to) * s.slide * dt, -H, H); t.pos.z = clamp(t.pos.z - Math.sin(to) * s.slide * dt, -H, H);
-      s.tilt = (s.tilt || 0) + (want * 0.03 - (s.tilt || 0)) * Math.min(1, dt * 6);
+    const o = a.target, cx = o ? o.pos.x : 0, cz = o ? o.pos.z : 0, dist = Math.hypot(cx - t.pos.x, cz - t.pos.z), to = Math.atan2(cx - t.pos.x, cz - t.pos.z);
+    s.t += dt;
+    let want = to, speed = SPEED, up = 0;
+    if (s.mode === 'in') {
+      if (s.hover && dist < HOVER) { s.mode = 'hover'; s.t = 0; }
+      else if (dist < NEAR) { s.mode = 'out'; s.t = 0; s.side = rand() < 0.5 ? -1 : 1; }
+    } else if (s.mode === 'hover') {
+      speed = 0;
+      if (s.t > 6 || dist < NEAR || dist > HOVER + 45) { s.mode = 'out'; s.t = 0; s.side = rand() < 0.5 ? -1 : 1; }
+    } else {                                            // 離脱: 横へ切り返して、上がりながら距離を取る
+      want = to + Math.PI - s.side * 0.5; up = 6;
+      if (dist > FAR || s.t > 9) { s.mode = 'in'; s.t = 0; s.hover = rand() < 0.35; }
     }
+    if (Math.abs(t.pos.x) > H - 25 || Math.abs(t.pos.z) > H - 25) if (s.mode === 'out') want = Math.atan2(-t.pos.x, -t.pos.z);      // 端では内側へ回る
+    // 旋回は少しずつ効き始め、速いほど大きく傾く
+    const dh = wrap(want - t.heading), rate = clamp(dh * 1.6, -TURN, TURN);
+    s.yaw += clamp(rate - s.yaw, -1.6 * dt, 1.6 * dt);
+    t.heading = wrap(t.heading + s.yaw * dt);
+    t.bank = (t.bank || 0) + (-clamp(Math.atan(t.v * s.yaw / G), -0.6, 0.6) - (t.bank || 0)) * Math.min(1, dt * 3);
+    const acc = clamp(speed - t.v, -9, 6);              // 加速は機首を下げ、減速は機首を上げる
+    t.v += clamp(speed - t.v, -9 * dt, 6 * dt);
+    t.nose = (t.nose || 0) + (t.v / SPEED * 0.1 + acc * 0.025 - (t.nose || 0)) * Math.min(1, dt * 2);
+    t.pos.x = clamp(t.pos.x + Math.sin(t.heading) * t.v * dt, -H, H); t.pos.z = clamp(t.pos.z + Math.cos(t.heading) * t.v * dt, -H, H);
+    t.moved = t.v * dt;
+    t.climb = (t.climb || 0) + clamp(up - (t.climb || 0), -3 * dt, 3 * dt);
     orient(t);
-    if (opt.jink) { s.bob = (s.bob || 0) + dt; t.pos.y += Math.sin(s.bob * Math.PI * 2 / (JINK.bobSec || 2)) * (JINK.bob || 0); }
-    if (s.tilt) { t.quat.setFromEuler(_e.set(t.v / SPEED * 0.12, t.heading, (t.bank || 0) + s.tilt)); }
     if (B.state !== 'fight' || !o) return;
     const d = t.pos.distanceTo(o.pos);
     s.mg -= dt; s.rk -= dt;
-    if (s.mg <= 0 && d < 140) {
+    const off = Math.abs(wrap(to - t.heading));      // 機関砲は前寄りの範囲、ロケット弾は機首を向けた時だけ
+    if (s.mg <= 0 && d < 140 && off < 1.9) {
       const m = shot(t, o, B, rand, 220, true, 0.035, MG);
       emit('subFire', t, m.pos, m.dir);
       if (++s.mgN >= 12) { s.mgN = 0; s.mg = 2.5 + rand() * 1.5; } else s.mg = 0.1;
     }
-    if (s.rk <= 0 && d > 40 && d < 150) {
+    if (s.rk <= 0 && d > 40 && d < 150 && (off < 0.3 || s.rkN)) {
       const m = shot(t, o, B, rand, 80, false, 0.07, ROCKET);
       emit('subFire', t, m.pos, m.dir);
       if (++s.rkN >= 6) { s.rkN = 0; s.rk = 8 + rand() * 4; } else s.rk = 0.16;
@@ -120,5 +124,5 @@ TK.heli = (function () {
     if (t.pos.y <= ground) { t.pos.y = ground; t.grounded = true; t.v = 0; t.bank = 0.35; }
     t.quat.setFromEuler(_e.set(0.15, t.heading, t.bank));
   }
-  return { ALT, orient, ai, pilot, fall, opt };
+  return { ALT, orient, ai, pilot, fall };
 })();

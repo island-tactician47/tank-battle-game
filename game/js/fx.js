@@ -65,14 +65,15 @@ TK.fx = (function () {
   }
   // レーザーの光線: 砲口から当たった所まで、赤く光る細い柱を一瞬だけ出す
   let beamGeo = null;
-  function beam(from, to) {
+  function beam(from, to, rail) {      // rail: 電磁砲の青白い光の筋
     if (!beamGeo) beamGeo = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.5);
     const len = from.distanceTo(to);
-    for (const [w, color, op] of [[0.09, 0xfff0f0, 1], [0.32, 0xff3030, 0.55]]) {
+    for (const [w, color, op] of rail ? [[0.11, 0xf0fbff, 1], [0.42, 0x3fa8ff, 0.6]] : [[0.09, 0xfff0f0, 1], [0.32, 0xff3030, 0.55]]) {
       const m = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
       m.position.copy(from); m.lookAt(to); m.scale.set(w, w, len); scene.add(m);
       beams.push({ m, age: 0, life: 0.16, op });
     }
+    if (rail) { for (let d = 3; d < len; d += 6) puff(from.clone().lerp(to, d / len), 0x66ccff, 0.8, 0.12 + Math.random() * 0.1, null, { add: true, opacity: 0.7 }); light(to, 3); return; }
     puff(from.clone(), 0xff6060, 1.6, 0.12, null, { add: true });
     puff(to.clone(), 0xffa080, 2.2, 0.18, null, { add: true });
     for (let i = 0; i < 6; i++) puff(to.clone(), 0xff7040, 0.25, 0.3 + Math.random() * 0.3, V(R(8), 2 + Math.random() * 5, R(8)), { add: true, grow: 0, gravity: 9 });      // 焼けて散る火花

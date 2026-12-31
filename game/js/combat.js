@@ -1070,7 +1070,7 @@ TK.combat = (function () {
     // 照準：車体の中ほどと砲塔の間を狙う
     inp.aim.set(o.pos.x, o.pos.y + o.p.deck * 0.95, o.pos.z);
     if (t.smart) TK.smartAI.aim(t, o, inp.aim);            // 抜ける所（車体か砲塔）を狙う
-    if (t.aimTurret) inp.aim.y = o.pos.y + o.p.deck + o.p.th * 0.5;      // 車体が土のうに隠れた相手は砲塔
+    if (t.aimTurret || ai.over) inp.aim.y = o.pos.y + o.p.deck + o.p.th * 0.5;      // 車体が土のうに隠れた相手は砲塔
     inp.aim.add(ai.err);
     const d = t.pos.distanceTo(o.pos);
     const lead = t.spec.atgm ? 0 : o.v * (d / t.spec.shell) * (t.level && t.team === 0 && t.smart && TK.smartAI.has(t, 'lead') ? 1 : 0.8);     // 誘導弾は見越し射撃をしない
@@ -1102,7 +1102,7 @@ TK.combat = (function () {
     if (thr && !(via && via.direct)) {
       if (ai.detour > 0) { ai.detour -= dt; want += ai.detourDir * 1.3; }
       // 行き先そのものが残骸に重なるときは、近くではそれを避けない（周りを回り続けないように）
-      const wrecks = B.tanks.filter(o => (o.dead && !o.gone || o.core !== undefined) && !o.spec.fly && o !== t && !t.spec.crusher && t.pos.distanceTo(o.pos) < 26 && !(gd < 16 && Math.hypot(ai.goal.x - o.pos.x, ai.goal.z - o.pos.z) < (t.radius + o.radius) * 0.92 + 0.6));
+      const wrecks = B.tanks.filter(o => (o.dead && !o.gone || o.core !== undefined || o.spec.fixed && !o.gone) && !o.spec.fly && o !== t && !t.spec.crusher && t.pos.distanceTo(o.pos) < 26 && !(gd < 16 && Math.hypot(ai.goal.x - o.pos.x, ai.goal.z - o.pos.z) < (t.radius + o.radius) * 0.92 + 0.6));
       if (!clearAhead(t, want, Math.min(16, gd), wrecks)) {
         for (const off of [0.5, -0.5, 1.0, -1.0, 1.6, -1.6, 2.3, -2.3]) {
           const h = want + off * ai.side;
@@ -1157,6 +1157,17 @@ TK.combat = (function () {
     const tm = d / t.spec.shell; if (!g) end.y -= 0.5 * G * tm * tm;
     const block = W.rayWorld(m.pos, end, t.pos);
     if (block * d < d - 6) return;
+    // 相手が壁のすぐ裏にいるときは、車体も砲塔も壁に当たるので撃たない。続くようなら下がって場所を変える
+    const hid = y => W.rayShell(m.pos, new V3(o.pos.x, o.pos.y + y, o.pos.z), t.pos) < 1 - 1 / d;      // 相手の中心の1m手前より前に壁があるか
+    const low = !g && hid(o.p.deck * 0.95), all = low && hid(o.p.deck + o.p.th * 0.5), was = ai.over;
+    ai.over = low && !all;                              // 車体だけ隠れている相手は、砲塔を狙い直してから撃つ
+    if (all) {
+      if (!ai.walled || B.time - ai.walled > 4) ai.walled = B.time;
+      // 持ち場のある車両（待て・土のう・待ち伏せ）は動かさない
+      else if (B.time - ai.walled > 2 && !(B.order === 'hold' && t.hold) && !t.stay && !t.seat && !t.amb) { ai.walled = 0; ai.back = 1.2; ai.side = -ai.side; ai.detour = 3; ai.detourDir = rand() < 0.5 ? -1 : 1; }
+      return;
+    }
+    if (ai.over && !was) return;
     for (const f of B.tanks) {
       if (f === t || f.team !== t.team && !(g && f.pos.distanceTo(t.pos) < g.min)) continue;     // ミサイルは、手前の近すぎる敵に当たる向きでも撃たない
       const h = hitTank(f, m.pos, end);
@@ -1356,7 +1367,7 @@ TK.combat = (function () {
       // 核砲弾との切り替えも、装填し直す
       const nuke = !t.ai && !!t.input.he && t.nukeLeft > 0;
       if (nuke !== !!t.nukeOn) { t.nukeOn = nuke; t.reload = t.reloadMax = t.spec.reload * (t.skill ? t.skill.reload : 1); }
-      t.recoil = Math.max(0, t.recoil - dt * 3);
+      t.recoil = Math.max(0, t.recoil - dt * (t.spec.emg ? 10 : 3));      // 電磁砲は砲身の戻りも速い
       if (t.stash) {
         t.stash.reload = Math.max(0, t.stash.reload - dt);
         setWeapon(t, t.ai ? wantMsl(t) : !!t.input.he && (t.mslLeft === undefined || t.mslLeft > 0 || !!guiding(t)));      // 最後の1発は、当たるまで持ち替えない

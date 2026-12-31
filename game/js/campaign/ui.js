@@ -9,7 +9,7 @@ TK.campaignUI = (function () {
 
   function open(t) {
     K.state();                                         // 保存できない環境で読み直すと進みが消えるので、読むのは最初の1回だけ
-    if (t) tab = t;
+    if (t) tab = t; else if (tab === 'zukan') tab = 'sortie';      // 図鑑は一番上のメニューから開く
     K.claim();                                         // 前に全部クリアした保存にも、ここで報酬を渡す
     pick = Math.min(K.state().cleared, D.STAGES.length - 1);
     $('menu').hidden = true; $('result').hidden = true; $('camp').hidden = false;
@@ -35,9 +35,10 @@ TK.campaignUI = (function () {
   function head() {
     const s = K.state(), r = K.rank(), n = K.nextRank();
     const bar = n ? '<em><i style="width:' + Math.min(100, (s.merit - r.merit) / (n.merit - r.merit) * 100) + '%"></i></em><small>次の ' + n.name + ' まで 戦功 ' + (n.merit - s.merit) + '</small>' : '<small>最高の階級</small>';
+    if (tab === 'zukan') return '<div class="cHead"><div><b class="rank">図鑑</b></div></div>' + (note ? '<p class="cNote">' + esc(note) + '</p>' : '');
     return '<div class="cHead"><div><b class="rank">' + r.name + '</b> 戦車長<div class="merit">' + bar + '</div></div>' +
       '<div class="money">' + yen(s.money) + '</div></div>' +
-      '<div class="cTabs">' + [['sortie', '出撃'], ['garage', '車庫'], ['shop', '購入'], ['mod', '改造'], ['crew', '仲間'], ['zukan', '図鑑']].filter(t => !guest() || GUEST_TABS.includes(t[0])).map(([k, l]) => '<button data-act="tab" data-v="' + k + '"' + (tab === k ? ' class="on"' : '') + '>' + l + '</button>').join('') + '</div>' +
+      '<div class="cTabs">' + [['sortie', '出撃'], ['garage', '車庫'], ['shop', '購入'], ['mod', '改造'], ['crew', '仲間']].filter(t => !guest() || GUEST_TABS.includes(t[0])).map(([k, l]) => '<button data-act="tab" data-v="' + k + '"' + (tab === k ? ' class="on"' : '') + '>' + l + '</button>').join('') + '</div>' +
       (note ? '<p class="cNote">' + esc(note) + '</p>' : '');
   }
   const tname = id => TK.byId[id].name;
@@ -191,6 +192,10 @@ TK.campaignUI = (function () {
     if (tab !== 'crew') TK.stock.loadImages(draw);
     keep($('camp'), () => { $('campBody').innerHTML = head() + body; });
     note = '';
+    // 図鑑だけを開いている時は、見出しを図鑑にして、下は「メニューへ」だけ
+    const z = tab === 'zukan';
+    document.querySelector('#camp h1').textContent = z ? '図鑑' : 'キャンペーン';
+    for (const b of document.querySelectorAll('#camp .cFoot [data-act=xfer], #camp .cFoot [data-act=reset]')) b.hidden = z;
     TK.netUI.backLabel('camp');
     const on = document.querySelector('#camp .stg.on'); if (on) on.scrollIntoView({ block: 'nearest' });
   }

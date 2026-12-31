@@ -89,7 +89,7 @@ TK.tactics = (function () {
     if (TK.evenMatch) for (const S of state) if (!S.p) S.plays = null;      // バランス同士もそろえる
     for (const S of state) S.P = S.p ? TK.personaData(S.p, S.team === 1 && TK.front.duel(M.kind) && gauge >= TK.HARD_GAUGE) : null;      // この陣営が使う性格の数字
   }
-  const mineOf = (S, t) => t.team === S.team && !!t.standIn === !!S.stand;
+  const mineOf = (S, t) => t.team === S.team && !!t.standIn === !!S.stand && !t.storm;      // storm: 指揮に入れず、隊長へ攻め込む（侵攻戦の1つ目の区画）
   // 人（自分・通信の相手・試験用の代わり）
   const isPartner = t => t.team === 0 && !t.botLead && (t.isPlayer || t.human || t.standIn);      // botLead は調整の試合の自分の車両
   const num = (S, key, def) => S.p ? S.P[key][0] : def;

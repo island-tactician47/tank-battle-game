@@ -577,7 +577,7 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
     if (s.jet) t.jet = s.jet;
     if (t.fixShell) t.shell = t.fixShell;                                                        // 臼砲は弾が遅く、遠くへ届かない
     if (s.atgm) { t.atgm = s.atgm; t.shell = s.atgm.speed; t.rico = 80; }       // 誘導ミサイル: 弾速は誘導の値。成形炸薬は浅い角度でも起爆する（80°まで）
-    if (s.game) { t.dmg = s.game.dmg; t.reload = s.game.reload; t.emg = true; t.rico = 85; }   // 電磁砲
+    if (s.game) { t.dmg = s.game.dmg; t.reload = s.game.reload; t.emg = true; t.rico = 85; if (s.game.shell) t.shell = s.game.shell; }   // 電磁砲
     t.wheels = t.foe === 'wheeled' || (t.foe === 'rocket' && t.id !== 'm270') || !!t.onWheels;   // 装輪車（M270 は履帯）
     if (t.foe === 'spg' || t.artyKind === 'spg') {
       // 曲射: r=爆風の半径、着弾までの秒数は撃つ距離と弾速から（enemy/foes.js）、min・max=撃てる距離（店の自走砲も限定車両と同じ数）

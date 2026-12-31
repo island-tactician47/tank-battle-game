@@ -1,6 +1,6 @@
 // 戦車戦 - 防衛線（hold）・侵攻戦（assault）・陣取り戦（zone）。迎撃戦の画面から出る。達人ゲージはモードごとに別（1000まで）
 //  味方は8両（人・自分の仲間・共通で育つ追加の AI）。敵の数は400で頭打ちにして、その先は勲章相当の強化と指揮役の AI で強くする
-//  防衛線: 南の奥の味方の司令部を守る。外側から3重の防衛線（壁・門・砲台）があり、北から敵の波が侵入路を通って来る。10波を守り切れば勝ち、司令部を壊されたら負け
+//  防衛線: 南の奥の味方の司令部を守る。外側から3重の防衛線（壁・門・砲台）があり、北から敵の波が侵入路を通って来る。5波を守り切れば勝ち、司令部を壊されたら負け
 //  陣取り戦: 3か所か5か所の地点を取り合う。過半数を90秒持ち続けるか、12分後のポイントで決まる。何度でも復活する
 //  侵攻戦: 縦長の戦場で、司令部を4つ壊す（チェックポイント3つと最奥）。人が3回やられたら終わり
 //  毎フレームの進行（update）は部屋主だけ。壁と最初の敵は start で作るので、通信のゲストも同じになる
@@ -17,7 +17,7 @@ window.TK = window.TK || {};
 TK.front = (function () {
   const V3 = THREE.Vector3;
   const KINDS = {
-    hold: { name: '防衛線', short: '司令部を守り切れ', goal: '南の奥の司令部を10波守り切れば勝ち。防衛線は3重で、外側から破られていく。復活は隊全体で15回まで' },
+    hold: { name: '防衛線', short: '司令部を守り切れ', goal: '南の奥の司令部を5波守り切れば勝ち。防衛線は3重で、外側から破られていく。復活は隊全体で15回まで' },
     assault: { name: '侵攻戦', short: '敵の司令部を4つ壊せ', goal: '敵の司令部を4つ（途中の3つと最奥）壊せ。3回やられたら終わり' },
     zone: { name: '陣取り戦', short: '地点の過半数を持ち続けろ', goal: '地点の過半数を1分半持ち続けた側の勝ち。決まらなければ5分後のポイントで決まる。何度でも復活する' },
     beacon: { name: 'ビーコン戦', short: 'ビーコンを敵陣の奥へ運べ', goal: '中央のビーコンを拾って敵陣の奥の目印まで運んだ側の勝ち。5分たったら、深くまで運んだ側の勝ち。何度でも復活する' },
@@ -45,10 +45,11 @@ TK.front = (function () {
   // 防衛線の地図（縦に奥行きのある戦場）。敵は北の端（spawnZ）から3本の侵入路（lanes、仕切りの壁は x=±divider）を通って来る
   //  lines: 外側から順の防衛線。z・門の x・門の幅。それぞれの門の横に味方の砲台（要塞砲大）。最後の線は司令部を囲む壁（ring は半分の幅）
   //  防衛線は、その線の砲台が全部壊されるか、敵に内側へ入り込まれ続けると（突破のゲージが breach 秒分たまる）破られ、次の線へ下がる（復活 +bonus）
-  const HOLD = { half: 340, wide: 230, lives: 15, bonus: 3, waves: 10, waveSec: 75, lastSec: 150, batch: 4, every: 5, heal: 0.3, fixed: 4, breach: 30,
+  const HOLD = { half: 340, wide: 230, lives: 15, bonus: 3, waves: 5, tiers: [1, 3, 5, 8, 10], waveSec: 75, lastSec: 150, batch: 4, every: 5, heal: 0.3, fixed: 4, breach: 30,
     hq: { x: 0, z: -250 }, hqHp: 3000, burst: 0.1, near: 90, lanes: [-150, 0, 150], divider: 74, spawnZ: 310,
     lines: [{ z: 95, gates: [-150, 0, 150], gate: 34 }, { z: -45, gates: [-90, 90], gate: 34 }, { z: -195, gates: [0], gate: 32, ring: 56 }] };
   const ASSAULT = { half: 400, wide: 110, start: -372, hq: [-185, -15, 170, 345], walls: [-290, -105, 60, 250], gate: 46, gates: [-55, 55], wake: 110, drop: 0.22, items: 6, hqHp: 720 };      // hqHp: 戦車3両分。難易度では増やさない
+  const tier = () => HOLD.tiers[M.wave - 1] || M.wave;
   const SPECIAL = ['heli', 'goliath', 'panjan', 'long', 'fort', 'naval'], GIANTS = ['oi', 'musashi_e', 'ratte'];
   // 始めに形を読んでおく車両（戦車はいつも読み込み済みのものを使う）
   const POOL = ['mi24', 'ah1', 'ah64', 'ka52', 'goliath', 'panjan', 'zu23', 'fort_n', 'oi', 'musashi_e', 'ratte', 'hq'];
@@ -142,7 +143,7 @@ TK.front = (function () {
       for (const s of [-1, 1]) { if (dry(30)) block(s * 150, 30, 9, 2, 3.2); block(s * 60, -120, 8, 2, 3.2); block(s * 160, -115, 2, 9, 3.2); block(s * 30, Q.z + 26, 6, 2, 3.2); }
       if (dry(25)) block(0, 25, 10, 2, 3.2);
       rivers(opt.stage, X);
-      TK.nav.build();
+      TK.nav.build(...(TK.world.stage.nav || []));
       // 味方の司令部と、防衛線の砲台（撃たれる目標。砲台は撃ち返す）
       const hq = api.spawnAt('hq', 0, Q.x, Q.z, 0);
       hq.pos.set(Q.x, TK.world.height(Q.x, Q.z), Q.z); api.orient(hq);
@@ -238,7 +239,7 @@ TK.front = (function () {
       for (const z of ASSAULT.walls) wallLine(z, -W, W, L.gates, L.gate, 5.4);
       for (const z of ASSAULT.hq) for (const [x, dz, hx, hz] of L.cover) for (const s of [-1, 1]) block(s * x, z + dz, hx, hz, 3.4);
       rivers(opt.stage, W);
-      TK.nav.build();
+      TK.nav.build(...(TK.world.stage.nav || []));
       crew.forEach((t, i) => put(t, ((i % 4) - 1.5) * 16, ASSAULT.start - Math.floor(i / 4) * 16, 0));
       M.anchor = { x: 0, z: ASSAULT.start, h: 0 };
       M.hqs = ASSAULT.hq.map(z => { const t = api.spawnAt('hq', 1, 0, z, Math.PI); t.pos.set(0, TK.world.height(0, z), z); api.orient(t); t.dorm = true; t.hq = true; t.flag = true; return t; });
@@ -276,11 +277,11 @@ TK.front = (function () {
   }
   function wave() {
     M.wave++; M.waveT = 0; M.nextAt = 0;
-    const w = compose(M.wave);
+    const w = compose(M.kind === 'hold' ? tier() : M.wave);
     M.queue = M.queue.concat(w.ids); M.label = w.names.join('・');
     api.emit('objective', '第' + M.wave + '波' + (M.label ? ': ' + M.label : ''));
   }
-  const cap = () => Math.min(22, Math.round((4 + M.g / 100 + M.wave * 0.6) * scale()));
+  const cap = () => Math.min(22, Math.round((4 + M.g / 100 + tier() * 0.6) * scale()));
   // 守っている防衛線を k にする: 味方の構える場所（門の内側）・復活の場所・敵が目指す門
   function setLine(k) {
     const L = HOLD.lines[k], Q = HOLD.hq;
@@ -305,11 +306,11 @@ TK.front = (function () {
       // 戦車は撃ち合いながら司令部まで来る。要塞砲と自走砲はその場から撃つ
       if (fixed || spec.arty) t.home = t.pos.clone(); else {
         t.home = null; t.goalPoint = new V3(HOLD.hq.x, 0, HOLD.hq.z);
-        if (api.rand() < 0.15 + M.g / 2000 + M.wave * 0.05) t.goalNear = 0;      // 突っ込んでくる車両は、波が進むほど増える
+        if (api.rand() < 0.15 + M.g / 2000 + tier() * 0.05) t.goalNear = 0;      // 突っ込んでくる車両は、波が進むほど増える
       }
       // 出る数が頭打ちになった後も、波ごとに固く・強くなり続ける
-      if (M.wave > 6) {
-        const k = M.wave - 6, hp = Math.round(t.spec.hp * (1 + 0.08 * k));
+      if (tier() > 6) {
+        const k = tier() - 6, hp = Math.round(t.spec.hp * (1 + 0.08 * k));
         t.spec = Object.assign({}, t.spec, { hp, dmg: Math.round(t.spec.dmg * (1 + 0.05 * k)), baseHp: t.spec.baseHp || t.spec.hp }); t.hp = hp;
       }
     }
@@ -367,8 +368,9 @@ TK.front = (function () {
       const x = fixed ? (i % 2 ? 1 : -1) * (32 + (i % 3) * 30) : (col - 2.5) * 32 + (api.rand() - 0.5) * 10;
       const zz = fixed ? z + 6 : z - 32 + row * 18 + (api.rand() - 0.5) * 8;
       const t = spawn(id, x, clamp(zz, z - 36, z + 40), Math.PI);
-      t.home = t.pos.clone(); t.dorm = k === 0; t.sec = k;      // 2つ目から先は、出た時点で動き出す（出るのは、壊した・近づいた・撃ったとき）
-      if (!t.dorm && !t.spec.fixed && !t.spec.arty) t.home = null;
+      t.home = t.pos.clone(); t.dorm = false; t.sec = k;      // どの区画も、出た時点で全員が動き出して攻めてくる（1つ目は開始時。2つ目から先は、壊した・近づいた・撃ったときに出る）
+      if (!t.spec.fixed && !t.spec.arty) t.home = null;
+      if (k === 0 && !t.spec.fixed && !t.spec.arty && !t.spec.fly) { t.goalPoint = B.lead.pos; t.goalNear = 60; t.storm = true; }      // 1つ目の区画は、隊長の所まで攻め込んでくる
       t.input.aim.set(t.pos.x, t.pos.y + 2, t.pos.z - 100);
     });
   }

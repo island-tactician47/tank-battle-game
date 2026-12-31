@@ -279,26 +279,26 @@ TK.siege = (function () {
     };
   }
   // 防衛線はどこまで耐えたか、侵攻戦は勝ち負けと落とした司令部の数で決める
-  const HOLD_PAR = 5;                              // この波数を耐えるとゲージは変わらない。超えた分だけ上がる
+  const HOLD_PAR = 5;                              // この値を耐えるとゲージは変わらない。超えた分だけ上がる（1波を2として数える。全5波＝10）
   function frontFinish(B, info, guest) {
     const st = K.state(), M = B.mission, hold = info.front === 'hold', before = front(info.front), level = info.gauge, win = B.state === 'win';
-    const zone = TK.front.duel(info.front), waves = hold ? Math.max(0, win ? M.wave : M.wave - 1) : 0, done = hold || zone ? 0 : M.done || 0;
+    const zone = TK.front.duel(info.front), waves = hold ? Math.max(0, win ? M.wave : M.wave - 1) : 0, done = hold || zone ? 0 : M.done || 0, worth = waves * 2;      // 波は半分の5つにしたので、勲章とゲージは2倍で数える
     const mine = B.tanks.filter(t => t.team === 0 && t.core === undefined && !t.hq && !t.post), kills = mine.reduce((n, t) => n + (t.kills || 0), 0), dealt = mine.reduce((n, t) => n + (t.dealt || 0), 0);
     // 功績値（front.js）: デスマッチ以外は、撃破以外の働きも勲章になる。隊の分は与ダメージと同じに数え、自分の分は上乗せ（20まで）
     const share = (dealt + mine.reduce((n, t) => n + (t.merit || 0), 0)) / Math.max(1, mine.length / 4);
     const me = B.player, fought = !!me && ((me.kills || 0) > 0 || (me.dealt || 0) > 0.2 || info.front !== 'hold' && (me.merit || 0) >= 1);      // 防衛線は拠点にいるだけで功績が付くので数えない      // 自分が戦っていなければ、勲章は出ない
     const feat = me && me.merit || 0, bonus = Math.min(20, feat * 2);
-    const gain = !fought ? 0 : Math.round((hold ? waves * (6 + level / 50) + share / 3 : win ? 30 + level / 10 + share / 4 : (zone ? 10 : done * 8) + share / 4) * MEDAL_RATE + bonus * MEDAL_RATE);
-    const fixed = !!info.fixed, beat = hold ? waves > HOLD_PAR : win;
+    const gain = !fought ? 0 : Math.round((hold ? worth * (6 + level / 50) + share / 3 : win ? 30 + level / 10 + share / 4 : (zone ? 10 : done * 8) + share / 4) * MEDAL_RATE + bonus * MEDAL_RATE);
+    const fixed = !!info.fixed, beat = hold ? worth > HOLD_PAR : win;
     if (fought && beat) st.frontWon = Object.assign({}, st.frontWon, { [gaugeKey(info.front)]: Math.max((st.frontWon || {})[gaugeKey(info.front)] || 0, level) });
-    let up = fixed ? 0 : hold ? Math.max(-GAUGE.lose, Math.min(24, (waves - HOLD_PAR) * 4)) : win ? GAUGE.win : -GAUGE.lose, lower;
+    let up = fixed ? 0 : hold ? Math.max(-GAUGE.lose, Math.min(24, (worth - HOLD_PAR) * 4)) : win ? GAUGE.win : -GAUGE.lose, lower;
     if (guest && up > 0 && before > level) { up = Math.max(1, Math.round(up * (1 - (before - level) / 100))); lower = level; }
     st.fronts = Object.assign({}, st.fronts, { [gaugeKey(info.front)]: Math.max(0, Math.min(FRONT_MAX, before + up)) }); st.medals += gain;
     const special = TK.special.claimWin(info.front, level, win && fought);      // 8対8で勝つと報酬の近未来戦車（js/special.js）
     // 連勝・連敗（防衛線は、ゲージが上がる波数まで耐えたら勝ち。戦っていない戦いは数えない）
     let run = streak(info.front);
     if (fought && !fixed) {
-      const won = hold ? waves > HOLD_PAR : win;
+      const won = hold ? worth > HOLD_PAR : win;
       run = won ? Math.max(0, run) + 1 : Math.min(0, run) - 1;
       st.streak = Object.assign({}, st.streak, { [gaugeKey(info.front)]: run });
     }

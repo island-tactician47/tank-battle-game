@@ -6,9 +6,9 @@ TK.STAGES = {
   plain: { name: '丘陵の草原', sky: 0x9fbbd2, fog: [140, 620], sun: 0xf6ecd6, low: 0x495f30, high: 0x76764a, rock: 0x7d796c, amp: 6.0, rocks: 34, trees: 240, leaf: 0x3d5a26, ground: 'grass', grass: 2200, paths: 1 },
   forest: { name: '深い森', sky: 0x93aec4, fog: [90, 420], sun: 0xf6efd8, low: 0x3f5a2a, high: 0x6b7340, rock: 0x6f6c60, amp: 4.0, rocks: 26, trees: 900, leaf: 0x2f4a22, leaf2: 0x46612c, ground: 'forest', grass: 1600, dense: 1, clearings: 1, paths: 1 },
   marsh: { name: '湿地', sky: 0xa3b2b8, fog: [100, 480], sun: 0xeee8d8, low: 0x56623a, high: 0x7c7c4c, rock: 0x6d6a5c, amp: 2.4, rocks: 8, trees: 70, leaf: 0x4b5a30, ground: 'mud', grass: 1400, reeds: 900, marsh: 1, dead: 1, paths: 1, soft: 1 },
-  town: { name: '市街地', sky: 0xa4adb3, fog: [110, 480], sun: 0xe8e0d4, low: 0x58554d, high: 0x69655b, rock: 0x77736b, amp: 1.0, town: 1, rocks: 0, trees: 40, leaf: 0x4b5a30, ground: 'dirt', grass: 300 },
+  town: { name: '市街地', nav: [4, 3], sky: 0xa4adb3, fog: [110, 480], sun: 0xe8e0d4, low: 0x58554d, high: 0x69655b, rock: 0x77736b, amp: 1.0, town: 1, rocks: 0, trees: 40, leaf: 0x4b5a30, ground: 'dirt', grass: 300 },
   // 夜の市街: 形は市街地と同じ。いつも夜で、窓の明かり・街灯・看板が点く（field/city.js の lights）
-  night_town: { name: '夜の市街', night: 1, sky: 0xa4adb3, fog: [110, 480], sun: 0xe8e0d4, low: 0x58554d, high: 0x69655b, rock: 0x77736b, amp: 1.0, town: 1, rocks: 0, trees: 40, leaf: 0x4b5a30, ground: 'dirt', grass: 300 },
+  night_town: { name: '夜の市街', nav: [4, 3], night: 1, sky: 0xa4adb3, fog: [110, 480], sun: 0xe8e0d4, low: 0x58554d, high: 0x69655b, rock: 0x77736b, amp: 1.0, town: 1, rocks: 0, trees: 40, leaf: 0x4b5a30, ground: 'dirt', grass: 300 },
   // 決まった形の戦場（field/sites.js の plan）。level: 港と川の水面の高さ。water: 掘る所（block は通れない範囲。掘らない所が橋）、sheet: 水面 [x, z, 半幅, 半長]、nav: 経路探索を使う [格子, 車両の太さ]
   base: { name: '軍事基地', plan: 'base', town: 1, nav: [5, 3], sky: 0xa6b4be, fog: [150, 600], sun: 0xf0e8d8, low: 0x6a6a52, high: 0x7c7a5e, rock: 0x77736b, amp: 0.4, rocks: 0, trees: 24, leaf: 0x46562e, ground: 'dirt', grass: 500 },
   port: { name: '港', plan: 'port', town: 1, nav: [5, 3], sky: 0x9db4c6, fog: [140, 620], sun: 0xf2ecdc, low: 0x5c5a54, high: 0x6c6a62, rock: 0x77736b, amp: 0.3, lift: 0.5, level: -2.4, rocks: 0, trees: 8, leaf: 0x4b5a30, ground: 'dirt', grass: 80,
@@ -20,8 +20,8 @@ TK.STAGES = {
   desert: { name: '砂漠', sky: 0xd9c9a4, fog: [160, 700], sun: 0xffe9bc, low: 0xb39460, high: 0xd6bb82, rock: 0x93764f, amp: 5.0, rocks: 60, trees: 0, leaf: 0, ground: 'sand', dunes: 1, paths: 1, soft: 1, track: 0x6e5a3c },
   snow: { name: '雪原', sky: 0xbfcbd6, fog: [100, 460], sun: 0xe8eefc, low: 0xcfd6de, high: 0xf2f5f8, rock: 0x6f737a, amp: 4.5, rocks: 30, trees: 180, leaf: 0x34493c, ground: 'snow', snowy: 1, paths: 1, soft: 1 },
   // 迎撃戦の実在の駅前（field/city_gunma.js）。cityMap があると市街地の配置をそこから取る。ほかのモードのステージには出さない
-  takasaki: { name: '高崎駅西口', hidden: 1, cityMap: 'takasaki', sky: 0xa9b6c2, fog: [150, 560], sun: 0xeee6d6, low: 0x5a5852, high: 0x66635c, rock: 0x77736b, amp: 0.3, town: 1, rocks: 0, trees: 90, leaf: 0x4b5a30, ground: 'dirt', grass: 0 },
-  isesaki: { name: '伊勢崎駅南口', hidden: 1, cityMap: 'isesaki', sky: 0xa9b6c2, fog: [150, 560], sun: 0xeee6d6, low: 0x5a5852, high: 0x66635c, rock: 0x77736b, amp: 0.3, town: 1, rocks: 0, trees: 110, leaf: 0x4b5a30, ground: 'dirt', grass: 0 },
+  takasaki: { name: '高崎駅西口', nav: [4, 3], hidden: 1, cityMap: 'takasaki', sky: 0xa9b6c2, fog: [150, 560], sun: 0xeee6d6, low: 0x5a5852, high: 0x66635c, rock: 0x77736b, amp: 0.3, town: 1, rocks: 0, trees: 90, leaf: 0x4b5a30, ground: 'dirt', grass: 0 },
+  isesaki: { name: '伊勢崎駅南口', nav: [4, 3], hidden: 1, cityMap: 'isesaki', sky: 0xa9b6c2, fog: [150, 560], sun: 0xeee6d6, low: 0x5a5852, high: 0x66635c, rock: 0x77736b, amp: 0.3, town: 1, rocks: 0, trees: 110, leaf: 0x4b5a30, ground: 'dirt', grass: 0 },
   // 草原と市街地は 2026-12-23 に暗め・くすんだ色へ
   // 16面（列車砲ドーラ）専用の谷。hidden はメニューのステージに出さない。valley は谷の半分の幅（手前 w0、奥 w1）
   valley: { name: '要塞の谷', hidden: 1, valley: { z0: -190, w0: 95, z1: 70, w1: 44 }, sky: 0x9aa4ae, fog: [240, 900], sun: 0xf2ead8, low: 0x55583c, high: 0x77705a, rock: 0x6c675c, amp: 0.7, rocks: 0, trees: 0, leaf: 0, ground: 'dirt', grass: 700 },

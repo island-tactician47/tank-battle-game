@@ -58,10 +58,10 @@ TK.game = (function () {
   // ------------------------------------------------ メニュー
   // キャンペーン以外は、決まった面数をクリアすると開く
   // 8人戦は、迎撃戦と同じ面数に加えて、車両を8両持っていると開く
-  const open = mode => mode === 'daily' || (mode === 'campaign' || mode === 'front' ? mode === 'campaign' || TK.campaign.state().cleared >= TK.CAMPAIGN.UNLOCK.siege && TK.campaign.eightOwned() >= 8 : TK.campaign.state().cleared >= TK.CAMPAIGN.UNLOCK[mode]);      // 日替わりは貸し出しなので、最初から遊べる
+  const open = mode => mode === 'daily' || mode === 'zukan' || (mode === 'campaign' || mode === 'front' ? mode === 'campaign' || TK.campaign.state().cleared >= TK.CAMPAIGN.UNLOCK.siege && TK.campaign.eightOwned() >= 8 : TK.campaign.state().cleared >= TK.CAMPAIGN.UNLOCK[mode]);      // 日替わりは貸し出しなので、最初から遊べる
   // 各モードは別の画面（キャンペーン・迎撃戦・史実・サンドボックス・通信プレイ）。ここは選ぶだけ
   const MODES = [['campaign', 'キャンペーン', () => TK.campaignUI], ['siege', '迎撃戦', () => ({ open: () => TK.siegeUI.open('sortie') })], ['front', '8人戦', () => ({ open: () => TK.siegeUI.open('front') })], ['daily', '日替わり作戦', () => TK.dailyUI], ['history', '史実モード', () => TK.historyUI],
-    ['sandbox', 'サンドボックス', () => TK.sandboxUI], ['net', '通信プレイ（試作）', () => TK.netUI]];
+    ['sandbox', 'サンドボックス', () => TK.sandboxUI], ['net', '通信プレイ（試作）', () => TK.netUI], ['zukan', '図鑑', () => ({ open: () => TK.campaignUI.open('zukan') })]];
   function menu() {
     const el = $('mMode'); el.innerHTML = '';
     for (const [mode, label, ui] of MODES) {
@@ -125,12 +125,17 @@ TK.game = (function () {
     B.on.remove = t => { const v = views.get(t); if (v) { drop(v); views.delete(t); } };
     const vol = p => Math.max(0, 1 - camera.position.distanceTo(p) / 320);
     B.on.fire = (t, pos, dir) => {
+      dir = dir.clone().normalize();      // 渡ってくるのは弾の速度。向きだけにしないと、閃光や光の筋が遠くに出る
       const sp = t.spec.sp;      // 報酬の近未来戦車: レーザーの光は beam で描く。ガトリングは機関砲と同じ小さな閃光
       if (sp === 'laser') { A.rail((t.isPlayer ? 1 : vol(pos)) * 0.45); return; }
       if (sp === 'plasma') { FX.plasma(pos, dir); A.rail(t.isPlayer ? 1 : vol(pos)); A.cannon((t.isPlayer ? 1 : vol(pos)) * 0.5); return; }
       if (sp === 'gatling') { FX.muzzle(pos, dir, 0.3); if (Math.random() < 0.5) A.mg(t.isPlayer ? 1 : vol(pos)); return; }
       const big = !!t.spec.crusher || t.spec.foe === 'fort' || t.spec.foe === 'train' || t.spec.foe === 'dora' || !!TK.HE.table[t.id] && t.spec.cal >= 150;
-      if (t.spec.emg) { FX.emg(pos, dir); A.rail(t.isPlayer ? 1 : vol(pos)); return; }
+      if (t.spec.emg) {
+        // 弾はすぐ着くので、当たる所まで光の筋を引く
+        const far = pos.clone().addScaledVector(dir, 700); let k = Math.min(1, TK.world.rayShell(pos, far, t.pos));
+        for (const o of B.tanks) if (o !== t) { const h = B.hitTank(o, pos, far); if (h && h.t < k) k = h.t; }
+        FX.emg(pos, dir); FX.beam(pos, pos.clone().lerp(far, k), true); A.rail(t.isPlayer ? 1 : vol(pos)); return; }
       if (t.spec.atgm) { FX.muzzle(pos, dir, 0.7); A.rocket(t.isPlayer ? 1 : vol(pos)); return; }
       if (t.spec.barrage || t.spec.rapid && (t.isPlayer || t.human)) { FX.muzzle(pos, dir, 0.35); A.mg(t.isPlayer ? 1 : vol(pos)); return; }
       FX.muzzle(pos, dir, (0.6 + t.spec.cal / 160) * (big ? 1.6 : 1));
@@ -736,9 +741,11 @@ TK.game = (function () {
   const shieldGeo = new THREE.IcosahedronGeometry(1, 2);
   const shieldMat = new THREE.MeshBasicMaterial({ color: 0x3fd4ff, transparent: true, opacity: 0.28, depthWrite: false, fog: false, blending: THREE.AdditiveBlending });
   const shieldWire = new THREE.MeshBasicMaterial({ color: 0xbff2ff, transparent: true, opacity: 0.75, depthWrite: false, fog: false, wireframe: true });
+  const ownMat = shieldMat.clone(), ownWire = shieldWire.clone();      // 自分の膜は前が見えるように薄くする
+  ownMat.opacity = 0.07; ownWire.opacity = 0.28;
   function safeShield(t, v, on) {
     if (on && !v.shield) {
-      v.shield = new THREE.Group(); v.shield.add(new THREE.Mesh(shieldGeo, shieldMat), new THREE.Mesh(shieldGeo, shieldWire));
+      v.shield = new THREE.Group(); v.shield.add(new THREE.Mesh(shieldGeo, t.isPlayer ? ownMat : shieldMat), new THREE.Mesh(shieldGeo, t.isPlayer ? ownWire : shieldWire));
       v.shield.position.y = t.spec.H * 0.5; v.root.add(v.shield);
     }
     if (!v.shield) return;
@@ -754,7 +761,7 @@ TK.game = (function () {
     const nearLimit = views.size > 8 ? Array.from(views.keys(), t => camera.position.distanceTo(t.pos)).sort((a, b) => a - b)[8] : Infinity;
     for (const [t, v] of views) {
       v.root.visible = !t.hidden;                     // 隠れている待ち伏せの敵（enemy/ambush.js）
-      safeShield(t, v, !t.isPlayer && t.safeUntil > B.time && !t.dead && !t.hidden);      // 自分の車両は膜で前が見えにくくなるので出さない
+      safeShield(t, v, t.safeUntil > B.time && !t.dead && !t.hidden && !(t.isPlayer && C.state.scope));      // 照準鏡をのぞく間は自分の膜を消す
       if (!t.cut && v.broke) { v.root.remove(v.broke); v.broke = null; }      // 修理された
       v.root.position.copy(t.pos); v.root.quaternion.copy(t.quat);
       if (t.cut && !v.broke) brokenTrack(v, t);
@@ -809,7 +816,9 @@ TK.game = (function () {
     const r = p.hp / p.spec.hp;
     $('hpBar').style.width = r * 100 + '%';
     $('hpBar').style.background = r > 0.5 ? '#6fd25a' : r > 0.25 ? '#e8b53a' : '#e5483a';
-    $('hpText').textContent = p.hp + ' / ' + p.spec.hp;
+    const safe = !p.dead && p.safeUntil > B.time;      // 復活直後の無敵は、耐久の表示でも知らせる
+    if (safe) $('hpBar').style.background = '#3fd4ff';
+    $('hpText').textContent = p.hp + ' / ' + p.spec.hp + (safe ? '　無敵' : '');
     squadHud(p);
     const alive = B.alive || [1, 1];
     if (!roster()) {
