@@ -36,11 +36,13 @@ TK.PERSONAS = {
   }
 };
 
-// 高難易度版の数字（ai-loop/tune.py の学習結果。claude/ai-loop の results/tune/best.json で採用になった flanker だけ）
+// 高難易度版の数字（ai-loop/tune.py の学習結果。claude/ai-loop の results/tune/best.json で 2026-12-31 に採用になった rush・sniper・flanker）
 //  8対8の敵が、この戦いの強さ（達人ゲージに連勝・連敗と運の振れを足した値）HARD_GAUGE 以上のときだけ使う。上の初期値は変えない
 TK.HARD_GAUGE = 350;
 TK.PERSONA_HARD = {
-  flanker: { pack: 0.96, retreat: 0.5, arty: 3.04, weak: 2.05, roles: ['wheeled', 'wheeled', 'tank', 'tank', 'tank', 'gun', 'gun', 'rocket'] }
+  rush: { stand: 0, pack: 0.88, retreat: 0.13, arty: 1.06, weak: 1.48, group: 5, fire: 55, guard: 0, roles: ['heavy', 'heavy', 'heavy', 'tank', 'tank', 'tank', 'tank', 'wheeled'] },
+  sniper: { pack: 1.23, retreat: 0.32, arty: 1.4, weak: 1.29, fire: 87.82, roles: ['td', 'td', 'tank', 'tank', 'tank', 'tank', 'gun', 'spg'] },
+  flanker: { side: 0.53, pack: 0.94, retreat: 0.25, arty: 3.29, guard: 0, roles: ['wheeled', 'wheeled', 'tank', 'tank', 'tank', 'gun', 'gun', 'rocket'] }
 };
 // 性格の数字一式。hard なら高難易度版を重ねた写し（元は書き換えない）。調整の試合（evenMatch）では使わない
 TK.personaData = (name, hard) => {
