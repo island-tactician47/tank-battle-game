@@ -31,7 +31,7 @@ TK.roles = (function () {
     const s = t.spec, ai = t.ai;
     if (!plain(s) || base(o) || busy(t, B)) return;
     if (on(t, B, 'peek')) peek(t, o, B);
-    if (on(t, B, 'front')) front(t, B);
+    if (on(t, B, 'front')) front(t, B, on(t, B, 'retake'));
     const d = t.pos.distanceTo(o.pos);
     const mine = Math.atan2(t.pos.x - o.pos.x, t.pos.z - o.pos.z);      // 相手から自分への向き
     if (isLight(s) && d < 140 && on(t, B, 'light')) {      // 軽戦車: 狙われていれば横へ動き続け、よそを向いていれば側面の後ろ寄りへ
@@ -71,13 +71,15 @@ TK.roles = (function () {
 
   // 前へ（front）: 戦車が味方の自走砲より自陣側へ行き先を取らない。行き先が自走砲の並び＋15m より後ろなら、自走砲より 25m 前へ出す。
   //  弱って（耐久35%未満）下がる車両はそのまま。2026-12-31 の測りでは、戦車が自走砲より後ろにいる時間は約34%
-  function front(t, B) {
+  //  陣取り戦で、行き先が持ち切っていない地点（中立・敵のもの・取られかけ）の中なら、取りに行くのを優先して下げたままにする（retake）
+  function front(t, B, retake) {
     if (t.hp < t.spec.hp * 0.35) return;
     let n = 0, z = 0;
     for (const a of B.tanks) if (!a.dead && !a.gone && a.team === t.team && a.spec.arty) { n++; z += a.pos.z; }
     if (!n) return;
     const sg = t.team ? 1 : -1, line = z / n * sg, g = t.ai.goal;
     if (g.z * sg <= line - 15) return;
+    if (retake && B.mission.kind === 'zone' && B.mission.points.some(p => p.prog * -sg < 1 && Math.hypot(g.x - p.x, g.z - p.z) < p.r)) { count('retake', t); return; }
     const to = clamp((line - 25) * sg, -TK.world.HALF + 8, TK.world.HALF - 8);
     if (!TK.world.blocked(g.x, to, t.radius)) { g.z = to; count('front', t); }
   }
