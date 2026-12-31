@@ -69,6 +69,8 @@ TK.zukan = (function () {
     sync();
     const U = TK.campaignUI, SH = TK.SHOP, every = ids();
     if (!nat) nat = natOf(TK.campaign.tankOf(TK.campaign.state().player).id);
+    const tabs = [['all', 'すべて']].concat(SH.TABS, [['rival', 'ライバル']]);
+    if (nat === 'rival') return U.bar('znat', tabs, nat) + TK.rivals.view();      // 討伐記録（enemy/rivals.js）
     const list = every.filter(id => nat === 'all' || natOf(id) === nat);
     if (!list.includes(sel)) sel = list.find(open) || list[0];
     const count = l => l.filter(open).length + ' / ' + l.length;
@@ -78,7 +80,7 @@ TK.zukan = (function () {
       foot: id => open(id) ? (all()[id][1] ? '撃破 ' + all()[id][1] + '両' : all()[id][0] ? '手に入れた' : '戦った敵') : '未発見'
     });
     return '<p class="dim">撃破するか、手に入れた車両と、クリアした面の敵が見られます。　全部で ' + count(every) + (nat === 'all' ? '' : '　この国 ' + count(list)) + '</p>' +
-      U.bar('znat', [['all', 'すべて']].concat(SH.TABS), nat) + '<div class="shop"><div class="sList">' + cards + '</div>' + detail(sel) + '</div>';
+      U.bar('znat', tabs, nat) + '<div class="shop"><div class="sList">' + cards + '</div>' + detail(sel) + '</div>';
   }
   function act(a, v) { if (a === 'znat') nat = v; else sel = v; }
 

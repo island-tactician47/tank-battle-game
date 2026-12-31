@@ -95,6 +95,7 @@ TK.game = (function () {
       if (!t.isPlayer) { v.bar = hpBar(); v.root.add(v.bar); }   // 自分の耐久は左上に出ている
       views.set(t, v); scene.add(v.root);
       if (t.camo) TK.models.paint(v, t.camo);
+      if (t.isPlayer && camp && (camp.campaign || camp.siege && !camp.siege.daily)) TK.mastery.decorate(v, TK.mastery.stars(t.id));      // 熟練の飾り（自分の画面の自分の車両だけ）
       if (t.spec.naval) TK.missionView.naval(v);
     };
     B.on.spawn = addView;
@@ -223,6 +224,7 @@ TK.game = (function () {
       const v = views.get(t);
       if (v) {
         for (const m of v.meshes) m.material = wreck;
+        if (v.decor) for (const d of v.decor) d.visible = false;
         if (v.wreck) v.wreck(wreck);                        // 艦砲塔の砲台は足した形も焼けた色にする
         if (!TK.models.fixedHouse(t.id)) { v.turret.rotation.z = (Math.random() - 0.5) * 0.25; v.turret.position.y += 0.06; }
         v.gun.rotation.x = 0.12;
@@ -231,6 +233,12 @@ TK.game = (function () {
         TK.hitfx.kill(v, t);
       }
       // 図鑑: 自分の側が倒した車両。サンドボックス（好きな車両を並べられる）は数えない
+      // ライバル敵: 倒すと迷彩と通算の勝ち。自分がやられると通算の負け（迎撃戦と8対8だけ。enemy/rivals.js）
+      if (camp && camp.siege) {
+        const down = rivalOf(t), by = t === B.player && !rivalLost && rivalOf(from);
+        if (down && !t.rivalDown) { t.rivalDown = true; const r = TK.rivals.beaten(down, from === B.player); rivalNotes.push('★ ライバル「' + TK.rivals.LIST[down].name + '」を倒した' + (r.gift ? '。迷彩が手に入った' : '') + '（通算 ' + r.rec.win + '勝 ' + r.rec.lose + '敗）'); }
+        if (by) { rivalLost = true; const r = TK.rivals.lostTo(by); rivalNotes.push('ライバル「' + TK.rivals.LIST[by].name + '」にやられた（通算 ' + r.win + '勝 ' + r.lose + '敗）'); }
+      }
       if (B.player && from.team === B.player.team && t.team !== from.team && !(net ? net.from === 'sandbox' : !camp && sel.foes)) TK.zukan.kill(t.id);
       feed((from.isPlayer && t.team !== from.team ? '★ ' : '') + t === from && t.spec.boomer ? t.spec.name + ' が爆発' : from.spec.name + ' → ' + t.spec.name + ' 撃破', t.team === 0 ? 'bad' : 'good');
     };
@@ -323,6 +331,7 @@ TK.game = (function () {
   let netWaiting = 0;
   let waiting = 0;
   function start(opt) {
+    rivalNotes = []; rivalSaid = false; rivalLost = false;
     const netGo = !!(opt && opt.net), ticket = ++waiting, netTicket = netGo ? ++netWaiting : 0;
     const what = opt || { tank: sel.tank };
     // 通信の部屋を開いている部屋主が出撃したら、部屋の全員の戦いにする（net 付きの設定は、配られて戻ってきたもの）
@@ -394,6 +403,10 @@ TK.game = (function () {
     $('againBtn').textContent = net ? (net.role === 'host' && net.from ? { campaign: 'キャンペーンへ', siege: camp && camp.siege && camp.siege.front ? '8人戦の画面へ' : '迎撃戦の画面へ', history: '史実モードへ', sandbox: 'サンドボックスへ' }[net.from] : '部屋へ戻る') : camp ? (camp.history ? '史実モードへ' : camp.siege ? (camp.siege.daily ? '日替わりの画面へ' : camp.siege.front ? '8人戦の画面へ' : '迎撃戦の画面へ') : 'キャンペーンへ') : 'もう一度';
     C.lock();
   }
+  // この戦いのライバル敵（出撃の設定で決めた1両だけ。味方や対戦相手が同じ迷彩を塗っていても数えない）
+  const rivalOf = t => camp && camp.rival && t && t.team === 1 && t.camo === 'rv_' + camp.rival.key ? TK.rivals.keyOf(t) : null;
+  let rivalSaid = false, rivalLost = false;
+  let rivalNotes = [];                      // この戦いのライバルとの勝敗（結果の画面に出す）
   let killedBy = '';                        // 自分を倒した相手（観戦の帯に出す）
   const isGuest = () => !!net && net.role === 'guest';
   // 迎撃戦: 勝敗が決まった後、結果が出る前に抜けても、その勝敗を数える
@@ -439,6 +452,7 @@ TK.game = (function () {
       $('resText').innerHTML = (REASON[B.reason] ? REASON[B.reason] + '<br>' : '') + (camp.history ? TK.historyUI.result(TK.history.finish(B, camp.history.battle, isGuest()))
         : camp.siege ? TK.siegeUI.result(TK.siege.finish(B, camp.siege, isGuest())) : TK.campaignUI.result(TK.campaign.finish(B, camp.campaign.stage, isGuest())));
     }
+    if (rivalNotes.length) $('resText').insertAdjacentHTML('beforeend', '<br>' + rivalNotes.join('<br>'));
     // 撃破されたときは、何にやられたかを結果にも出す
     const P = B.player, by = P && P.dead && (P.ownBlast || P.lastHitBy);
     if (by && by.spec) $('resText').insertAdjacentHTML('afterbegin', (by === P ? '自分の爆風に巻き込まれて' : P.ownBlast ? by.spec.name + ' の爆風に巻き込まれて' : P.ramHit !== undefined && P.ramHit === P.lastHitAt ? by.spec.name + ' に轢かれて' : by.spec.name + (by.spec.blast ? 'に巻き込まれて' : (by.spec.arty ? ' の砲撃' : ' の弾') + 'で')) + '撃破された<br>');
@@ -826,7 +840,8 @@ TK.game = (function () {
     const spx = !guns && !p.dead && p.spec.sp && TK.special.hud(p);
     if (spx) { gd.hidden = false; gd.innerHTML = '<i class="' + (spx.on ? 'on' : '') + '">' + spx.text + '</i>'; }
     const msl = p.spec.atgm, flying = (msl || p.stash) && B.shells.some(s => s.from === p && s.guide), moving = (msl || flying) && Math.abs(p.v) > 0.5;      // 持ち替えても、誘導中は知らせる
-    $('fireText').textContent = flying ? '誘導中' : p.reload > 0 ? p.reload.toFixed(1) : moving ? '停車' : '発射';
+    const act = flying ? 'guide' : p.reload > 0 ? 'load' : moving ? 'stop' : 'shot';      // ボタンは絵で知らせる（装填中だけ残り秒数）
+    $('fire').dataset.s = act; $('fireText').textContent = act === 'load' ? p.reload.toFixed(1) : '';
     // 砲が今向いている先
     const g = $('gunmark');
     if (!p.dead && !topAiming()) {
@@ -937,6 +952,10 @@ TK.game = (function () {
       while (acc >= STEP) { tick(STEP); acc -= STEP; }
       placeCamera(0);
       syncViews(dt);
+      if (!rivalSaid && B.time > 4) for (const t of B.tanks) {      // ライバル敵が戦場に現れたら1回だけ知らせる
+        const rk = !t.hidden && !t.dead && rivalOf(t);
+        if (rk) { rivalSaid = true; TK.rivals.met(rk); banner('ライバル「' + TK.rivals.LIST[rk].name + '」が現れた　' + t.spec.name + '（' + TK.rivals.LIST[rk].note + '）', 3.2); break; }
+      }
       if (B.mission) { TK.missionView.update(); missionT -= dt; if (missionT <= 0) { missionT = 0.25; $('mission').textContent = B.netStatus != null ? B.netStatus : TK.missions.status(); } }
       if (B.map) TK.hmapView.update(scene, B, dt);
       TK.dora.view(scene, TK.combat); TK.landship.view(scene, TK.combat, renderer); TK.foeView.update(scene, B);

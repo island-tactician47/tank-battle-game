@@ -82,6 +82,7 @@ TK.world = (function () {
     const spawnClear = (x, z) => Math.abs(z) < HALF - 72 || Math.abs(x) > 70;
     function free(x, z, r) { return obstacles.every(o => Math.abs(o.x - x) > o.hx + r || Math.abs(o.z - z) > o.hz + r); }
     if (stage.town || stage.plan) { city = maker().layout(rnd, HALF); obstacles = city.obstacles; }
+    if (stage.fieldMap) { city = TK.fieldMaps[stage.fieldMap](rnd); obstacles = city.obstacles; }      // 防衛線・侵攻戦の市街（field/field_maps.js）
     // 通れない水面は、弾と視線が通る「当たる物」にする（木や岩も置かれない）
     if (stage.water) for (const w of stage.water) { const [x, z, hx, hz] = w.block || [w.x, w.z, w.hx, w.hz]; obstacles.push({ kind: 'water', x, z, hx, hz, h: 0.1, moveOnly: true }); }
     if (stage.clearings) for (let i = 0; i < Math.round(7 * area); i++) clearings.push({ x: (rnd() - 0.5) * 1.5 * HALF, z: (rnd() - 0.5) * 1.1 * HALF, r: 18 + rnd() * 22 });

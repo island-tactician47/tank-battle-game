@@ -169,7 +169,7 @@ TK.special = (function () {
     if (t.v < 1.5) return;
     const W = A.W, f = t.spec.L * 0.5 + 0.6, x = t.pos.x + Math.sin(t.heading) * f, z = t.pos.z + Math.cos(t.heading) * f, r = t.spec.W * 0.5;
     for (const o of W.obstacles.slice()) {
-      if (!BORE[o.kind] || o.low || (!o.mesh && o.kind !== 'cover')) continue;
+      if (!BORE[o.kind] || o.low || o.moveOnly || (!o.mesh && o.kind !== 'cover')) continue;      // moveOnly は川（削れない）
       if (Math.abs(o.x - x) < o.hx + r && Math.abs(o.z - z) < o.hz + r) { if (o.kind === 'cover') W.removeCover(o); else W.breakIt(o); A.emit('impact', new V3(x, t.pos.y + 1.2, z), 'ground'); }
     }
   }

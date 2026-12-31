@@ -22,6 +22,11 @@ window.TK = window.TK || {};
     if (t) TK.STAGES[m.id] = Object.assign({}, s, t);
   }
   TK.FIELD_VARIANTS = {};
+  // 川: z は流れの位置、half は半分の幅、bridges は橋の中心の x、bw は橋の半分の幅
+  const RIVERS = {
+    hold: [{ z: 145, half: 14, bridges: [-150, 0, 150], bw: 18 }, { z: 25, half: 12, bridges: [-90, 0, 90], bw: 18 }],
+    assault: [-145, 20, 210].map(z => ({ z, half: 13, bridges: [-70, 0, 70], bw: 17 }))
+  };
   for (const mode of ['hold', 'assault']) {
     const base = TK.STAGES[mode + '_field'];
     TK.FIELD_VARIANTS[mode] = [mode + '_field'].concat(names.map((k, i) => {
@@ -29,5 +34,14 @@ window.TK = window.TK || {};
       TK.STAGES[id] = Object.assign({}, base, T[k], { layout: (i + 1) % 3 });
       return id;
     }));
+    // 地形が違う地図: 川（橋だけ渡れる。mission/front.js）と市街（field/field_maps.js）。色違いに埋もれないように、抽選の半分より多くする
+    for (const [kind, extra] of [['river', { rivers: RIVERS[mode] }], ['city', { fieldMap: mode + '_city', layout: 0, grass: 120 }]]) {
+      const ids = [null, 'dusk', 'snow'].map((theme, i) => {
+        const id = mode + '_field_' + kind + '_' + i;
+        TK.STAGES[id] = Object.assign({}, base, theme ? T[theme] : {}, extra);
+        return id;
+      });
+      TK.FIELD_VARIANTS[mode].push(...ids, ...ids);
+    }
   }
 })();

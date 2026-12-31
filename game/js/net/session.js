@@ -253,7 +253,9 @@ TK.net.session = (function () {
     const full = t => { if (a.mx && t.spec.hp !== a.mx) t.spec = Object.assign({}, t.spec, { hp: a.mx, baseHp: a.mx }); };   // 輸送部隊のトラックの耐久（ゲージの表示用）
     if (had) { full(had); if (a.flag) had.flag = a.flag; }
     if (had) { if (a.old && !had.old) B.makeOld(had); return; }          // 旧式の大群の印は、後の顔ぶれで届くことがある
+    B.rivalNext = a.rv || null;      // 部屋主がライバルにした戦車（enemy/rivals.js の tag が見る）
     const t = B.makeTank(a.id, perm(a.team), a.x, a.z, a.h, false);
+    B.rivalNext = null;
     Object.assign(t, { nid: a.nid, crew: a.crew, flag: a.flag, leader: a.leader, convoy: a.convoy, ai: null });
     if (a.old) B.makeOld(t);
     full(t);

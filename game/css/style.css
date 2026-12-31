@@ -50,11 +50,20 @@ body.scoped #vignette{display:block}
 #stick .l{left:7px;top:50%;transform:translateY(-50%)}#stick .r{right:7px;top:50%;transform:translateY(-50%)}
 #knob{position:absolute;left:29%;top:29%;width:42%;height:42%;border-radius:50%;background:rgba(235,235,220,.75);box-shadow:0 3px 10px rgba(0,0,0,.5);pointer-events:none}
 #stick.on{border-color:#fff}
-#fire{position:fixed;right:calc(24px + env(safe-area-inset-right));bottom:calc(22px + env(safe-area-inset-bottom));width:min(108px,27vh);height:min(108px,27vh);border-radius:50%;border:0;padding:0;touch-action:none;--load:360deg;background:conic-gradient(#e8b53a var(--load),rgba(0,0,0,.45) 0)}
-#fire span{position:absolute;inset:7px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#55312a;font-size:21px;font-weight:800;pointer-events:none}
-#fire.ready{background:#ffd24a}
-#fire.ready span{background:#c2321f}
-#fire.on span{transform:scale(.93)}
+#fire{position:fixed;right:calc(24px + env(safe-area-inset-right));bottom:calc(22px + env(safe-area-inset-bottom));width:min(108px,27vh);height:min(108px,27vh);border-radius:50%;border:0;padding:0;touch-action:none;--load:360deg;--lamp:#b8862c;
+  background:conic-gradient(var(--lamp) var(--load),#23221b 0);box-shadow:0 0 0 2px #1b1c14,0 0 0 7px #55563f,0 0 0 9px #1b1c14,0 3px 0 9px rgba(0,0,0,.35)}      /* 艶を出さない: 塗った鉄の平らな色 */
+#fire::after{content:'';position:absolute;inset:0;border-radius:50%;pointer-events:none;background:repeating-conic-gradient(from -1deg,#1b1c14 0 2deg,transparent 0 15deg);-webkit-mask:radial-gradient(closest-side,transparent 84%,#000 85%);mask:radial-gradient(closest-side,transparent 84%,#000 85%)}      /* 目盛り */
+#fire span{position:absolute;inset:9px;border-radius:50%;display:flex;align-items:center;justify-content:center;pointer-events:none;font-weight:900;color:#a9a18c;
+  background:#3b362c;box-shadow:inset 0 0 0 3px #1b1c14,inset 0 3px 0 3px rgba(0,0,0,.28)}
+#fire span{font-family:Bahnschrift,'DIN Alternate','Roboto Condensed',sans-serif;font-size:28px;letter-spacing:0;text-indent:0}      /* 残り秒数の数字 */
+#fire span::before{content:'';position:absolute;inset:18%;background:currentColor;-webkit-mask:var(--icon) center/contain no-repeat;mask:var(--icon) center/contain no-repeat;opacity:.92}      /* 絵: 砲弾・停車・誘導 */
+#fire{--icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2048%2048%27%3E%3Cg%20transform%3D%27rotate%2845%2024%2024%29%27%3E%3Cpath%20d%3D%27M24%202C29%207%2031%2013%2031%2020V34H17V20C17%2013%2019%207%2024%202Z%27/%3E%3Cpath%20d%3D%27M17%2037H31V40H17ZM15%2042H33V46H15Z%27/%3E%3C/g%3E%3C/svg%3E")}
+#fire[data-s=load] span::before{display:none}
+#fire[data-s=stop]{--icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2048%2048%27%3E%3Cpath%20fill-rule%3D%27evenodd%27%20d%3D%27M15%203H33L45%2015V33L33%2045H15L3%2033V15ZM11%2020V28H37V20Z%27/%3E%3C/svg%3E")}
+#fire[data-s=guide]{--icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2048%2048%27%3E%3Cpath%20fill-rule%3D%27evenodd%27%20d%3D%27M24%206A18%2018%200%201%200%2024%2042A18%2018%200%201%200%2024%206ZM24%2011A13%2013%200%201%201%2024%2037A13%2013%200%201%201%2024%2011Z%27/%3E%3Cpath%20d%3D%27M22%200H26V16H22ZM22%2032H26V48H22ZM0%2022H16V26H0ZM32%2022H48V26H32Z%27/%3E%3Ccircle%20cx%3D%2724%27%20cy%3D%2724%27%20r%3D%274%27/%3E%3C/svg%3E")}
+#fire.ready{--lamp:#e0a830}
+#fire.ready span{color:#e8dcc0;background-color:#b23722}
+#fire.on span{transform:scale(.95);box-shadow:inset 0 0 0 3px #1b1c14,inset 0 6px 0 3px rgba(0,0,0,.35)}
 #scope{position:fixed;right:calc(26px + env(safe-area-inset-right));bottom:calc(34px + min(108px,27vh) + env(safe-area-inset-bottom));width:min(104px,26vh);touch-action:none;font-size:13px}
 body.dead #stick,body.dead #fire,body.dead #scope{display:none}
 #scope.on{background:#3c6a35}
@@ -305,3 +314,5 @@ body.playing #menuSound{display:none}
 .netInfo{font-size:12px;line-height:1.6;margin:4px 0 6px;padding:6px 10px;background:rgba(255,255,255,.08);border-radius:6px}
 #daily .dyHead{margin:6px 0}#daily .dyList{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}#daily .dyList span{padding:6px 12px;border:1px solid #5a6650;border-radius:6px}#daily .dyGo{text-align:center;margin:14px 0}
 #tiltHint{position:fixed;left:50%;top:calc(50% + 34px);transform:translateX(-50%);font-size:12px;color:#ffb9a0;text-shadow:0 1px 3px #000;pointer-events:none;white-space:nowrap}
+
+.rivalGrid .card img { width: 100%; max-width: 240px; }

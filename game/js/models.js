@@ -622,6 +622,7 @@ TK.models = (function () {
     v.detailed = use;
     const src = use ? p.near : p.far;
     v.meshes.forEach((m, i) => { if (i < PARTS.length) m.geometry = src[PARTS[i]]; });
+    if (v.decorN >= 2) { const hidden = v.decor && v.decor[0] && !v.decor[0].visible; TK.mastery.decorate(v, v.decorN); if (hidden) for (const d of v.decor) d.visible = false; }
   }
 
   // 砲の向き。fixed: 固定戦闘室は戦闘室（turret の節）を回さず、砲だけを振る。

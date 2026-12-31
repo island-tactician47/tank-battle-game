@@ -266,13 +266,15 @@ TK.siege = (function () {
     const all = mode === 'zone' || mode === 'dm' ? TK.ZONE_MAPS : mode === 'beacon' ? TK.BEACON_MAPS : mode === 'core' ? TK.CORE_MAPS : null, maps = all && all.filter(m => m.wide), map = maps ? maps[Math.floor(rand() * maps.length)].id : null;      // 8対8の戦場は毎回でたらめ
     const lineup = TK.front.duel(mode) ? TK.tactics.lineup(power, rand, mode) : null;
     if (lineup) capArty(lineup, power, rand);
+    let rival = null;      // ライバル敵（enemy/rivals.js）: 8対8の敵の1両を置き換える
+    if (lineup) { const pick = TK.rivals.plan(lineup.ids, rand, power); if (pick) { lineup.ids = lineup.ids.slice(); lineup.ids[pick.i] = pick.id; rival = { key: pick.key, id: pick.id, as: pick.as, rank: pick.rank }; } }
     const allies = team.map(c => { const g = K.tankOf(c.tank); return { id: g.id, mod: g.mod, camo: g.camo, crew: c.uid, level: K.level(c), skill: D.skill(K.level(c)) }; });
     // 追加の AI は、8人戦の画面で選んだ車両。足りない分（選んでいない）は今までどおり車庫から
     const picked = K.eight().slice(3).filter(x => x.g).map(x => x.g), fill = fillers(st, team, me, TEAM - 1 - allies.length, mode);
     allies.push(...fill.map((f, k) => { const g = picked[k]; return g ? Object.assign({}, f, { id: g.id, mod: g.mod, camo: g.camo }) : f; }));
     return {
       mode: 'team', stage: map || (TK.FIELD_VARIANTS[mode] ? TK.FIELD_VARIANTS[mode][Math.floor(rand() * TK.FIELD_VARIANTS[mode].length)] : mode + '_field'), difficulty: 'easy', tank: me.id, size: 1 + allies.length, mission: mode, seed,
-      siege: { gauge, front: mode, fixed }, front: { mode, gauge: power, map, lineup }, pool: TK.front.POOL.concat(lineup ? lineup.ids : []),
+      rival, siege: { gauge, front: mode, fixed }, front: { mode, gauge: power, map, lineup }, pool: TK.front.POOL.concat(lineup ? lineup.ids : []),
       roster: { playerMod: me.mod, playerCamo: me.camo, foes: [], allies }
     };
   }
@@ -439,8 +441,14 @@ TK.siege = (function () {
     const stage = (forced && forced.stage) || auto();
     let waves = makeWaves(level, stage, rand, fixed);
     if (TK.stock) waves = TK.stock.swapWaves(waves, seed);            // 一部の敵を、同じ時代で戦力の近い在庫の車両に置き換える
+    // ライバル敵（enemy/rivals.js）: 2波目以降の1両を置き換える
+    let rival = null;
+    const later = waves.slice(1).filter(w => w.kind !== 'old' && w.kind !== 'convoy'),      // 旧式の大群（耐久が下がる）と輸送部隊は避ける
+      flat = [].concat(...later.map(w => w.ids.map((id, i) => ({ w, i, id }))));
+    const pick = TK.rivals.plan(flat.map(x => x.id), rand, level);
+    if (pick) { const x = flat[pick.i]; x.w.ids = x.w.ids.slice(); x.w.ids[x.i] = pick.id; rival = { key: pick.key, id: pick.id, as: pick.as, rank: pick.rank, wave: waves.indexOf(x.w) + 1 }; }
     return {
-      mode: 'team', stage, difficulty: 'easy', tank: me.id, size: 1 + team.length, mission: 'siege', seed, siege: { gauge: level, fixed }, waves, waveSec: WAVE_SEC, batch: TUNE.batch, every: TUNE.every, heal: TUNE.heal,
+      mode: 'team', stage, difficulty: 'easy', tank: me.id, size: 1 + team.length, mission: 'siege', seed, rival, siege: { gauge: level, fixed }, waves, waveSec: WAVE_SEC, batch: TUNE.batch, every: TUNE.every, heal: TUNE.heal,
       alt: TK.stock ? TK.stock.lastAlt : {},                          // 置き換えた車両 → 元の車両（読めないときに戻す）
       roster: {
         playerMod: me.mod, playerCamo: me.camo,
@@ -454,7 +462,8 @@ TK.siege = (function () {
   // ---- 終わったら: 勲章とゲージ。仲間の経験値はキャンペーンと同じ
   function finish(B, info, guest) {
     if (info && info.daily) return TK.daily.finish(B, info.daily);
-    if (info && info.front) return frontFinish(B, info, guest);
+    const mastery = TK.mastery.record(B);      // 車両ごとの熟練（勲章を足すので、下の「持っている数」より先）
+    if (info && info.front) return Object.assign(frontFinish(B, info, guest), { mastery });
     const st = K.state(), win = B.state === 'win', fixed = !!(info && info.fixed), before = fixed ? info.gauge : st.gauge, level = guest ? info.gauge : before,      // 通信のゲストは、戦った難易度（部屋主の達人ゲージ）で数える
       waves = B.mission.wave;
     let lower;                                     // 上がり幅を減らしたときの部屋の難易度
@@ -486,7 +495,7 @@ TK.siege = (function () {
     }
     K.save();
     const gift = win && !fixed && claim();
-    return { lower, gift, win, kills, dealt, waves, gain, medals: st.medals, fixed, before, gauge: st.gauge, crew };
+    return { mastery, lower, gift, win, kills, dealt, waves, gain, medals: st.medals, fixed, before, gauge: st.gauge, crew };
   }
 
   // 改造に使った勲章の合計と、売ったときに戻る数（半分・端数は切り捨て）

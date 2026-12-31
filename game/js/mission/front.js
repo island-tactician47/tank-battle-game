@@ -91,6 +91,14 @@ TK.front = (function () {
     }
   }
   function block(x, z, hx, hz, h) { M.walls.push(TK.world.addCover({ x, z, hx, hz, h })); }
+  // 防衛線・侵攻戦の川（戦場の設定の rivers）: 橋のほかは通れない（弾と視線は通る）。水面と橋は mission_view が描く
+  function rivers(stage, X) {
+    M.rivers = ((TK.STAGES[stage] || {}).rivers || []).map(R => {
+      const edges = [-X].concat(...R.bridges.map(x => [x - R.bw, x + R.bw]), X);
+      for (let e = 0; e < edges.length; e += 2) if (edges[e + 1] - edges[e] > 1) TK.world.addCover({ x: (edges[e] + edges[e + 1]) / 2, z: R.z, hx: (edges[e + 1] - edges[e]) / 2, hz: R.half - 2, h: 0.1, moveOnly: true });
+      return { z: R.z, half: R.half, edges };
+    });
+  }
   function put(t, x, z, heading) {
     const W = TK.world, r = Math.max(3, t.radius);
     if (W.blocked(x, z, r)) [x, z] = W.freeSpot(x, z, r, (a, b) => !B.tanks.some(o => o !== t && Math.hypot(o.pos.x - a, o.pos.z - b) < r + o.radius));
@@ -130,8 +138,10 @@ TK.front = (function () {
       for (const s of [-1, 1]) for (let i = 0; i < 6; i++) M.walls.push(TK.world.addCover({ x: s * R, z: Q.z + R - (i + 0.5) * R * 2 / 6, hx: 2.5, hz: R / 6, h: 5, bare: true }));
       for (let i = 0; i < 7; i++) M.walls.push(TK.world.addCover({ x: -R + (i + 0.5) * R * 2 / 7, z: Q.z - R, hx: R / 7, hz: 2.5, h: 5, bare: true }));
       // 線と線の間の遮蔽（味方が身を隠す低い壁）
-      for (const s of [-1, 1]) { block(s * 150, 30, 9, 2, 3.2); block(s * 60, -120, 8, 2, 3.2); block(s * 160, -115, 2, 9, 3.2); block(s * 30, Q.z + 26, 6, 2, 3.2); }
-      block(0, 25, 10, 2, 3.2);
+      const dry = z => !((TK.STAGES[opt.stage] || {}).rivers || []).some(R => Math.abs(z - R.z) < R.half + 3);      // 川の地図では、川に掛かる遮蔽は置かない
+      for (const s of [-1, 1]) { if (dry(30)) block(s * 150, 30, 9, 2, 3.2); block(s * 60, -120, 8, 2, 3.2); block(s * 160, -115, 2, 9, 3.2); block(s * 30, Q.z + 26, 6, 2, 3.2); }
+      if (dry(25)) block(0, 25, 10, 2, 3.2);
+      rivers(opt.stage, X);
       TK.nav.build();
       // 味方の司令部と、防衛線の砲台（撃たれる目標。砲台は撃ち返す）
       const hq = api.spawnAt('hq', 0, Q.x, Q.z, 0);
@@ -227,6 +237,7 @@ TK.front = (function () {
       M.gateZ = ASSAULT.walls; M.gateX = L.gates;               // 門の位置（指揮役の待ち伏せで使う）
       for (const z of ASSAULT.walls) wallLine(z, -W, W, L.gates, L.gate, 5.4);
       for (const z of ASSAULT.hq) for (const [x, dz, hx, hz] of L.cover) for (const s of [-1, 1]) block(s * x, z + dz, hx, hz, 3.4);
+      rivers(opt.stage, W);
       TK.nav.build();
       crew.forEach((t, i) => put(t, ((i % 4) - 1.5) * 16, ASSAULT.start - Math.floor(i / 4) * 16, 0));
       M.anchor = { x: 0, z: ASSAULT.start, h: 0 };

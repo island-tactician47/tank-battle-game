@@ -26,6 +26,9 @@ TK.missionMini = (function () {
     if (A) for (const f of A.fields) if (f.known) { ring(g, X, Y, s, f.x, f.z, f.r, '#ff5540', true); label(g, X, Y, f.x, f.z, '地雷', '#ff5540', yaw); }
     const M = TK.missions && TK.missions.current;
     if (!M) return;
+    for (const R of M.rivers || []) for (let e = 0; e < R.edges.length; e += 2) {      // 防衛線・侵攻戦の川（切れ目が橋）
+      g.strokeStyle = '#3f86b0'; g.lineWidth = Math.max(2, R.half * 2 * s); g.beginPath(); g.moveTo(X(R.edges[e]), Y(R.z)); g.lineTo(X(R.edges[e + 1]), Y(R.z)); g.stroke();
+    }
     if (M.kind === 'hold' && M.hqPos) {                          // 防衛線: 守る司令部（青）と、今守っている線（青の線）
       const p = M.hqPos, x = TK.world.WIDE;
       ring(g, X, Y, s, p.x, p.z, 18, M.threat ? '#ff5540' : BLUE, true); label(g, X, Y, p.x, p.z, '司令部', BLUE, yaw, 18 * s < 14 ? 18 * s + 8 : 0);

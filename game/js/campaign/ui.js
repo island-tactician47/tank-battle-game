@@ -84,7 +84,7 @@ TK.campaignUI = (function () {
     const g = of(gsel), t = TK.byId[g.id], v = pay(g);
     const foot = '<small>乗る人: ' + esc(rider(g.uid) || 'なし') + '<br>' + levels(g) + '</small>' + (v !== null ? '<button class="cGo" data-act="sell" data-v="' + g.uid + '">売る ' + yen(v) + '</button>'
       : '<button class="cGo" disabled>' + (K.holder(g.uid) === 'player' ? '自分が乗っている車両は売れません' : '限定車両（売れません）') + '</button>');
-    return '<h4>車庫（' + s.garage.length + '両）</h4><div class="shop"><div class="sList">' + list + '</div>' + detail(t, mine, foot + TK.camo.panel(g, camoSee, { see: 'camoSee', set: 'camoSet', buy: 'camoBuy' }), { camo: g.camo }) + '</div>';
+    return '<h4>車庫（' + s.garage.length + '両）</h4><div class="shop"><div class="sList">' + list + '</div>' + detail(t, mine, foot + TK.mastery.info(g.id) + TK.camo.panel(g, camoSee, { see: 'camoSee', set: 'camoSet', buy: 'camoBuy' }), { camo: g.camo }) + '</div>';
   }
 
   // ---- 店: 国のタブ → tier の段 → カード（型違いは1枚にまとめる）。右に選んだ車両の絵と、今の自分の戦車との差
@@ -250,6 +250,7 @@ TK.campaignUI = (function () {
     else if (r.firstClear) L.push('次のステージが開きました');
     const NAME = { net: '通信プレイ', history: '史実モード', siege: '迎撃戦', sandbox: 'サンドボックス' };
     if (r.firstClear) for (const [m, n] of Object.entries(D.UNLOCK)) if (n === K.state().cleared) L.push('★ ' + NAME[m] + ' が遊べるようになった（メニューから）');
+    L.push(...TK.mastery.lines(r.mastery));
     return L.map(esc).join('<br>');
   }
 

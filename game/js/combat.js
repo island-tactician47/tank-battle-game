@@ -88,6 +88,7 @@ TK.combat = (function () {
     orient(t);
     t.input.aim = muzzlePoint(t).pos.clone().addScaledVector(new V3(Math.sin(heading), 0, Math.cos(heading)), 100);
     B.tanks.push(t);
+    if (cfg.rival && TK.rivals) TK.rivals.tag(B, t, cfg.rival);      // ライバル敵（enemy/rivals.js）
     emit('spawn', t);
     return t;
   }
@@ -978,7 +979,7 @@ TK.combat = (function () {
       if (o.dead || o.team === t.team || o.hidden || o.safeUntil > B.time) continue;                // 隠れている待ち伏せの敵は狙えない
       const air = o.spec.fly && !t.spec.rapid && !t.spec.fly ? 1.8 : o.spec.fly && t.spec.rapid && TK.smartAI.unit(t, B, 'rapid') ? 0.5 : 1;       // 戦車は地上の敵を先に、8対8の機関砲車はヘリを先に狙う
       const d = t.pos.distanceTo(o.pos), vis = d < 260 && canSee(t, o);
-      const sc = d * (vis ? 1 : 2.6) * (t.spec.atgm && d < t.spec.atgm.min + 12 ? 3 : 1) * (o === ai.target ? 0.75 : 1) * (o === ai.hitBy ? 0.6 : 1) * (o === t.focus ? (o.core === undefined ? 0.4 : 0.15) : o.core === undefined ? 1 : 3) * (0.85 + rand() * 0.3) * (t.smart ? TK.smartAI.pref(t, o, B) : 1) * air;
+      const sc = d * (vis ? 1 : 2.6) * (t.spec.atgm && d < t.spec.atgm.min + 12 ? 3 : 1) * (o === ai.target ? 0.75 : 1) * (o === ai.hitBy ? 0.6 : 1) * (o === t.focus ? (o.core === undefined ? 0.4 : 0.15) : o.core === undefined ? 1 : 3) * (0.85 + rand() * 0.3) * (t.smart ? TK.smartAI.pref(t, o, B) : 1) * (t.rival ? TK.rivals.pref(t, o, B) : 1) * air;
       // 8人戦: 指揮の的でなければ、もう3両以上が狙っている相手は後回し
       const crowd = B.mission && o !== t.focus && !o.hq && o.core === undefined && TK.front.KINDS[B.mission.kind] ? B.tanks.reduce((n, m) => n + (m !== t && !m.dead && m.team === t.team && m.ai && m.ai.target === o ? 1 : 0), 0) : 0;
       const sc2 = sc * (1 + Math.max(0, crowd - 2) * 0.3);
@@ -1003,6 +1004,7 @@ TK.combat = (function () {
     if (t.tac && d > 35) { ai.goal.set(t.tac.x, 0, t.tac.z); if (ai.cover && TK.smartAI.unit(t, B, 'angle')) { ai.cover = null; if (TK.roles) TK.roles.count('angle', t); } }      // 指揮役の行き先へ向かうときは陰にいないので、車体を斜めに構える
     if (TK.roles) TK.roles.goal(t, best, B);               // 車両の特徴ごとの動き（enemy/roles.js）
     if (TK.trench) TK.trench.goal(t, best, B);             // 塹壕戦: 土のうに車体を隠す（enemy/trench.js）
+    if (t.rival) TK.rivals.goal(t, best, B);               // ライバル敵の癖
     // キャンペーンの敵は陣地を守る: 撃たれるか、相手が陣地の近くへ来るまでは陣地から 60m 以上出ない
     if (t.home && !ai.hitBy && best.pos.distanceTo(t.home) > 150) {
       const g = ai.goal, hx = g.x - t.home.x, hz = g.z - t.home.z, hd = Math.hypot(hx, hz);
@@ -1209,7 +1211,7 @@ TK.combat = (function () {
     s = s % 2147483646 + 1;
     rand = () => { s = (s * 48271) % 2147483647; return (s - 1) / 2147483646; };
     diff = DIFF[opt.difficulty] || DIFF.normal;
-    B.endless = false; B.versus = false; B.reviveSec = 0; B.tanks = []; B.shells = []; B.arty = []; B.nextGiant = 0; B.train = null; B.dora = null; B.yamato = null; B.time = 0; B.wave = 0; B.kills = 0; B.mode = opt.mode; B.state = 'fight'; B.player = null; B.lead = null; B.reason = ''; B.lives = null; B.outOfLives = false; B.mission = null; B.strict = !!opt.history && !opt.history.chip; B.cleared = 0;
+    B.endless = false; B.versus = false; B.reviveSec = 0; B.tanks = []; B.rivalTank = null; B.rivalNext = null; B.shells = []; B.arty = []; B.nextGiant = 0; B.train = null; B.dora = null; B.yamato = null; B.time = 0; B.wave = 0; B.kills = 0; B.mode = opt.mode; B.state = 'fight'; B.player = null; B.lead = null; B.reason = ''; B.lives = null; B.outOfLives = false; B.mission = null; B.strict = !!opt.history && !opt.history.chip; B.cleared = 0;
     B.map = opt.map || null; if (TK.nav) TK.nav.clear();
     B.ambush = null;
     B.smartAllies = opt.smartAllies != null ? opt.smartAllies : !opt.vs && !opt.map;        // 味方の AI は強いAI（対戦モードは両方いつもの AI）

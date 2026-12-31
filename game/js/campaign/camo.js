@@ -15,20 +15,24 @@ TK.camo = (function () {
     { id: 'splinter', name: '切り紙迷彩', price: 30000, mode: 3, base: 0x7f8a72, a: 0x3a4438, b: 0xb9b08c },
     { id: 'night', name: '夜戦の黒', price: 50000, mode: 0, base: 0x23262b, a: 0x101215, b: 0x343a44 },
     { id: 'crimson', name: '真紅', price: 100000, mode: 1, base: 0xa01c1c, a: 0x2a0a0a, b: 0x2a0a0a },
-    { id: 'gold', name: '黄金', price: 500000, mode: 0, base: 0xd8ad33, a: 0xc4952a, b: 0xecca5c, metal: 0.55 }
+    { id: 'gold', name: '黄金', price: 500000, mode: 0, base: 0xd8ad33, a: 0xc4952a, b: 0xecca5c, metal: 0.55 },
+    { id: 'master', name: '熟練迷彩', mastery: true, mode: 1, base: 0x2f3b4c, a: 0xc8a545, b: 0xc8a545 }      // 売らない。熟練★3の車両だけ（campaign/mastery.js）
   ];
   const get = id => LIST.find(c => c.id === id) || null;
   const owned = () => TK.campaign.state().camos || [];
   function buy(id) {
     const c = get(id), st = TK.campaign.state();
     if (!c || owned().includes(id)) return true;
+    if (c.mastery) return '熟練★3の車両で使えます';
+    if (c.rival) return 'ライバル敵を倒すと手に入ります';
     if (st.money < c.price) return '資金が足りません';
     st.money -= c.price; st.camos = owned().concat(id); TK.campaign.save(); return true;
   }
+  const can = (g, id) => get(id) && get(id).mastery ? TK.mastery.stars(g.id) >= 3 : owned().includes(id);
   // camo が '' なら元の塗装に戻す
   function set(uid, id) {
     const g = TK.campaign.tankOf(uid);
-    if (!g || id && !owned().includes(id)) return '持っていない迷彩です';
+    if (!g || id && !can(g, id)) return '持っていない迷彩です';
     if (id) g.camo = id; else delete g.camo;
     TK.campaign.save(); return true;
   }
@@ -135,14 +139,16 @@ TK.camo = (function () {
   function panel(g, see, acts) {
     const cur = g.camo || '', at = see === null ? cur : see, c = get(at), money = TK.campaign.state().money;
     const yen = n => n.toLocaleString('ja-JP') + ' 円';
-    const chips = [{ id: '', name: '元の塗装' }].concat(LIST).map(x => {
+    const chips = [{ id: '', name: '元の塗装' }].concat(LIST.filter(x => !x.rival || owned().includes(x.id))).map(x => {      // ライバルの迷彩は手に入れた分だけ
       const color = x.base === undefined ? '' : '<i style="background:linear-gradient(135deg,#' + x.base.toString(16).padStart(6, '0') + ' 55%,#' + x.a.toString(16).padStart(6, '0') + ' 55%)"></i>';
       return '<button data-act="' + acts.see + '" data-v="' + x.id + '"' + (at === x.id ? ' class="on"' : '') + '>' + color + x.name + (cur === x.id ? '✓' : '') + '</button>';
     }).join('');
     const go = at === cur ? '<button class="cGo" disabled>この塗装です</button>'
-      : !at || owned().includes(at) ? '<button class="cGo" data-act="' + acts.set + '" data-v="' + at + '">この車両に塗る</button>'
+      : !at || can(g, at) ? '<button class="cGo" data-act="' + acts.set + '" data-v="' + at + '">この車両に塗る</button>'
+        : c.mastery ? '<button class="cGo" disabled>熟練★3で塗れます</button>'
+        : c.rival ? '<button class="cGo" disabled>ライバル「' + TK.rivals.LIST[c.rival].name + '」を倒すと手に入ります</button>'
         : '<button class="cGo" data-act="' + acts.buy + '" data-v="' + at + '"' + (money < c.price ? ' disabled' : '') + '>' + yen(c.price) + ' で買って塗る</button>';
-    return '<h4>迷彩（見た目だけ。一度買えばどの車両にも塗れます）　資金 ' + yen(money) + '</h4>' +
+    return '<h4>迷彩（見た目だけ。買った迷彩はどの車両にも塗れます）　資金 ' + yen(money) + '</h4>' +
       (see === null ? '<p class="dim">名前を押すと、この車両に塗った見本が出ます</p>' : broken ? '<p class="dim">この端末では見本を出せません</p>' : tag('preview', g.id + ':' + at, 'camoPic', stock(g.id))) +
       '<div class="camoList">' + chips + '</div>' + go;
   }

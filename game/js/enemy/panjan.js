@@ -26,6 +26,18 @@ TK.panjan = (function () {
     }
     api.remove(t);
   }
+  // 防衛線・侵攻戦の川: 自分と相手の間に川があれば、近い橋を渡る点を返す
+  function ford(M, from, to) {
+    for (const R of M && M.rivers || []) {
+      const side = Math.sign(from.z - R.z), over = Math.abs(from.z - R.z) < R.half + 2;
+      if (!over && side === Math.sign(to.z - R.z)) continue;
+      let x = null;
+      for (let e = 1; e + 1 < R.edges.length; e += 2) { const mid = (R.edges[e] + R.edges[e + 1]) / 2; if (x === null || Math.abs(mid - from.x) < Math.abs(x - from.x)) x = mid; }
+      const onBridge = Math.abs(from.x - x) < 10, far = R.z + (over ? Math.sign(to.z - from.z) : -side) * (R.half + 6);
+      return { x, z: onBridge ? far : R.z + side * (R.half + 4) };
+    }
+    return to;
+  }
   function ai(t, dt, B, rand, emit, api) {
     if (t.boomed) return;
     if (t.dead) return explode(t, B, api, emit);                  // 撃たれた（連鎖して決着した後でも片づける）
@@ -40,7 +52,8 @@ TK.panjan = (function () {
       if (d < near) { near = d; goal = o; }
     }
     if (s.next <= 0) { s.next = 0.8 + rand() * 1.6; s.drift = (rand() - 0.5) * (rand() < 0.15 ? 2.4 : 0.9); }      // ときどき大きく暴れる
-    const want = goal ? wrap(Math.atan2(goal.pos.x - t.pos.x, goal.pos.z - t.pos.z) - t.heading) : 0;
+    const aim = goal && ford(B.mission, t.pos, goal.pos);      // 川の向こうの相手へは、橋を通る
+    const want = aim ? wrap(Math.atan2(aim.x - t.pos.x, aim.z - t.pos.z) - t.heading) : 0;
     // 前に建物があれば空いている側へよける（目の前まで来たら間に合わずにぶつかる）
     const free = h => { const from = new V3(t.pos.x, t.pos.y + 1.2, t.pos.z); return TK.world.rayWorld(from, new V3(from.x + Math.sin(h) * 14, from.y, from.z + Math.cos(h) * 14)); };
     let dodge = 0;
@@ -54,7 +67,10 @@ TK.panjan = (function () {
     W.crush(x, z, t.radius * 0.6, t.heading, true);                 // 木や塀はなぎ倒す
     const p = { x, z };
     W.pushOut(p, t.radius * 0.6);                                   // 建物などに当たると押し返される＝ぶつかった
-    const wall = Math.hypot(p.x - x, p.z - z) > 0.05 || Math.abs(x) > W.HALF - 4 || Math.abs(z) > W.HALF - 4;
+    // 川岸に当たっただけでは爆発せず、岸に沿って進む
+    const wet = (B.mission && B.mission.rivers || []).some(R => Math.abs(z - R.z) < R.half + t.radius);
+    if (wet) { t.pos.x = p.x; t.pos.z = p.z; }
+    const wall = !wet && Math.hypot(p.x - x, p.z - z) > 0.05 || Math.abs(x) > W.HALF - 4 || Math.abs(z) > W.HALF - 4;
     if (wall || s.life > LIFE || (goal && near < (goal.radius + t.radius) * 0.92 + 0.3)) explode(t, B, api, emit);
   }
   return { ai, explode, KIND };

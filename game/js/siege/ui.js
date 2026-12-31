@@ -276,12 +276,14 @@ TK.siegeUI = (function () {
       if (r.special) F.unshift('★ 報酬: ' + TK.byId[r.special].name + ' を手に入れました（車庫に入っています）');
       if (!r.fixed && Math.abs(r.streak) >= 2) F.push(r.streak > 0 ? r.streak + '連勝中　次は、難易度より手強い敵が出る' : -r.streak + '連敗中　次は、敵が少し弱くなる');
       for (const c of r.crew) F.push(c.name + '　経験 +' + c.gain + (c.lv > c.lv0 ? '　★ Lv' + c.lv + ' に上がった' : '　Lv' + c.lv));
+      F.push(...TK.mastery.lines(r.mastery));
       return F.map(esc).join('<br>');
     }
     const L = ['撃破 ' + r.kills + '両　与ダメージ 敵' + r.dealt.toFixed(1) + '両分　／　第' + r.waves + '波まで', '勲章 +' + r.gain + '（持っている数 ' + r.medals + '）', r.fixed ? '難易度 ' + r.before + '（達人ゲージは変わりません）' : '達人ゲージ ' + r.before + ' → ' + r.gauge];
     if (r.lower !== undefined) L.push('部屋の難易度 ' + r.lower + ' が自分より低いので、達人ゲージの上がり幅が小さくなりました');
     if (r.gift) L.unshift('★ 報酬: ' + TK.byId[TK.siege.BOSS.reward].name + ' を手に入れました（車庫に入っています）');
     for (const c of r.crew) L.push(c.name + '　経験 +' + c.gain + (c.lv > c.lv0 ? '　★ Lv' + c.lv + ' に上がった' : '　Lv' + c.lv));
+    L.push(...TK.mastery.lines(r.mastery));
     return L.map(esc).join('<br>');
   }
   return { open, close, init, result, draw, refresh, modView: mod, exchange, tuneAct, tuneReset, parts: { image, tunedStats, levels } };

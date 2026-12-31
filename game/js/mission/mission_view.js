@@ -119,6 +119,27 @@ TK.missionView = (function () {
     if (M.kind === 'recon') { for (const p of M.points) { ring(p.x, p.z, p.r, 0x49b6ff); flags.push(flag(p.x, p.z, 0x49b6ff)); } }
     if (M.kind === 'capture') for (const p of M.points) { ring(p.x, p.z, p.r, 0xe8b53a); flags.push(flag(p.x, p.z, 0xe8b53a)); }
     if (M.walls) walls(M.walls);
+    for (const R of M.rivers || []) {                  // 防衛線・侵攻戦の川: 地面に沿わせた水面と橋の板。橋は水面より少し高く、岸に低い縁を置く
+      const water = new THREE.MeshStandardMaterial({ color: lin(0x2f5f7c), roughness: 0.2, metalness: 0.2, polygonOffset: true, polygonOffsetFactor: -2 }), deck = new THREE.MeshStandardMaterial({ color: lin(0x8b857a), map: TK.fieldTex.concrete(), roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -4 });
+      const bank = new THREE.MeshStandardMaterial({ color: lin(0x6a6252), roughness: 1 });
+      const sheet = (x, z, w, d, lift, mat) => {       // 地面の高さ + lift の面
+        const g = new THREE.PlaneGeometry(w, d, Math.max(1, Math.ceil(w / 4)), Math.max(1, Math.ceil(d / 4))).rotateX(-Math.PI / 2), p = g.attributes.position;
+        for (let i = 0; i < p.count; i++) { const px = p.getX(i) + x, pz = p.getZ(i) + z; p.setXYZ(i, px, TK.world.height(px, pz) + lift, pz); }
+        g.computeVertexNormals();
+        const m = new THREE.Mesh(g, mat); m.receiveShadow = true; group.add(m);
+      };
+      for (let e = 0; e < R.edges.length - 1; e++) {
+        const x0 = R.edges[e], x1 = R.edges[e + 1], w = x1 - x0, x = (x0 + x1) / 2, bridge = e % 2 === 1;
+        if (w < 1) continue;
+        if (!bridge) {
+          sheet(x, R.z, w, R.half * 2 - 2, 0.06, water);
+          for (const s of [-1, 1]) for (let px = x0; px < x1 - 0.1; px += 8) { const len = Math.min(8, x1 - px), z = R.z + s * (R.half - 1); const c = new THREE.Mesh(new THREE.BoxGeometry(len, 0.3, 0.9), bank); c.position.set(px + len / 2, TK.world.height(px + len / 2, z) + 0.12, z); group.add(c); }
+        } else {
+          sheet(x, R.z, w, R.half * 2 + 3, 0.12, deck);
+          for (const s of [-1, 1]) for (let z = R.z - R.half; z < R.z + R.half - 0.1; z += 6.5) { const rx = x + s * (w / 2 - 0.25), rail = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.9, 6), deck); rail.position.set(rx, TK.world.height(rx, z + 3) + 0.45, z + 3); rail.castShadow = true; group.add(rail); }
+        }
+      }
+    }
     if (M.river) for (let e = 0; e < M.riverX.length; e += 2) {      // 川の水面
       const w = M.riverX[e + 1] - M.riverX[e], mesh = new THREE.Mesh(new THREE.BoxGeometry(w, 0.3, M.river.half * 2 - 2), new THREE.MeshStandardMaterial({ color: lin(0x3a6f8f), roughness: 0.2, metalness: 0.2 }));
       mesh.position.set((M.riverX[e] + M.riverX[e + 1]) / 2, TK.world.height((M.riverX[e] + M.riverX[e + 1]) / 2, 0) + 1.2, 0); group.add(mesh);

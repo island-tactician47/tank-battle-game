@@ -169,6 +169,7 @@ TK.campaign = (function () {
   //  guest: 通信プレイのゲスト。報酬と記録は同じ。自分の仲間は戦車に乗っていないので、参加と勝ちの経験値だけ
   function finish(B, stageIndex, guest) {
     const st = state(), stg = D.STAGES[stageIndex], win = B.state === 'win';
+    const mastery = TK.mastery.record(B);
     const rk0 = rankIndex(st.merit), bonus = 1 + D.RANKS[rk0].bonus;
     const mine = B.tanks.filter(t => t.team === 0 && t.crew);
     const kills = mine.reduce((n, t) => n + (t.kills || 0), 0);
@@ -199,7 +200,7 @@ TK.campaign = (function () {
     const rk1 = rankIndex(st.merit), joined = join(st);
     save();
     const gift = claim();
-    return { gift, joined, win, pay, base, dealt, myDealt: me ? me.dealt || 0 : 0, dmgPay, kills, myKills: me ? me.kills || 0 : 0, bonus, firstClear, crew, promoted: rk1 > rk0 ? D.RANKS[rk1].name : null, rank: D.RANKS[rk1].name, allClear: st.cleared >= D.STAGES.length };
+    return { mastery, gift, joined, win, pay, base, dealt, myDealt: me ? me.dealt || 0 : 0, dmgPay, kills, myKills: me ? me.kills || 0 : 0, bonus, firstClear, crew, promoted: rk1 > rk0 ? D.RANKS[rk1].name : null, rank: D.RANKS[rk1].name, allClear: st.cleared >= D.STAGES.length };
   }
 
   return { eight, fillEight, eightOwned, REWARD, claim, load, save, replace, reset, state, rank, nextRank, tankOf, holder, buy, sell, assign, level, team, aiCanRide, xpKey, rides, battleOpt, unlocked, finish, KEY };
