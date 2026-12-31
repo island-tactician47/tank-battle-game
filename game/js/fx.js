@@ -42,7 +42,8 @@ TK.fx = (function () {
   function scar(pos, r) {
     const W = TK.world; if (!W || !scarMat) return;
     const g = new THREE.PlaneGeometry(r * 2, r * 2, 3, 3).rotateX(-Math.PI / 2).rotateY(Math.random() * 6.28), q = g.attributes.position;
-    for (let i = 0; i < q.count; i++) q.setY(i, W.height(pos.x + q.getX(i), pos.z + q.getZ(i)) + 0.05);
+    const lift = W.stage && (W.stage.town || W.stage.plan) ? 0.14 : 0.05;        // 舗装（高さ0.05〜0.12）がある戦場は、その上に出す
+    for (let i = 0; i < q.count; i++) q.setY(i, W.height(pos.x + q.getX(i), pos.z + q.getZ(i)) + lift);
     const m = new THREE.Mesh(g, scarMat); m.position.set(pos.x, 0, pos.z); m.renderOrder = 1; scene.add(m); scars.push(m);
     if (scars.length > 40) { const o = scars.shift(); scene.remove(o); o.geometry.dispose(); }
   }

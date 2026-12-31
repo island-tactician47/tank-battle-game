@@ -10,6 +10,28 @@ TK.sites = (function () {
   const flip = (list, o) => list.push(o, Object.assign({}, o, { z: -o.z }));
   const road = (x, z, hx, hz, dir, more) => Object.assign({ x, z, hx, hz, dir }, more);
   const done = (obstacles, roads, extra) => Object.assign({ obstacles, roads, streets: roads.filter(r => !r.paint), parks: [], walks: [], flats: [], props: [] }, extra);
+  // 模様を実寸で貼る: 面の向きで、位置から uv を作り直す。tile は模様1枚の大きさ（m）
+  function worldUV(g, tile) {
+    const p = g.attributes.position, t = g.attributes.uv;
+    //  貼る向きは三角形ごとに決める（頂点の法線で決めると、丸い面で向きが混ざって模様が流れる）
+    for (let i = 0; i < p.count; i += 3) {
+      const ux = p.getX(i + 1) - p.getX(i), uy = p.getY(i + 1) - p.getY(i), uz = p.getZ(i + 1) - p.getZ(i);
+      const vx = p.getX(i + 2) - p.getX(i), vy = p.getY(i + 2) - p.getY(i), vz = p.getZ(i + 2) - p.getZ(i);
+      const nx = Math.abs(uy * vz - uz * vy), ny = Math.abs(uz * vx - ux * vz), nz = Math.abs(ux * vy - uy * vx);
+      const top = ny > 0.7 * Math.hypot(nx, ny, nz);
+      for (let k = i; k < i + 3; k++) {
+        const x = p.getX(k), y = p.getY(k), z = p.getZ(k);
+        if (top) t.setXY(k, x / tile, z / tile);
+        else if (nx > nz) t.setXY(k, z / tile, y / tile);
+        else t.setXY(k, x / tile, y / tile);
+      }
+    }
+    return g;
+  }
+  //  素材: [模様, 1枚の大きさm, 色の持ち上げ（模様の暗さを打ち消す）]
+  const SOLID = { conc: ['concrete', 4, 1], metal: ['metal', 3.2, 1.12], paint: ['paint', 2.4, 1.1], sack: ['sack', 1.3, 1.15], wood: ['wood', 2.4, 1.1] };
+  const PAVE = { asphalt: ['asphalt', 9, 1.22], slab: ['slab', 14, 1.18], dirt: ['dirt', 9, 1.2], wood: ['wood', 2.4, 1.12] };
+  const MADE = { hangar: 'metal', container: 'metal', fuel: 'paint', crane: 'paint', pylon: 'paint', tower: 'wood', berm: 'sack', hesco: 'sack' };      // 当たる物の種類ごとの素材（ほかはコンクリート）
   const BOX = [0x8c4a34, 0x3f5c72, 0x55704a, 0xa9893a, 0x77736c, 0x8c6a4a];      // コンテナの色
 
   // ---- 軍事基地: 中央の滑走路（長く撃てる）と、その両脇の格納庫・兵舎・燃料タンク・防壁
@@ -182,7 +204,8 @@ TK.sites = (function () {
     const debris = TK.city.build(group, shared, height, lin);
     const parts = [], flats = [], M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1);
     const at = (x, y, z, rx, ry, rz) => M4.clone().compose(P.set(x, y, z), Q.setFromEuler(E.set(rx || 0, ry || 0, rz || 0)), S);
-    const add = (g, c, x, y, z, rx, ry, rz) => parts.push({ g, c: lin(c), m: at(x, y, z, rx, ry, rz) });
+    let made = 'conc';                                             // いま組んでいる物の素材
+    const add = (g, c, x, y, z, rx, ry, rz) => parts.push({ g, k: made, c: lin(c), m: at(x, y, z, rx, ry, rz) });
     const cube = (w, h, d, c, x, y, z, rx, ry, rz) => add(new THREE.BoxGeometry(w, h, d), c, x, y, z, rx, ry, rz);
     // 2点を結ぶ梁・索
     const Z = new THREE.Vector3(0, 0, 1);
@@ -195,25 +218,28 @@ TK.sites = (function () {
     const glow = (c, x, y, z, k) => glows.push({ g: new THREE.BoxGeometry(k, k, k), c: lin(c), m: at(x, y, z) });
     const cyl = (r0, r1, h, n, c, x, y, z, rx, ry, rz) => add(new THREE.CylinderGeometry(r0, r1, h, n), c, x, y, z, rx, ry, rz);
     // 地面に沿う板（舗装と白線）
-    const flat = (x, z, w, d, c, lift) => {
+    const flat = (x, z, w, d, c, lift, kind) => {
       const g = new THREE.PlaneGeometry(w, d, Math.max(1, Math.ceil(w / 4)), Math.max(1, Math.ceil(d / 4))).rotateX(-Math.PI / 2), p = g.attributes.position;
       for (let i = 0; i < p.count; i++) { const px = p.getX(i) + x, pz = p.getZ(i) + z; p.setXYZ(i, px, height(px, pz) + lift, pz); }
-      flats.push({ g, c: lin(c) });
+      flats.push({ g, k: kind || 'asphalt', c: lin(c) });
     };
     for (const r of data.roads) {
       if (r.paint === 'runway') {
         flat(r.x, r.z, r.hx * 2, r.hz * 2, 0x4a4b4c, 0.08);
+        for (const s of [-1, 1]) for (let i = 0; i < 26; i++) { const k = G.hash(i, s + 3, 41), q = G.hash(i, s + 3, 42); flat(r.x + (k - 0.5) * 9, s * (r.hz - 24 - q * 55), 0.35, 5 + k * 9, 0x262628, 0.105); }      // 着陸のタイヤ跡
         for (let z = -r.hz + 8; z < r.hz - 4; z += 16) flat(r.x, z, 0.7, 8, 0xc8c8c0, 0.13);
         for (const s of [-1, 1]) { flat(r.x + s * (r.hx - 1), r.z, 0.5, r.hz * 2, 0xc8b860, 0.13); for (let k = -5; k <= 5; k++) if (k) flat(r.x + k * 2.6, s * (r.hz - 14), 1.2, 14, 0xc8c8c0, 0.13); }
-      } else if (r.paint === 'apron') flat(r.x, r.z, r.hx * 2, r.hz * 2, 0x6e6c66, 0.08);
+      } else if (r.paint === 'apron') flat(r.x, r.z, r.hx * 2, r.hz * 2, 0x6e6c66, 0.08, 'slab');
       else if (r.paint === 'dirt') {                                 // 小橋への土の道。橋の上は板張り
-        for (const s of [-1, 1]) flat(r.x, s * (r.hz + 31) / 2, r.hx * 2, r.hz - 31, 0x6e5c42, 0.08);
-        for (let z = -30.5; z <= 30.5; z += 1.2) flat(r.x, z, 13.2, 1.1, Math.round(z / 1.2) % 2 ? 0x6a4e34 : 0x7a5c3e, 0.12);
+        for (const s of [-1, 1]) flat(r.x, s * (r.hz + 31) / 2, r.hx * 2, r.hz - 31, 0x6e5c42, 0.08, 'dirt');
+        for (let z = -30.5; z <= 30.5; z += 1.2) flat(r.x, z, 13.2, 1.1, Math.round(z / 1.2) % 2 ? 0x6a4e34 : 0x7a5c3e, 0.12, 'wood');
       }
     }
     const H = (o, k) => G.hash(Math.round(o.x * 7), Math.round(o.z * 7), k);
     for (const o of data.obstacles) {
       const { x, z, hx, hz, h } = o, y = o.y, W = hx * 2, D = hz * 2;
+      made = MADE[o.kind] || 'conc';
+      if (o.kind === 'hangar') { flat(x, z, W + 12, D + 8, 0x66645e, 0.045, 'slab'); }      // 格納庫のまわりの舗装
       if (o.kind === 'hangar') {                                     // かまぼこ屋根の格納庫。東西の端に大きな扉
         const wall = h * 0.55, rise = h - wall;
         cube(W, wall, D, 0x7d8078, x, y + wall / 2, z);
@@ -233,22 +259,40 @@ TK.sites = (function () {
           cube(0.5, 0.2, 0.2, 0xc8a832, x + dx, gy + 0.1, z + dz * nose + 0.5);
         }
         parked(o, group, height);
-      } else if (o.kind === 'hesco' || o.kind === 'berm') {          // 土を詰めた箱の列・土のうの壁
-        const long = W >= D, L = long ? W : D, T = long ? D : W, sand = o.kind === 'berm';
-        const size = sand ? 1.05 : 2, rows = sand ? 4 : 1, rh = h / rows;
-        for (let j = 0; j < rows; j++) {
-          const n = Math.max(1, Math.round(L / size)), step = L / n;
-          for (let i = 0; i < n; i++) {
-            const t = -L / 2 + (i + 0.5) * step + (sand && j % 2 ? step * 0.25 : 0), k = H(o, i * 7 + j), c = sand ? (k < 0.33 ? 0x8a7a54 : k < 0.66 ? 0x9a8a62 : 0x7c6e4c) : k < 0.5 ? 0x9c8c68 : 0x8c7e5e;
-            cube(long ? step - 0.06 : T - (sand ? j * 0.1 : 0), rh - 0.04, long ? T - (sand ? j * 0.1 : 0) : step - 0.06, c, x + (long ? t : 0), y + rh * (j + 0.5), z + (long ? 0 : t), 0, sand ? (k - 0.5) * 0.08 : 0);
-            if (!sand) cube(long ? 0.08 : T + 0.06, rh, long ? T + 0.06 : 0.08, 0x4c4c48, x + (long ? t + step / 2 : 0), y + rh / 2, z + (long ? 0 : t + step / 2));
-          }
+      } else if (o.kind === 'berm') {                                // 土のうの壁（丸みのある袋を互い違いに積む）
+        const out = Math.sign(-z) || 1, rows = 4, rh = h / rows, n = Math.max(1, Math.round(W / 1.4)), step = W / n;
+        for (let j = 0; j < rows; j++) for (let i = 0; i < n + (j % 2 ? 1 : 0); i++) {
+          const half = j % 2 && (i === 0 || i === n), len = half ? step / 2 : step, t = -hx + (j % 2 ? (i === 0 ? step / 4 : i === n ? W - step / 4 : i * step) : (i + 0.5) * step), k = H(o, i * 7 + j);
+          const g = new THREE.CylinderGeometry(0.5, 0.5, len - 0.07, 6, 1).rotateZ(Math.PI / 2).scale(1, (rh + 0.07) / 0.95, (D - j * 0.14) / 0.975);
+          add(g, k < 0.33 ? 0x8a7a54 : k < 0.66 ? 0x9c8c64 : 0x786a4a, x + t, y + rh * (j + 0.5), z + (H(o, i * 11 + j) - 0.5) * 0.1, 0, (k - 0.5) * 0.07, 0);
         }
-        if (sand) {                                                  // 根元の盛り土と、前に立つ有刺鉄線の杭
-          const out = Math.sign(-z) || 1;
-          cube(W + 0.8, 0.6, D + 1.4, 0x55452e, x, y + 0.35, z);
-          for (let dx = -hx; dx <= hx; dx += 2.6) { cube(0.12, 1.3, 0.12, 0x3a2e22, x + dx, height(x + dx, z + out * 5) + 0.55, z + out * 5, 0, 0, (H(o, 40 + Math.round(dx)) - 0.5) * 0.5); }
-          for (const hh of [0.5, 0.95]) cube(W, 0.04, 0.04, 0x55504a, x, height(x, z + out * 5) + hh, z + out * 5);
+        cube(W + 0.8, 0.5, D + 1.4, 0x4c3e2a, x, y + 0.28, z);                                 // 根元の盛り土
+        for (let dx = -hx; dx <= hx; dx += 2.6) {                                              // 前の有刺鉄線の杭と線
+          const pz = z + out * 5, q = height(x + dx, pz);
+          made = 'wood'; cube(0.12, 1.3, 0.12, 0x4a3a2a, x + dx, q + 0.55, pz, 0, 0, (H(o, 40 + Math.round(dx)) - 0.5) * 0.5);
+          made = 'conc'; if (dx + 2.6 <= hx) for (const [a, b] of [[0.95, 0.35], [0.35, 0.95]]) beam([x + dx, q + a, pz], [x + dx + 2.6, height(x + dx + 2.6, pz) + b, pz], 0.035, 0x57504a);
+        }
+        for (let i = 0; i < 2; i++) {                                                          // 裏を走った履帯の跡と、前の弾痕
+          for (const s of [-1.3, 1.3]) flat(x + (H(o, 220 + i) - 0.5) * 4, z - out * (hz + 4.2 + i * 2.6) + s * 0.5, W * (0.6 + H(o, 222 + i) * 0.6), 0.55, 0x3a2e1e, 0.04 + i * 0.004, 'dirt');
+          const cx = x + (H(o, 230 + i) - 0.5) * (W + 8), cz = z + out * (8 + H(o, 232 + i) * 6), r = 1.2 + H(o, 234 + i) * 1.4;
+          for (const [rr, c, lift] of [[r, 0x6a5636, 0.05], [r * 0.62, 0x2e2418, 0.07]]) { const g = new THREE.CircleGeometry(rr, 11).rotateX(-Math.PI / 2), p = g.attributes.position; for (let q = 0; q < p.count; q++) { const px = p.getX(q) + cx, pz = p.getZ(q) + cz; p.setXYZ(q, px, height(px, pz) + lift, pz); } flats.push({ g, k: 'dirt', c: lin(c) }); }
+        }
+        const bz = z - out * (hz + 1.1);                                                       // 裏の足場板・支えの丸太・弾薬箱
+        made = 'wood';
+        for (let dx = -hx + 0.3; dx < hx - 0.2; dx += 0.62) cube(0.5, 0.09, 1.3, 0x6e5436, x + dx, height(x + dx, bz) + 0.07, bz, 0, (H(o, 200 + Math.round(dx * 3)) - 0.5) * 0.16);
+        for (let dx = -hx + 1; dx <= hx - 1; dx += 3) cube(0.2, h * 0.85, 0.2, 0x55402a, x + dx, y + h * 0.42, z - out * (hz + 0.14));
+        for (const s of [-1, 1]) if (H(o, s + 210) < 0.7) { const ax = x + s * (hx - 0.9), q = height(ax, bz); cube(0.9, 0.4, 0.5, 0x56603a, ax, q + 0.32, bz, 0, H(o, s + 211) - 0.5); cube(0.94, 0.07, 0.54, 0x3c442a, ax, q + 0.55, bz, 0, H(o, s + 211) - 0.5); }
+        made = 'conc';
+      } else if (o.kind === 'hesco') {                               // 土を詰めた箱の列
+        const long = W >= D, L = long ? W : D, T = long ? D : W, n = Math.max(1, Math.round(L / 2)), step = L / n;
+        for (let i = 0; i < n; i++) {
+          const t = -L / 2 + (i + 0.5) * step, k = H(o, i * 7);
+          cube(long ? step - 0.06 : T, h - 0.04, long ? T : step - 0.06, k < 0.5 ? 0x9c8c68 : 0x8c7e5e, x + (long ? t : 0), y + h / 2, z + (long ? 0 : t));
+          cube(long ? step - 0.3 : T - 0.3, 0.06, long ? T - 0.3 : step - 0.3, 0x7a6a48, x + (long ? t : 0), y + h - 0.02, z + (long ? 0 : t));      // 上に見える土
+          made = 'paint';
+          for (const u of [-0.5, -0.17, 0.17, 0.5]) for (const s of [-1, 1]) cube(long ? 0.05 : 0.04, h, long ? 0.04 : 0.05, 0x55554e, x + (long ? t + u * (step - 0.1) : s * (T / 2 + 0.02)), y + h / 2, z + (long ? s * (T / 2 + 0.02) : t + u * (step - 0.1)));      // 金網の縦線
+          for (const q of [0.06, 0.5, 0.96]) cube(long ? step - 0.05 : T + 0.08, 0.05, long ? T + 0.08 : step - 0.05, 0x55554e, x + (long ? t : 0), y + h * q, z + (long ? 0 : t));
+          made = 'sack';
         }
       } else if (o.kind === 'fuel') {                                // 燃料タンク
         cyl(hx, hx, h - 0.6, 16, 0xb8bab2, x, y + (h - 0.6) / 2, z);
@@ -383,17 +427,32 @@ TK.sites = (function () {
         for (const s of [-1, 1]) glow(0xffb020, x + s * (hx - 0.3), gy + 2.35, z, 0.22);
       }
     }
-    if (data.shore !== undefined) {                                  // 岸壁の縁と、荷を繋ぐ杭
-      const Q = TK.world.HALF + 10;
+    made = 'conc';
+    const yard = [];
+    if (data.shore !== undefined) {                                  // 岸壁の縁と、荷を繋ぐ杭。荷役場は舗装する
+      const Q = TK.world.HALF + 10, west = -(TK.world.WIDE || TK.world.HALF);
+      flat((west + data.shore) / 2, 0, data.shore - west, TK.world.HALF * 2, 0x625f58, 0.05, 'slab');
+      yard.push(flats.pop());
       cube(1.6, 6, Q * 2, 0x6a675f, data.shore + 0.4, -2.7, 0);
       for (let z = 10 - Q; z <= Q - 10; z += 9) cube(0.5, 2.2, 1.4, 0x1c1c1c, data.shore + 1.35, -1.1, z);      // 岸壁の緩衝材
       for (let z = 10 - Q; z <= Q - 10; z += 12) cyl(0.35, 0.45, 0.8, 8, 0x2a2a28, data.shore - 0.9, height(data.shore - 0.9, z) + 0.4, z);
     }
-    const mesh = (list, mat) => { if (!list.length) return; const m = new THREE.Mesh(G.merge(list), mat); m.receiveShadow = true; group.add(m); return m; };
-    mesh(flats, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
-    const solid = mesh(parts, new THREE.MeshStandardMaterial({ vertexColors: true, map: TK.fieldTex.concrete(), roughness: 0.92 }));
-    if (solid) solid.castShadow = true;
-    mesh(glows, new THREE.MeshBasicMaterial({ vertexColors: true }));
+    //  素材ごとに1つの形にまとめる
+    const wet = TK.weather.now === 'rain';                            // 雨の舗装は濡れて照り返す（水たまりは舗装に隠れる）
+    const batches = (list, table, more, shadow) => {
+      for (const kind in table) {
+        const own = list.filter(q => q.k === kind); if (!own.length) continue;
+        const [map, tile, gain] = table[kind];
+        for (const q of own) q.c = q.c.clone().multiplyScalar(gain);
+        const m = new THREE.Mesh(worldUV(G.merge(own), tile), new THREE.MeshStandardMaterial(Object.assign({ vertexColors: true, map: map === 'concrete' ? TK.fieldTex.concrete() : TK.fieldTex.surface(map) }, more)));
+        m.receiveShadow = true; m.castShadow = shadow; group.add(m);
+      }
+    };
+    const paved = k => ({ roughness: wet ? 0.38 : 0.95, metalness: wet ? 0.12 : 0, polygonOffset: true, polygonOffsetFactor: k, polygonOffsetUnits: k });
+    batches(yard, PAVE, paved(-1), false);
+    batches(flats, PAVE, paved(-3), false);
+    batches(parts, SOLID, { roughness: 0.9 }, true);
+    if (glows.length) { const m = new THREE.Mesh(G.merge(glows), new THREE.MeshBasicMaterial({ vertexColors: true })); group.add(m); }
     return debris;
   }
 

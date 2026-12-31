@@ -81,7 +81,7 @@ TK.cityMaps = (function () {
 
   // ------------------------------------------------ 表示（道路・建物は city.js、ここは舗装・駅・線路・デッキ・高架・柱）
   function build(group, data, height, lin) {
-    const debris = TK.city.build(group, Object.assign({}, data, { roads: [] }), height, lin);     // 道路の帯は描かない（路面はこのあと1枚で描く）
+    const debris = TK.city.build(group, Object.assign({}, data, { roads: [], plain: 1 }), height, lin);     // 道路の帯は描かない（路面はこのあと1枚で描く）
     const T = TK.fieldTex, ex = data.extra;
     const mats = new Map(), mat = (k, f) => { if (!mats.has(k)) mats.set(k, f()); return mats.get(k); };
     const walk = T.sidewalk();

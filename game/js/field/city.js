@@ -129,7 +129,7 @@ TK.city = (function () {
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i) + r.x, z = p.getZ(i) + r.z;
       p.setXYZ(i, x, height(x, z) + lift, z);
-      uv.setY(i, uv.getY(i) * L / Wd);
+      uv.setY(i, uv.getY(i) * L / Wd / (tex || 1));                   // tex: 模様の縦が横の何倍か
     }
     g.computeVertexNormals();
     const m = new THREE.Mesh(g, matCache);
@@ -139,7 +139,7 @@ TK.city = (function () {
 
   function build(group, data, height, lin) {
     const T = TK.fieldTex;
-    const roadMat = new THREE.MeshStandardMaterial({ map: T.road(), roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const roadMat = new THREE.MeshStandardMaterial({ map: T.roadLong(), roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     const walkTex = T.sidewalk();
     const walkMat = new THREE.MeshStandardMaterial({ map: walkTex, color: 0x83807a, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
     const G = TK.fieldGround, batch = new Map();                  // 道路と歩道は材質ごとに1つの形にまとめる
@@ -158,7 +158,13 @@ TK.city = (function () {
       band(w.x, w.z - w.hz + B / 2, w.hx, B / 2); band(w.x, w.z + w.hz - B / 2, w.hx, B / 2);
       band(w.x - w.hx + B / 2, w.z, B / 2, w.hz - B); band(w.x + w.hx - B / 2, w.z, B / 2, w.hz - B);
     }
-    for (const r of data.roads) put(roadMat, strip(r, height, 0.1, null, roadMat));
+    // 縁石: 歩道の道路側の端に、少し高い石の帯
+    for (const w of data.walks) for (const [cx, cz, hx, hz] of [[w.x, w.z - w.hz, w.hx, 0.16], [w.x, w.z + w.hz, w.hx, 0.16], [w.x - w.hx, w.z, 0.16, w.hz], [w.x + w.hx, w.z, 0.16, w.hz]]) {
+      const g = new THREE.BoxGeometry(hx * 2, 0.22, hz * 2, Math.max(1, Math.ceil(hx / 3)), 1, Math.max(1, Math.ceil(hz / 3))), p = g.attributes.position, uv = g.attributes.uv;
+      for (let i = 0; i < p.count; i++) { const x = p.getX(i) + cx, y = p.getY(i), z = p.getZ(i) + cz; p.setXYZ(i, x, height(x, z) + 0.08 + y, z); uv.setXY(i, x / 4 + y, z / 4 + y); }
+      flats(walkMat, g);
+    }
+    for (const r of data.roads) put(roadMat, strip(r, height, 0.1, 4, roadMat));
     // 交差点は専用の模様: 中は線なし、手前の4方向に横断歩道
     const plate = (map, units) => new THREE.MeshStandardMaterial({ map, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: units, polygonOffsetUnits: units });
     const crossMat = plate(T.crossing(), -4), zebraMat = plate(T.zebra(), -5), CW = 3;
@@ -221,6 +227,39 @@ TK.city = (function () {
             if (k < 5) plain(box(0.07, 1.6 + H(o, k), 0.07), 0x3a2e26, along * W2 * 0.8, hh + 0.6, side * (o.hz - 0.7), 0.5 * along, 0, along);
           }
         }
+        // 窓台（模様の窓の下端に合わせる）。壁の凹凸になる
+        const cols = w => Math.max(1, Math.round(w / 3.4)), office = o.style === 'office', sillY = office ? 86 : 84, span = office ? 110 / 128 : 70 / 128;
+        const face = (side, along, y, out, w, h, d, c) => {          // side: 0=+z 1=-z 2=+x 3=-x。along は面の中央からの横、out は壁から出る量
+          const sg = side % 2 ? -1 : 1;
+          if (side < 2) plain(box(w, h, d), c, along, y, sg * (o.hz + out)); else plain(box(d, h, w), c, sg * (o.hx + out), y, along);
+        };
+        for (let side = 0; side < 4 && !data.plain; side++) {        // data.plain: 建物が多い地図は飾りを省く
+          const w = side < 2 ? W2 : D2, n = cols(w), cell = w / n;
+          for (let f = 0; f < floors; f++) for (let i = 0; i < n; i++) {
+            const along = -w / 2 + (i + 0.5) * cell, y = -hh + f * step + step * (1 - sillY / 128);
+            if (o.ruin && f === floors - 1) continue;
+            if (f) face(side, along, y - 0.05, 0.08, cell * span, 0.1, 0.16, 0xb6b0a0);
+            const k = H(o, side * 97 + f * 13 + i + 100);
+            if (f && o.style === 'flat' && side < 2) {                // 集合住宅のベランダ（2階から上）
+              face(side, along, y - 0.55, 0.28, cell * 0.82, 0.14, 0.56, 0xa8a296);
+              face(side, along, y + 0.22, 0.52, cell * 0.82, 0.07, 0.07, 0x5a5650);
+              for (let q = -2; q <= 2; q++) face(side, along + q * cell * 0.19, y - 0.14, 0.52, 0.05, 0.72, 0.05, 0x5a5650);
+              if (k < 0.3) face(side, along + cell * 0.2, y - 0.2, 0.3, 0.7, 0.55, 0.3, 0xc8c6be);
+            } else if (f && k < 0.16) { face(side, along + cell * 0.3, y - 0.45, 0.19, 0.75, 0.55, 0.36, 0xcac8c0); face(side, along + cell * 0.3, y - 0.45, 0.39, 0.34, 0.34, 0.04, 0x55534e); }      // 室外機
+          }
+        }
+        for (const sz of data.plain ? [] : [-1, 1]) {                 // 出入口の枠・ひさし・看板
+          const x = (H(o, sz + 3) - 0.5) * o.hx, side = sz > 0 ? 0 : 1;
+          for (const s of [-1, 1]) face(side, x + s * 1.05, -hh + 2.2, 0.14, 0.14, 2.6, 0.14, 0x6a645a);
+          face(side, x, -hh + 1.1, 0.14, 0.08, 0.5, 0.1, 0xb0a070);
+          const tint = [0x8a3a30, 0x2e5a6a, 0x5a6a34, 0x7a6030][Math.floor(H(o, sz + 7) * 4)];
+          if (H(o, sz + 11) < 0.45) face(side, x, -hh + 3.0, 0.4, 2.8, 0.1, 0.8, tint);                      // 布のひさし
+          else if (H(o, sz + 13) < 0.6) { face(side, x, -hh + 4.05, 0.16, 3.2, 0.66, 0.1, tint); face(side, x, -hh + 4.05, 0.23, 2.6, 0.18, 0.04, 0xd8d2c0); }      // 看板
+        }
+        if (!o.ruin && !data.plain) {                                // 屋上の配管と柱
+          plain(box(W2 * 0.5, 0.16, 0.16), 0x55585a, -o.hx * 0.1, hh + 0.14, -o.hz * 0.62);
+          plain(box(0.07, 2.4, 0.07), 0x44443f, o.hx * 0.62, hh + 1.2, o.hz * 0.6); plain(box(0.9, 0.05, 0.05), 0x44443f, o.hx * 0.62, hh + 2.2, o.hz * 0.6); plain(box(0.6, 0.05, 0.05), 0x44443f, o.hx * 0.62, hh + 1.8, o.hz * 0.6);
+        }
         m = new THREE.Mesh(G.merge(parts), mat('h_' + o.style, () => std(T.wall(o.style))));
         m.position.set(o.x, o.y + hh, o.z);
       } else if (o.kind === 'shack') {
@@ -242,7 +281,12 @@ TK.city = (function () {
           const t = (i + 0.5) / n * L - L / 2, k = 0.85 + H(o, i) * 0.35;
           parts.push({ g: box(long ? L / n - 0.05 : W2 + 0.14, 0.17 + H(o, i + 30) * 0.08, long ? D2 + 0.14 : L / n - 0.05), c: c.clone().multiplyScalar(k), m: at(long ? t : 0, hh - 0.06, long ? 0 : t) });
         }
-        for (const s of [-1, 1]) parts.push({ g: box(0.7, o.h + 0.2, 0.7), c, m: at(long ? s * (o.hx - 0.3) : 0, 0.1, long ? 0 : s * (o.hz - 0.3)) });
+        for (const s of [-1, 1]) { parts.push({ g: box(0.7, o.h + 0.2, 0.7), c, m: at(long ? s * (o.hx - 0.3) : 0, 0.1, long ? 0 : s * (o.hz - 0.3)) }); parts.push({ g: box(0.86, 0.16, 0.86), c: c.clone().multiplyScalar(1.15), m: at(long ? s * (o.hx - 0.3) : 0, hh + 0.28, long ? 0 : s * (o.hz - 0.3)) }); }
+        const thick = long ? D2 : W2, strip2 = (t, y, len, h, extra, k) => parts.push({ g: box(long ? len : thick + extra, h, long ? thick + extra : len), c: c.clone().multiplyScalar(k), m: at(long ? t : 0, y, long ? 0 : t) });
+        strip2(0, -hh + 0.16, L, 0.32, 0.22, 0.55);                                                       // 根元の土台
+        for (let t = -L / 2 + 2.6; t < L / 2 - 1.6; t += 2.6) strip2(t, -0.14, 0.3, o.h - 0.28, 0.26, 0.92);      // 控え柱
+        for (let t = -L / 2 + 1.3, i = 0; t < L / 2 - 1; t += 1.3, i++) strip2(t, -hh + 0.55, 0.14, 0.1, 0.02, 0.28);      // 水抜き穴
+        for (let i = 0; i < 3; i++) strip2((H(o, i + 60) - 0.5) * (L - 1.4), (H(o, i + 70) - 0.5) * o.h * 0.5, 0.2 + H(o, i + 80) * 0.5, 0.12 + H(o, i + 90) * 0.3, 0.015, 0.6);      // 欠け
         m = new THREE.Mesh(G.merge(parts), mat('wall', () => std(T.concrete())));
         m.position.set(o.x, o.y + hh, o.z);
       } else if (o.kind === 'rubble') {

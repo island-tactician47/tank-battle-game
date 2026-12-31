@@ -118,6 +118,29 @@ TK.fieldTex = (function () {
     }
     return tex(cache.road);
   }
+  //  街の道（2026-12-31）: 縦が横の4倍の長い絵。マンホールや補修の跡の並びが繰り返して見えにくい
+  function roadLong() {
+    if (!cache.roadLong) {
+      s = 4747; const c = document.createElement('canvas'), W = 512, L = 2048; c.width = W; c.height = L; const g = c.getContext('2d');
+      const wrapY = draw => { for (const o of [-L, 0, L]) draw(o); };
+      g.fillStyle = '#4c4b48'; g.fillRect(0, 0, W, L);
+      for (let i = 0; i < 60000; i++) { const k = 55 + rnd() * 75; g.fillStyle = rgba(k, k, k - 4, 0.5); g.fillRect(rnd() * W, rnd() * L, 2, 2); }
+      for (const x of [116, 196, 316, 396]) { const gr = g.createLinearGradient(x - 30, 0, x + 30, 0); gr.addColorStop(0, 'rgba(20,20,20,0)'); gr.addColorStop(0.5, 'rgba(20,20,20,0.24)'); gr.addColorStop(1, 'rgba(20,20,20,0)'); g.fillStyle = gr; g.fillRect(x - 30, 0, 60, L); }      // わだち
+      for (let i = 0; i < 16; i++) { const x = 46 + rnd() * 360, y = rnd() * L, w = 30 + rnd() * 90, h = 30 + rnd() * 130, dark = rnd() < 0.6;      // 舗装の継ぎはぎ
+        wrapY(o => { g.fillStyle = dark ? 'rgba(24,24,24,0.34)' : 'rgba(128,122,108,0.2)'; g.fillRect(x, y + o, w, h); g.strokeStyle = 'rgba(16,16,16,0.45)'; g.lineWidth = 2; g.strokeRect(x, y + o, w, h); }); }
+      for (let i = 0; i < 40; i++) { const x = rnd() * W, y = rnd() * L, r = 4 + rnd() * 20; wrapY(o => { g.fillStyle = 'rgba(15,14,12,0.2)'; g.beginPath(); g.ellipse(x, y + o, r * 0.7, r, 0, 0, 7); g.fill(); }); }      // 油じみ
+      for (const [x, y] of [[360, 300], [130, 1340]]) { g.fillStyle = '#3a3936'; g.beginPath(); g.arc(x, y, 25, 0, 7); g.fill(); g.strokeStyle = 'rgba(140,134,120,0.75)'; g.lineWidth = 4; g.stroke(); g.lineWidth = 2; for (let k = -12; k <= 12; k += 8) { g.beginPath(); g.moveTo(x - 17, y + k); g.lineTo(x + 17, y + k); g.stroke(); } }      // マンホール
+      for (let y = 0; y < L; y += 128) { g.fillStyle = 'rgba(196,186,150,0.62)'; g.fillRect(249, y + 16, 14, 68); }      // 中央線
+      g.fillStyle = 'rgba(192,192,186,0.45)'; g.fillRect(30, 0, 9, W * 4); g.fillRect(473, 0, 9, L);
+      for (let i = 0; i < 1400; i++) { const x = rnd() * W, y = rnd() * L; if (x > 28 && x < 484) { g.fillStyle = 'rgba(76,75,72,0.8)'; g.fillRect(x, y, 3 + rnd() * 6, 2 + rnd() * 5); } }      // 線のかすれ
+      for (const [x0, x1] of [[0, 34], [W, W - 34]]) { const gr = g.createLinearGradient(x0, 0, x1, 0); gr.addColorStop(0, 'rgba(116,100,72,0.85)'); gr.addColorStop(1, 'rgba(116,100,72,0)'); g.fillStyle = gr; g.fillRect(Math.min(x0, x1), 0, 34, L); }      // 路肩の土
+      for (let i = 0; i < 900; i++) { const x = rnd() < 0.5 ? rnd() * 26 : W - rnd() * 26, k = 100 + rnd() * 80; g.fillStyle = rgba(k, k - 14, k - 36, 0.8); g.fillRect(x, rnd() * L, 3, 3); }
+      g.strokeStyle = 'rgba(22,22,22,0.55)';
+      for (let i = 0; i < 46; i++) { let x = rnd() * W, y = rnd() * L; const across = rnd() < 0.3; g.lineWidth = 1 + rnd() * 1.5; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 8; k++) { x += across ? 14 + rnd() * 10 : (rnd() - 0.5) * 30; y += across ? (rnd() - 0.5) * 18 : 10 + rnd() * 22; g.lineTo(x, y); } g.stroke(); }
+      cache.roadLong = c;
+    }
+    return tex(cache.roadLong);
+  }
   // 交差点（線の無いアスファルト）と横断歩道（縞は道の向き）
   function asphalt(key, zebra) {
     if (!cache[key]) {
@@ -146,7 +169,7 @@ TK.fieldTex = (function () {
   function wall(kind) {
     const key = 'w_' + kind;
     if (!cache[key]) {
-      s = 300 + kind.length * 17; const [c, g] = canvas(256); g.scale(2, 2);
+      s = 300 + kind.length * 17; const [c, g] = canvas(512); g.scale(4, 4);
       const base = { office: '#c4c4c0', flat: '#ccc6ba', brick: '#96705e' }[kind] || '#cccccc';
       g.fillStyle = base; g.fillRect(0, 0, 128, 128);
       if (kind === 'brick') {
@@ -168,6 +191,11 @@ TK.fieldTex = (function () {
       rect('rgba(30,26,20,0.3)', 0, 0, 128, 2); rect('rgba(255,250,235,0.18)', 0, 126, 128, 2);       // 階の継ぎ目
       // 雨だれと汚れ
       for (let i = 0; i < 8; i++) { const x = rnd() * 128; const gr = g.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, 'rgba(40,35,30,0.2)'); gr.addColorStop(1, 'rgba(40,35,30,0)'); g.fillStyle = gr; g.fillRect(x, 0, 3 + rnd() * 5, 128); }
+      // ひび・剥がれ・根元の汚れ（左の端と上の端は描かない）
+      g.strokeStyle = 'rgba(45,38,30,0.45)'; g.lineWidth = 0.5;
+      for (let i = 0; i < 5; i++) { let x = 10 + rnd() * 110, y = 10 + rnd() * 100; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 6; k++) { x += (rnd() - 0.5) * 8; y += rnd() * 5; g.lineTo(x, y); } g.stroke(); }
+      for (let i = 0; i < 5; i++) { const x = 10 + rnd() * 105, y = i < 3 ? 94 + rnd() * 24 : 10 + rnd() * 10, w = 4 + rnd() * 9; g.fillStyle = kind === 'brick' ? 'rgba(190,180,160,0.45)' : 'rgba(122,100,82,0.4)'; g.beginPath(); g.moveTo(x, y); g.lineTo(x + w, y + rnd() * 3); g.lineTo(x + w * 0.7, y + 4 + rnd() * 4); g.lineTo(x + w * 0.1, y + 3 + rnd() * 4); g.fill(); }
+      for (let i = 0; i < 700; i++) { g.fillStyle = 'rgba(40,34,26,' + rnd() * 0.22 + ')'; g.fillRect(8 + rnd() * 119, 108 + rnd() * rnd() * 20, 0.7, 0.7); }
       cache[key] = c;
     }
     return tex(cache[key]);
@@ -252,5 +280,54 @@ TK.fieldTex = (function () {
     }
     return tex(cache.rock, 2);
   }
-  return { rock, ground, road, crossing, zebra, sidewalk, wall, planks, blades, smoke, scorch, concrete };
+  // ---- 2026-12-31 追加: 戦場の構造物と舗装の模様。実寸で貼る（sites.js の worldUV）。色は頂点の色と掛け合わせるので、地はほぼ白に近い灰色
+  const grain = (g, n, count, lo, hi, a, size) => { for (let i = 0; i < count; i++) { const k = lo + rnd() * (hi - lo); g.fillStyle = rgba(k, k, k - 4, a); g.fillRect(rnd() * n, rnd() * n, size, size); } };
+  const blot = (g, n, count, r0, r1, color) => { for (let i = 0; i < count; i++) { const x = rnd() * n, y = rnd() * n, r = r0 + rnd() * (r1 - r0), a = rnd() * 3; wrap(n, (ox, oy) => { g.fillStyle = color; g.beginPath(); g.ellipse(x + ox, y + oy, r, r * (0.45 + 0.4 * Math.sin(a)), a, 0, 7); g.fill(); }); } };
+  const crack = (g, n, count, len, color) => { g.strokeStyle = color; g.lineWidth = 1.2; for (let i = 0; i < count; i++) { let x = rnd() * n, y = rnd() * n; const d = rnd() * 6.3; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < len; k++) { x += Math.cos(d) * 9 + (rnd() - 0.5) * 12; y += Math.sin(d) * 9 + (rnd() - 0.5) * 12; g.lineTo(x, y); } g.stroke(); } };
+  const SURF = {
+    metal(g, n) {            // 波板: 縦の溝、継ぎ目とびす、さび垂れ
+      for (let x = 0; x < n; x += 32) { const gr = g.createLinearGradient(x, 0, x + 32, 0); gr.addColorStop(0, '#a8a8a6'); gr.addColorStop(0.3, '#f0f0ec'); gr.addColorStop(0.6, '#d4d4d0'); gr.addColorStop(1, '#a8a8a6'); g.fillStyle = gr; g.fillRect(x, 0, 32, n); }
+      grain(g, n, 2500, 90, 230, 0.25, 2);
+      for (const y of [2, n / 2]) { g.fillStyle = 'rgba(50,46,40,0.55)'; g.fillRect(0, y, n, 3); g.fillStyle = 'rgba(255,255,250,0.4)'; g.fillRect(0, y + 3, n, 1); for (let x = 16; x < n; x += 32) { g.fillStyle = 'rgba(60,56,50,0.8)'; g.fillRect(x - 2, y + 7, 4, 4); } }
+      for (let i = 0; i < 26; i++) { const x = rnd() * n, y = rnd() < 0.5 ? 4 : n / 2 + 4, l = 20 + rnd() * 80, gr = g.createLinearGradient(0, y, 0, y + l); gr.addColorStop(0, 'rgba(125,70,34,0.5)'); gr.addColorStop(1, 'rgba(125,70,34,0)'); g.fillStyle = gr; g.fillRect(x, y, 2 + rnd() * 5, l); }
+    },
+    paint(g, n) {            // 塗った鉄骨: 当て板、びす、はがれ
+      g.fillStyle = '#dcdcd8'; g.fillRect(0, 0, n, n); grain(g, n, 3000, 130, 250, 0.3, 2);
+      for (let i = 0; i <= n; i += n / 2) { g.fillStyle = 'rgba(40,36,30,0.45)'; g.fillRect(0, i - 1, n, 3); for (let x = 12; x < n; x += 40) { g.fillStyle = 'rgba(70,64,56,0.7)'; g.fillRect(x, i + 6, 4, 4); } }
+      blot(g, n, 26, 2, 7, 'rgba(120,70,36,0.35)');
+      for (let i = 0; i < 20; i++) { const x = rnd() * n, y = rnd() * n, gr = g.createLinearGradient(0, y, 0, y + 70); gr.addColorStop(0, 'rgba(60,48,36,0.3)'); gr.addColorStop(1, 'rgba(60,48,36,0)'); g.fillStyle = gr; g.fillRect(x, y, 2 + rnd() * 3, 70); }
+    },
+    sack(g, n) {             // 麻袋: 織り目としわ
+      g.fillStyle = '#d6d2c6'; g.fillRect(0, 0, n, n);
+      for (let i = 0; i < n; i += 4) { g.fillStyle = 'rgba(90,76,50,0.22)'; g.fillRect(i, 0, 1.5, n); g.fillRect(0, i, n, 1.5); }
+      grain(g, n, 4000, 110, 250, 0.35, 2); blot(g, n, 30, 5, 18, 'rgba(70,56,32,0.18)'); crack(g, n, 30, 3, 'rgba(80,66,44,0.35)');
+    },
+    wood(g, n) {             // 板: 板目と継ぎ目（板は横向き）
+      for (let y = 0; y < n; y += 32) { const k = 205 + rnd() * 40; g.fillStyle = rgba(k, k - 6, k - 16, 1); g.fillRect(0, y, n, 32); g.fillStyle = 'rgba(45,30,16,0.65)'; g.fillRect(0, y, n, 2); g.fillRect(rnd() * n, y, 3, 32); }
+      for (let i = 0; i < 700; i++) { g.fillStyle = 'rgba(80,54,30,0.28)'; g.fillRect(rnd() * n, rnd() * n, 8 + rnd() * 30, 1.5); }
+      blot(g, n, 16, 2, 6, 'rgba(60,40,22,0.45)');
+    },
+    slab(g, n) {             // コンクリートの舗装（1枚の絵に4×4の版）: 目地、油じみ、ひび、タイヤ跡
+      g.fillStyle = '#d2d0ca'; g.fillRect(0, 0, n, n);
+      for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { g.fillStyle = 'rgba(' + (rnd() < 0.5 ? '0,0,0,' : '255,255,250,') + rnd() * 0.08 + ')'; g.fillRect(i * n / 4, j * n / 4, n / 4, n / 4); }
+      grain(g, n, 9000, 120, 250, 0.3, 2); blot(g, n, 24, 4, 22, 'rgba(40,36,30,0.16)'); blot(g, n, 10, 2, 7, 'rgba(20,18,14,0.4)'); crack(g, n, 9, 7, 'rgba(60,56,48,0.5)');
+      for (let i = 0; i <= n; i += n / 4) { g.fillStyle = 'rgba(50,46,40,0.6)'; g.fillRect(i - 1.5, 0, 3, n); g.fillRect(0, i - 1.5, n, 3); }
+      for (let k = 0; k < 4; k++) { const x = rnd() * n, y = rnd() * n, r = 90 + rnd() * 160; g.strokeStyle = 'rgba(25,22,18,0.16)'; g.lineWidth = 7; for (const d of [0, 22]) { g.beginPath(); g.arc(x, y, r + d, 0, 1.6); g.stroke(); } }
+    },
+    asphalt(g, n) {          // 滑走路: 粒、補修の跡、ひび
+      g.fillStyle = '#cacaca'; g.fillRect(0, 0, n, n); grain(g, n, 14000, 90, 255, 0.4, 2);
+      for (let i = 0; i < 9; i++) { g.fillStyle = i % 2 ? 'rgba(0,0,0,0.14)' : 'rgba(255,255,255,0.1)'; g.fillRect(rnd() * (n - 90), rnd() * (n - 90), 20 + rnd() * 70, 16 + rnd() * 70); }
+      blot(g, n, 14, 4, 16, 'rgba(0,0,0,0.14)'); crack(g, n, 16, 8, 'rgba(30,30,30,0.5)');
+    },
+    dirt(g, n) {             // 土の道: 小石とわだち（わだちは縦）
+      g.fillStyle = '#d0ccc2'; g.fillRect(0, 0, n, n); blot(g, n, 70, 6, 30, 'rgba(70,52,30,0.16)'); grain(g, n, 6000, 90, 255, 0.45, 3);
+      for (const x of [n * 0.3, n * 0.7]) { const gr = g.createLinearGradient(x - 40, 0, x + 40, 0); gr.addColorStop(0, 'rgba(50,36,20,0)'); gr.addColorStop(0.5, 'rgba(50,36,20,0.34)'); gr.addColorStop(1, 'rgba(50,36,20,0)'); g.fillStyle = gr; g.fillRect(x - 40, 0, 80, n); }
+    }
+  };
+  function surface(kind) {
+    const key = 'f_' + kind;
+    if (!cache[key]) { s = 7001 + kind.length * 53 + kind.charCodeAt(0); const [c, g] = canvas(512); SURF[kind](g, 512); cache[key] = c; }
+    return tex(cache[key]);
+  }
+  return { rock, ground, road, crossing, zebra, sidewalk, wall, planks, blades, smoke, scorch, concrete, surface, roadLong };
 })();
