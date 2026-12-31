@@ -86,6 +86,7 @@ TK.tactics = (function () {
     const A = state[0];
     if (!own(A) && !(TK.personaTeam && TK.personaTeam[0] !== undefined)) A.p = personaFor(0);
     if (!own(A) && A.p) A.plays = TK.PERSONAS[A.p].plays[M.kind] || null;
+    if (B.evenByMatch) for (const S of state) { S.p = personaFor(S.team); S.plays = S.p ? TK.PERSONAS[S.p].plays[M.kind] || null : null; }      // 通信の対戦: 戦法は両チーム同じ決め方
     if (TK.evenMatch) for (const S of state) if (!S.p) S.plays = null;      // バランス同士もそろえる
     for (const S of state) S.P = S.p ? TK.personaData(S.p, S.team === 1 && TK.front.duel(M.kind) && gauge >= TK.HARD_GAUGE) : null;      // この陣営が使う性格の数字
   }

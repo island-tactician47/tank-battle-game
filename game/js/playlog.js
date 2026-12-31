@@ -34,7 +34,7 @@ TK.playlog = (function () {
     cur = null; failed = false;      // 一度失敗しても、次の戦いではもう一度試す
     try {
       const M = B.mission;
-      if (!on() || !B.versus || !M || !M.kind) return;
+      if (!on() || !B.versus || !M || !M.kind || opt && opt.vsf) return;      // 通信の対戦は記録しない
       if (opt && opt.net && opt.net.role === 'guest' && opt.net.reward === false) return;      // 同じパソコンの窓同士は保存が共通なので、部屋主の分だけ
       const f = opt && opt.front, net = opt && opt.net;
       cur = { B, t: 0, next: 0, saveAt: SAVE, seen: new Map(), rec: {

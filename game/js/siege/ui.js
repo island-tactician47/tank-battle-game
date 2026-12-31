@@ -42,7 +42,13 @@ TK.siegeUI = (function () {
       [[1, '1枚'], [10, '10枚'], [can, '全部（' + can + '枚）']].map(([n, l]) => '<button data-act="xchg" data-v="' + n + '"' + (can < Math.max(1, n) ? ' disabled' : '') + '>' + l + '</button>').join('') + '</div></div>';
   }
   // 達人ゲージ → 勲章。押し間違えないように、もう一度確かめる
-  let lowering = false;
+  let lowering = false, fLowering = false, pure = false;      // pure: 8対8を勲章強化なしで出撃する
+  function frontLowerBox() {
+    const g = S.front('zone'), can = g >= S.DOWN, m = S.frontDownGain();
+    return '<button class="uReset" data-act="fdown" data-v="ask"' + (can ? '' : ' disabled') + '>8対8の達人ゲージを ' + S.DOWN + ' 下げて勲章 ' + m + ' 枚に換える</button>' +
+      (fLowering && can ? '<div class="uAsk"><div><p>8対8の達人ゲージ <b>' + g + ' → ' + (g - S.DOWN) + '</b></p><p>勲章 <b>+' + m + '</b></p>' +
+        '<div class="row"><button data-act="fdown" data-v="keep">やめる</button><button class="danger" data-act="fdown" data-v="yes">換える</button></div></div></div>' : '');
+  }
   function lowerBox() {
     const can = S.gauge() >= S.DOWN, m = S.downGain();
     return '<button class="uReset" data-act="down" data-v="ask"' + (can ? '' : ' disabled') + '>達人ゲージを ' + S.DOWN + ' 下げて勲章 ' + m + ' 枚に換える</button>' +
@@ -77,7 +83,8 @@ TK.siegeUI = (function () {
     // 8対8の4つはゲージが共通なので、1つの枠にまとめる
     const duel = MODE.filter(x => TK.front.duel(x[0]));
     for (const [m, name, text] of MODE) if (!TK.front.duel(m)) h += '<div class="card fMode"><h4>' + name + '</h4><p class="dim">' + text + '</p>' + gauge(m, '') + go(m, name) + '</div>';
-    if (duel.length) h += '<div class="card fMode"><h4>8対8</h4>' + gauge(duel[0][0], '（4つのルールで共通）') +
+    if (duel.length) h += '<div class="card fMode"><h4>8対8</h4>' + gauge(duel[0][0], '（4つのルールで共通）') + frontLowerBox() +
+      '<div class="sNat"><button data-act="pure">勲章強化なし: ' + (pure ? 'オン' : 'オフ') + '</button><span class="dim">オンにすると、敵も味方も勲章強化を付けずに出撃する（ほかは普段と同じ）</span></div>' +
       duel.map(([m, name, text]) => '<div class="fRule"><h4>' + name + '</h4><p class="dim">' + text + '</p>' + go(m, name) + '</div>').join('') + '</div>';
     return h;
   }
@@ -129,7 +136,7 @@ TK.siegeUI = (function () {
   const image = (id, cls, camo) => TK.camo.img(id, cls, camo);
   // 改造を反映した性能
   function tunedStats(g) {
-    const t = TK.byId[g.id], m = TK.combat.modSpec(t, g.mod || {}), kmh = Math.round(t.kmh * (t.speedRoad ? m.speedRoad / t.speedRoad : 1));
+    const t = TK.byId[g.id], m = TK.combat.modSpec(t, S.totalMod(g) || {}), kmh = Math.round(t.kmh * (t.speedRoad ? m.speedRoad / t.speedRoad : 1));
     const hit = m.arty ? (TK.NUKE.ids[t.id] ? '核砲弾つき・' : '') + '威力 ' + TK.ARTY_HIST.dmg(m.arty) + (m.arty.n ? '×' + m.arty.n : '') : '威力 ' + Math.round(m.dmg) + '・貫徹 ' + Math.round(m.pen) + '・正面 ' + Math.round(t.armor[3]);
     return hit + '・耐久 ' + m.hp + '・' + kmh + 'km/h・装填 ' + m.reload.toFixed(1) + '秒';
   }
@@ -165,7 +172,7 @@ TK.siegeUI = (function () {
   ];
   let step = 1, armed = '';                            // step: 一度に上げる段数、armed: スマホで1回押して差を出している項目
   function tune(g) {
-    const t = TK.byId[g.id], mod = g.mod || {}, rows = statRows(t).concat(S.ammoMax(g.id) ? [[t.msl ? 'ミサイル' : '核砲弾', (t, m) => m.msl ? m.msl.n : m.nukes, whole, null, 8, 'ammo']] : []), now = TK.combat.modSpec(t, mod);
+    const t = TK.byId[g.id], mod = S.totalMod(g) || {}, rows = statRows(t).concat(S.ammoMax(g.id) ? [[t.msl ? 'ミサイル' : '核砲弾', (t, m) => m.msl ? m.msl.n : m.nukes, whole, null, 8, 'ammo']] : []), now = TK.combat.modSpec(t, mod);
     const next = {};
     for (const key of Object.keys(S.UPGRADES)) {
       const lv = S.level(g, key), max = S.maxOf(key, g);
@@ -173,7 +180,7 @@ TK.siegeUI = (function () {
       let n = 0, left = S.medals();
       while (n < step && lv + n < max && left >= S.costOf(lv + n, g, key)) { left -= S.costOf(lv + n, g, key); n++; }
       if (!n) n = Math.min(step, max - lv);
-      next[key] = { lv, n, spec: n ? TK.combat.modSpec(t, Object.assign({}, mod, { [key]: lv + n })) : now };
+      next[key] = { lv, n, spec: n ? TK.combat.modSpec(t, Object.assign({}, mod, { [key]: (mod[key] || 0) + n })) : now };
     }
     const button = key => {
       const x = next[key], name = S.UPGRADES[key].name;
@@ -199,7 +206,8 @@ TK.siegeUI = (function () {
     const popup = used && asking ? '<div class="uAsk"><div><p>' + t.name + ' の強化をすべてリセットします</p><p>戻るのは <b>7割</b> だけ</p>' +
       '<p>使った勲章 ' + used + ' → 戻る勲章 <b>' + back + '</b></p>' +
       '<div class="row"><button data-act="mod" data-v="' + g.uid + ':keep:0">やめる</button><button class="danger" data-act="mod" data-v="' + g.uid + ':reset:0">7割を受け取ってリセット</button></div></div></div>' : '';
-    return '<button data-act="back">← 一覧へ戻る</button>' + source() + '<div class="card mTune">' + image(g.id, 'mImg', g.camo) + '<b>' + TK.byId[g.id].name + '</b>' + (TK.NUKE.ids[g.id] ? '<small>' + TK.NUKE.text + '</small>' : '') + '<div class="sNat">' + steps + '</div><div class="uList">' + list + '</div></div>' + reset + popup;
+    return '<button data-act="back">← 一覧へ戻る</button>' + source() + '<div class="card mTune">' + image(g.id, 'mImg', g.camo) + '<b>' + TK.byId[g.id].name + '</b>' + (TK.NUKE.ids[g.id] ? '<small>' + TK.NUKE.text + '</small>' : '') +
+      (g.vet ? '<small>仲間の熟練の上乗せ（下の性能に入っています）: ' + Object.entries(g.vet).map(([k, v]) => S.UPGRADES[k].name + ' +' + v + '段').join('・') + '</small>' : '') + '<div class="sNat">' + steps + '</div><div class="uList">' + list + '</div></div>' + reset + popup;
   }
   const tuneReset = () => { tuned = ''; armed = ''; asking = false; };
   // 一覧と操作画面のボタン。r: 失敗の文、top: 描いた後に合わせる縦の位置（-1 はそのまま）
@@ -239,17 +247,19 @@ TK.siegeUI = (function () {
   function act(a, v, el) {
     let r = true;
     let top = -1;                                     // 描いた後に合わせる縦の位置
-    const was = lowering; lowering = false;
+    const was = lowering, fWas = fLowering; lowering = false; fLowering = false;
     if (a === 'tab') { tab = v; tuneReset(); TK.teamUI.reset(); }
     else if (TK.teamUI.ACTS.includes(a)) { const x = TK.teamUI.act(a, v, $('siege')); r = x.r; top = x.top; }
     else if (a === 'open' || a === 'back' || a === 'mod') { const x = tuneAct(a, v, $('siege')); r = x.r; top = x.top; }
     else if (a === 'xchg') r = S.exchange(+v);
     else if (a === 'down') { top = $('siege').scrollTop; if (v === 'ask') lowering = true; else if (v === 'yes' && was) r = S.lower(); }
+    else if (a === 'fdown') { top = $('siege').scrollTop; if (v === 'ask') fLowering = true; else if (v === 'yes' && fWas) r = S.lowerFront(); }
+    else if (a === 'pure') { top = $('siege').scrollTop; pure = !pure; }
     else if (a === 'kind') kind = v;
     else if (a === 'pick') msel = v;
     else if (a === 'nat') nat = v;
     else if (a === 'go') { if (guest()) return; close(); TK.game.start(S.battleOpt()); return; }
-    else if (a === 'front') { if (guest() || vacant()) return; close(); TK.game.start(S.frontOpt(v, el.dataset.l === undefined ? undefined : +el.dataset.l)); return; }
+    else if (a === 'front') { if (guest() || vacant()) return; close(); TK.game.start(S.frontOpt(v, el.dataset.l === undefined ? undefined : +el.dataset.l, pure && TK.front.duel(v))); return; }
     else if (a === 'fill8') K.fillEight();
     else if (a === 'fixed') { if (guest()) return; close(); TK.game.start(S.battleOpt({ level: +v })); return; }
     else if (a === 'trade') { r = S.trade(v); if (typeof r !== 'string') note = TK.byId[v].name + ' を車庫に入れました。出撃の画面で乗る人を選べます。'; }
@@ -275,14 +285,15 @@ TK.siegeUI = (function () {
       if (r.lower !== undefined) F.push('部屋の難易度 ' + r.lower + ' が自分より低いので、上がり幅が小さくなりました');
       if (r.special) F.unshift('★ 報酬: ' + TK.byId[r.special].name + ' を手に入れました（車庫に入っています）');
       if (!r.fixed && Math.abs(r.streak) >= 2) F.push(r.streak > 0 ? r.streak + '連勝中　次は、難易度より手強い敵が出る' : -r.streak + '連敗中　次は、敵が少し弱くなる');
-      for (const c of r.crew) F.push(c.name + '　経験 +' + c.gain + (c.lv > c.lv0 ? '　★ Lv' + c.lv + ' に上がった' : '　Lv' + c.lv));
+      if (r.pure) F.unshift('勲章強化なし（敵も味方も）');
+      for (const c of r.crew) F.push(c.name + '　経験 +' + c.gain + (c.lv > c.lv0 ? '　★ Lv' + c.lv + ' に上がった' : '　Lv' + c.lv) + (c.vet && c.vet.length ? '　★ ' + c.vet.join('、') : ''));
       F.push(...TK.mastery.lines(r.mastery));
       return F.map(esc).join('<br>');
     }
     const L = ['撃破 ' + r.kills + '両　与ダメージ 敵' + r.dealt.toFixed(1) + '両分　／　第' + r.waves + '波まで', '勲章 +' + r.gain + '（持っている数 ' + r.medals + '）', r.fixed ? '難易度 ' + r.before + '（達人ゲージは変わりません）' : '達人ゲージ ' + r.before + ' → ' + r.gauge];
     if (r.lower !== undefined) L.push('部屋の難易度 ' + r.lower + ' が自分より低いので、達人ゲージの上がり幅が小さくなりました');
     if (r.gift) L.unshift('★ 報酬: ' + TK.byId[TK.siege.BOSS.reward].name + ' を手に入れました（車庫に入っています）');
-    for (const c of r.crew) L.push(c.name + '　経験 +' + c.gain + (c.lv > c.lv0 ? '　★ Lv' + c.lv + ' に上がった' : '　Lv' + c.lv));
+    for (const c of r.crew) L.push(c.name + '　経験 +' + c.gain + (c.lv > c.lv0 ? '　★ Lv' + c.lv + ' に上がった' : '　Lv' + c.lv) + (c.vet && c.vet.length ? '　★ ' + c.vet.join('、') : ''));
     L.push(...TK.mastery.lines(r.mastery));
     return L.map(esc).join('<br>');
   }

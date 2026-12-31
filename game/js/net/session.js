@@ -59,7 +59,7 @@ TK.net.session = (function () {
   // ゲストから届いた強化と迷彩は、知っている項目だけを使う
   function cleanMod(mod) {
     const out = {};
-    for (const k of Object.keys(TK.siege.UPGRADES)) { const n = Math.floor(Number(mod && mod[k])); if (n > 0) out[k] = Math.min(TK.siege.LEVEL_LIMIT, n); }
+    for (const k of Object.keys(TK.siege.UPGRADES)) { const n = Math.floor(Number(mod && mod[k]) * 2) / 2; if (n > 0) out[k] = Math.min(TK.siege.LEVEL_LIMIT, n); }
     return Object.keys(out).length ? out : null;
   }
   const cleanCamo = c => typeof c === 'string' && TK.camo.get(c) ? c : null;
@@ -128,7 +128,9 @@ TK.net.session = (function () {
   function began(opt) {
     B = TK.combat; S.inGame = true; round = opt.round; seq = 0; sent = new Map(); hist = []; pred = null; clock = 0; sendT = 0; events = []; inbox = []; lastSnapAt = 0; remote = {};
     obs0 = TK.world.obstacles.slice(); broke = new Set(); shells = new Map(); arty = new Map(); salvos = new Map();
+    S.opt = opt;      // 部屋主の側でも、切断の引き継ぎで対戦かどうかを見る
     if (opt.coop) TK.modes.coop.after(B, opt);
+    if (opt.vsf) TK.modes.vs.seatFront(B, opt);
     byNid = new Map(B.tanks.map(t => [t.nid, t]));
     myReal = B.player ? (B.player.rt != null ? B.player.rt : B.player.team) : 0;
     if (S.role === 'host') {
@@ -146,6 +148,7 @@ TK.net.session = (function () {
     if (S.inGame && S.role === 'host' && S.link && B && B.state === 'fight') S.link.send({ type: 'over' });   // 途中でやめたらゲストの戦いも終える
     if (B && wrapped) for (const name in wrapped) B.on[name] = wrapped[name];
     wrapped = null;
+    if (B && B.evenByMatch) TK.evenMatch = B.evenByMatch = false;      // 対戦で立てた公平の印は、抜けたら下ろす
     if (B) B.net = null;
     S.inGame = false;
   }
@@ -170,7 +173,7 @@ TK.net.session = (function () {
       // 1秒ごとに全戦車の顔ぶれも付ける（途中から写しを受け取ったゲストが、知らない戦車を作れるように）
       const all = ++snapN % 20 === 1 ? { sp: B.tanks.filter(t => !t.gone).map(C.spawnRow) } : {};
       all.ack = {}; for (const peer in remote) if (remote[peer].k) all.ack[peer] = [remote[peer].k, remote[peer].n];
-      if (B.ambush) all.am = B.ambush.fields.map(f => [f.known ? 1 : 0, f.mines.map(m => m.live ? 1 : 0).join('')]);          // 踏んで分かった地雷原
+      if (B.ambush) all.af = B.ambush.fields.map(f => [f.known ? 1 : 0, f.mines.map(m => m.live ? 1 : 0).join('')]);          // 踏んで分かった地雷原
       const M = B.mission && TK.missions.current;
       if (M && M.kind !== 'zone' && (M.points || M.items || M.phase != null)) all.mi = { ph: M.phase, ro: M.ringOn, ni: M.night, pd: M.points ? M.points.map(p => p.done ? 1 : 0) : null, it: M.items ? M.items.map(it => [Math.round(it.x * 10) / 10, Math.round(it.z * 10) / 10]) : null };
       if (M && TK.front.KINDS[M.kind]) all.fr = TK.front.snap();
@@ -185,7 +188,10 @@ TK.net.session = (function () {
     const r = remote[peer]; if (!r || !r.t.human) return;
     if (!B.endless) r.t.down = 0;                             // 復活待ちのまま切れたら、復活させない（何度でも復活する戦いは戻す）
     TK.modes.botify(r.t);
-    if (B.mission && TK.front.KINDS[B.mission.kind]) { r.t.squad = true; r.t.ai.free = true; r.t.slot = 7; TK.ace.assign(r.t, 2); }
+    if (B.mission && TK.front.KINDS[B.mission.kind]) { r.t.squad = r.t.team === 0; r.t.ai.free = true; r.t.slot = 7; TK.ace.assign(r.t, 2); }
+    // 切れた席を継ぐ AI は最上位の腕前（指揮役の手駒が1両増える）。通信の対戦では装填だけは速くしない
+    r.t.skill = Object.assign({}, TK.CAMPAIGN.skill(20), B.evenByMatch || S.opt && S.opt.vs ? { reload: 1 } : null);
+    r.t.level = B.evenByMatch ? 0 : 20; r.t.ace = 3; r.t.smart = true;
     if (B.on.objective) B.on.objective((r.t.vsName || 'ゲスト') + ' の通信が切れた。AI が操作します');
   }
 
@@ -267,6 +273,7 @@ TK.net.session = (function () {
     B.tanks.splice(B.tanks.indexOf(t), 1); byNid.delete(t.nid);
     if (B.on.remove) B.on.remove(t);
   }
+  const swapSides = s => String(s).replace(/味方|敵/g, w => w === '敵' ? '味方' : '敵');      // 部屋主から見た言葉を、北のチームの側に直す
   function applySnap(m) {
     if (m.sp) {
       m.sp.forEach(add);
@@ -279,7 +286,7 @@ TK.net.session = (function () {
       } else if (name === 'spawn') add(a);
       else if (name === 'remove') drop(tankOf(a && a.$t));
       else if (name === 'blast') { TK.hmap.demolish(); if (B.on.blast) B.on.blast(C.dec(a, tankOf)); }      // 落ちた橋は当たり判定も同じに
-      else if (B.on[name]) B.on[name](C.dec(a, tankOf), C.dec(b, tankOf), C.dec(c, tankOf));
+      else if (B.on[name]) { let x = C.dec(a, tankOf); if (name === 'objective' && B.flip) x = swapSides(x); B.on[name](x, C.dec(b, tankOf), C.dec(c, tankOf)); }
     }
     if (m.sp) {                                               // 消えた車両は、出来事（爆発して撃破など）を知らせた後で消す
       const have = new Set(m.sp.map(a => a.nid));
@@ -305,7 +312,7 @@ TK.net.session = (function () {
     if (m.mi) mission(m.mi);
     if (m.fr) TK.front.apply(m.fr);
     if (m.bs !== undefined && bossOf()) bossOf().sync(m.bs);
-    if (m.am && B.ambush) m.am.forEach(([k, live], i) => { const f = B.ambush.fields[i]; if (f) { f.known = !!k; f.mines.forEach((n, j) => { n.live = live[j] === '1'; }); } });
+    if (m.af && B.ambush) m.af.forEach(([k, live], i) => { const f = B.ambush.fields[i]; if (f) { f.known = !!k; f.mines.forEach((n, j) => { n.live = live[j] === '1'; }); } });
     // 砲弾と自走砲の弾は、番号で同じものを使い続ける（描画側が1発ずつ覚えているため）
     const live = new Set();
     for (const s of m.sh) {
@@ -319,7 +326,7 @@ TK.net.session = (function () {
     for (const a of m.ar) {
       let o = arty.get(a[0]);
       if (!o) { o = {}; arty.set(a[0], o); if (a[8]) o.salvo = salvos.get(a[8]) || salvos.set(a[8], a[11] ? { x: a[11][0], z: a[11][1], r: a[11][2] } : { x: a[1], z: a[2], r: a[9] }).get(a[8]); }
-      Object.assign(o, { x: a[1], z: a[2], t: a[3], dur: a[4], sx: a[5], sy: a[6], sz: a[7], r: a[9], team: a[10] }); live.add(a[0]);
+      Object.assign(o, { x: a[1], z: a[2], t: a[3], dur: a[4], sx: a[5], sy: a[6], sz: a[7], r: a[9], team: B.flip && (a[10] === 0 || a[10] === 1) ? 1 - a[10] : a[10] }); live.add(a[0]);
     }
     for (const k of arty.keys()) if (!live.has(k)) arty.delete(k);
     B.arty = Array.from(arty.values());
@@ -330,7 +337,7 @@ TK.net.session = (function () {
     for (const i of m.br) if (!broke.has(i) && obs0[i]) { broke.add(i); const o = obs0[i]; if (o.kind === 'cover') TK.world.removeCover(o); else TK.world.breakIt(o); }
     const st = m.st;
     if (st.lv != null) { B.lives = Number(st.lv) || 0; const dn = new Map(st.dn); for (const t of B.tanks) t.down = Number(dn.get(t.nid)) || 0; }
-    B.time = st.time; B.wave = st.wave; B.waves = st.waves; B.netStatus = st.ms || null;
+    B.time = st.time; B.wave = st.wave; B.waves = st.waves; B.netStatus = st.ms ? B.flip ? swapSides(st.ms) : st.ms : null;
     if (st.alive) B.alive = st.alive.map(Number);      // 画面にそのまま出すので、数だけにする
     if (B.player) B.kills = B.player.kills || 0;
     if (st.s !== 'fight' && B.state === 'fight') {
@@ -338,7 +345,7 @@ TK.net.session = (function () {
       for (const [nid, d, m] of st.dl || []) { const t = tankOf(nid); if (t) { t.dealt = Number(d) || 0; t.merit = Number(m) || 0; } }
       if (TK.scoreboard && st.sb) TK.scoreboard.unpack(st.sb, tankOf);
       if (B.mission && st.mw != null) B.mission.wave = Number(st.mw) || 0;
-      B.state = S.opt && S.opt.vs ? (st.w === myReal ? 'win' : 'lose') : st.s;
+      B.state = S.opt && (S.opt.vs || S.opt.vsf) ? (st.w === myReal ? 'win' : 'lose') : st.s;
       if (B.on.end) B.on.end(B.state);
     }
   }

@@ -50,7 +50,7 @@ TK.combat = (function () {
     const spec = t.spec, id = t.id;
     if (spec.msl || spec.flameAlt) Object.assign(t, { useMsl: false, stash: { reload: 0, max: 0 } });
     if (spec.msl) t.mslLeft = spec.msl.n;
-    if (TK.NUKE.ids[id]) t.nukeLeft = cfg && cfg.vs ? 0 : 1;
+    if (TK.NUKE.ids[id]) t.nukeLeft = cfg && (cfg.vs || cfg.vsf) ? 0 : 1;
     if (spec.flameAlt) t.flameAI = true;
     if (spec.subs && spec.subs.manual) {       // 多砲塔: mounts は [x, y, z, 射界の中心(度), 左右の振れ幅(度), 形]
       t.subs = spec.subs.mounts.map(([x, y, z, c, h, model]) => ({ x, y, z, c: c * DEG, h: h * DEG, mg: model === spec.subs.mg, ty: Math.abs(c) > 90 ? Math.PI : 0, pitch: 0, reload: 1, max: 1 }));
@@ -828,7 +828,7 @@ TK.combat = (function () {
   const TRACK_HP = 0.3;                                     // 切れるまでにためる威力（耐久に対する割合）
   function hitTrack(t, s, hit, point) {
     const p = t.spec;
-    if (p.fly || t.cut || cfg.vs || t.crossing || !TK.evenMatch && (t.team === 0 || t.human) || p.wheels || p.fixed || p.rail || p.weak || hit.part !== 'hull' || hit.face === 'top') return false;
+    if (p.fly || t.cut || cfg.vs || cfg.even || t.crossing || !TK.evenMatch && (t.team === 0 || t.human) || p.wheels || p.fixed || p.rail || p.weak || hit.part !== 'hull' || hit.face === 'top') return false;
     const lp = point.clone().sub(t.pos).applyQuaternion(t.quat.clone().invert());
     if (lp.y > t.p.deck * 0.7 || Math.abs(lp.x) < p.W / 2 - Math.min(0.66, p.W * 0.17) * 1.5) return false;
     t.trackDmg = (t.trackDmg || 0) + s.dmg;
@@ -1073,7 +1073,7 @@ TK.combat = (function () {
     if (t.aimTurret || ai.over) inp.aim.y = o.pos.y + o.p.deck + o.p.th * 0.5;      // 車体が土のうに隠れた相手は砲塔
     inp.aim.add(ai.err);
     const d = t.pos.distanceTo(o.pos);
-    const lead = t.spec.atgm ? 0 : o.v * (d / t.spec.shell) * (t.level && t.team === 0 && t.smart && TK.smartAI.has(t, 'lead') ? 1 : 0.8);     // 誘導弾は見越し射撃をしない
+    const lead = t.spec.atgm ? 0 : o.v * (d / t.spec.shell) * (t.smart && (t.level && t.team === 0 && TK.smartAI.has(t, 'lead') || t.team === 1 && B.versus && !cfg.even && B.mission.g >= 300) ? 1 : 0.8);     // 誘導弾は見越し射撃をしない
     inp.aim.x += Math.sin(o.heading) * lead; inp.aim.z += Math.cos(o.heading) * lead;
     }
 
@@ -1223,7 +1223,10 @@ TK.combat = (function () {
     rand = () => { s = (s * 48271) % 2147483647; return (s - 1) / 2147483646; };
     diff = DIFF[opt.difficulty] || DIFF.normal;
     B.endless = false; B.versus = false; B.reviveSec = 0; B.tanks = []; B.rivalTank = null; B.rivalNext = null; B.shells = []; B.arty = []; B.nextGiant = 0; B.train = null; B.dora = null; B.yamato = null; B.time = 0; B.wave = 0; B.kills = 0; B.mode = opt.mode; B.state = 'fight'; B.player = null; B.lead = null; B.reason = ''; B.lives = null; B.outOfLives = false; B.mission = null; B.strict = !!opt.history && !opt.history.chip; B.cleared = 0;
-    B.map = opt.map || null; if (TK.nav) TK.nav.clear();
+    B.map = opt.map || null; if (TK.nav) TK.nav.clear(); B.flip = false;
+    // 8対8の対戦（even）は、敵味方どちらにも補正を掛けない（調整の試合と同じ印を、この戦いの間だけ立てる）
+    if (B.evenByMatch) { TK.evenMatch = B.evenByMatch = false; }
+    if (opt.even && !TK.evenMatch) TK.evenMatch = B.evenByMatch = true;
     B.ambush = null;
     B.smartAllies = opt.smartAllies != null ? opt.smartAllies : !opt.vs && !opt.map;        // 味方の AI は強いAI（対戦モードは両方いつもの AI）
     B.smartFoes = opt.smartFoes != null ? opt.smartFoes : !opt.map && TK.smartAI.foesSmart(opt);   // 史実の固定地図は部隊の動きが決まっているので、いつものAI

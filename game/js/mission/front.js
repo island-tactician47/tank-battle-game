@@ -76,7 +76,7 @@ TK.front = (function () {
     if (W.blocked(px, pz, r)) [px, pz] = W.freeSpot(px, pz, r, (a, b) => !B.tanks.some(o => Math.hypot(o.pos.x - a, o.pos.z - b) < r + o.radius));
     const t = api.spawnAt(id, 1, px, pz, heading);
     if (id === 'musashi_e') { const b = TK.siege.bossStats(M.g); t.spec = Object.assign({}, t.spec, b); t.hp = b.hp; t.reloadMax = b.reload; }
-    const mod = foeMod();
+    const mod = M.pure ? null : foeMod();
     if (mod) { api.modify(t, mod); t.reloadMax = t.spec.reload; }
     if (M.gz >= 100 && !TK.evenMatch) t.skill = TK.CAMPAIGN.skill(Math.min(20, 1 + Math.round(M.gz / 55)));      // 照準と反応の腕も上がる
     TK.ace.assign(t, TK.ace.enemyRank(M.gz));
@@ -116,7 +116,7 @@ TK.front = (function () {
   function start(b, a, mission, opt) {
     B = b; api = a; M = mission;
     const g = Math.min(400, opt.front.gauge), crew = friends();
-    M.g = g; M.gz = opt.front.gauge; M.walls = []; M.items = []; M.fought = false;
+    M.pure = !!opt.front.pure; M.g = g; M.gz = opt.front.gauge; M.walls = []; M.items = []; M.fought = false;
     if (B.player) B.player.human = true;                           // 一人で遊ぶときも、復活の対象にする
     if (TK.evenMatch) for (const t of crew) { t.skill = null; t.level = 0; }      // 調整の試合（ai-loop/tune.py）: 敵味方どちらにも補正を掛けない
     for (const t of crew) t.smart = true;
@@ -436,7 +436,7 @@ TK.front = (function () {
         if (own !== p.owner) {
           p.owner = own;
           for (const t of here(own >= 0 ? own : d > 0 ? 0 : 1)) merit(t, own >= 0 ? MERIT.take : MERIT.neutral);
-          if (own >= 0) api.emit('objective', '地点' + 'ABCDE'[M.points.indexOf(p)] + (own === 0 ? 'を占領した' : 'を奪われた'));
+          if (own >= 0) api.emit('objective', '地点' + 'ABCDE'[M.points.indexOf(p)] + (M.vsf ? 'を' + (own === 0 ? '味方' : '敵') + 'が占領した' : own === 0 ? 'を占領した' : 'を奪われた'));
         }
       }
       if (p.owner >= 0) { counts[p.owner]++; M.score[p.owner] += dt; }
@@ -472,7 +472,7 @@ TK.front = (function () {
   // 毎ステップ: 保護の切れ目、敵の本拠地の境目、履帯の修理
   // 8対8: 敵の本拠地へ入った車両を境目まで戻す（通信の相手の側の先読みでも使う）
   function fence(t) {
-    const s = t.team ? 1 : -1, edge = TK.world.HALF * BASE, side = TK.world.WIDE - 2;
+    const s = (t.rt != null ? t.rt : t.team) ? 1 : -1, edge = TK.world.HALF * BASE, side = TK.world.WIDE - 2;
     if (side + 2 < TK.world.HALF && !t.spec.fly && t.core === undefined && Math.abs(t.pos.x) > side) t.pos.x = Math.sign(t.pos.x) * side;      // 縦長の戦場の横の端
     if (-t.pos.z * s <= edge || t.spec.fly || t.core !== undefined) return false;
     t.pos.z = -s * edge; t.v *= 0.5;
@@ -607,7 +607,18 @@ TK.front = (function () {
     TK.missions.pickups();
   }
 
+  // 対戦: 勝ったチームの番号を控える。部屋主の勝ちの条件がそのままチーム0の勝ち。時間切れの同点は引き分け
   function judge() {
+    const r = verdict();
+    if (r && M.vsf) {
+      const even = M.kind === 'beacon' ? M.scored === undefined && M.best[0] === M.best[1] : M.kind === 'zone' ? M.maj[0] < ZONE.keep && M.maj[1] < ZONE.keep && Math.floor(M.score[0]) === Math.floor(M.score[1])
+        : M.kind === 'core' ? M.core[0].hurt === M.core[1].hurt && (M.core[0].open > 0 ? 0 : M.core[0].shield) === (M.core[1].open > 0 ? 0 : M.core[1].shield) : false;
+      B.winner = even ? null : r.state === 'win' ? 0 : 1;
+      if (even) return { state: 'lose', reason: 'draw' };
+    }
+    return r;
+  }
+  function verdict() {
     if (M.kind === 'dm') {
       const ko = Math.max(M.kills[0], M.kills[1]) >= DM.ko;
       if (M.t < DM.limit && !ko || M.kills[0] === M.kills[1]) return null;
@@ -659,8 +670,18 @@ TK.front = (function () {
   // 通信のゲストへ: 波・占拠され度・落とした司令部（ゲストは update を回さない）
   const r2 = v => Math.round(v * 100) / 100;
   const snap = () => [M.wave || 0, r2(M.capture || 0), M.done || 0, M.label || '', M.kind === 'zone' ? [M.points.map(p => [p.owner, r2(p.prog)]), M.score.map(Math.floor), M.maj.map(r2), r2(M.t)] : M.kind === 'beacon' ? [r2(M.beacon.x), r2(M.beacon.z), M.beacon.by, r2(M.beacon.t), M.best.map(r2), r2(M.t)] : M.kind === 'core' ? [M.core.map(c => [r2(c.shield), r2(c.open), c.hurt, c.max]), r2(M.t)] : M.kind === 'dm' ? [M.kills.slice(), r2(M.t)] : M.kind === 'hold' ? [M.lives, M.threat || 0, r2(M.breach || 0), r2(M.waveT || 0)] : 0];
+  // 北のチームの端末: 部屋主から届く数の 0 と 1 を入れ替える
+  function flip(v) {
+    const z = v[4] && v[4].slice(), rev = a => a.slice().reverse(), out = v.slice();
+    if (!z) return v;
+    if (M.kind === 'zone') { z[0] = z[0].map(([o, p]) => [o < 0 ? o : 1 - o, -p]); z[1] = rev(z[1]); z[2] = rev(z[2]); }
+    else if (M.kind === 'beacon') z[4] = rev(z[4]);
+    else if (M.kind === 'core' || M.kind === 'dm') z[0] = rev(z[0]);
+    out[4] = z; return out;
+  }
   function apply(v) {
     if (!M || !v) return;
+    if (B.flip) v = flip(v);
     M.wave = Number(v[0]) || 0; M.capture = Number(v[1]) || 0; M.done = Number(v[2]) || 0; M.label = String(v[3] || '');
     const z = v[4];
     if (M.kind === 'hold') { M.lives = Number(z && z[0]) || 0; M.threat = Number(z && z[1]) || 0; M.breach = Number(z && z[2]) || 0; M.waveT = Number(z && z[3]) || 0; const k = Math.max(0, Math.min(HOLD.lines.length - 1, M.done)); if (k !== M.lineK) { M.lineK = k; setLine(k); } }

@@ -6,7 +6,7 @@ TK.netUI = (function () {
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   // 部屋主が選ぶモード。協力は、いつもの画面を開いて出撃するだけ。対戦はこの部屋の画面で決める
   const COOP = [['campaign', 'キャンペーン', () => TK.campaignUI], ['siege', '迎撃戦', () => ({ open: () => TK.siegeUI.open('sortie') })], ['front', '8人戦', () => ({ open: () => TK.siegeUI.open('front') })], ['history', '史実モード', () => TK.historyUI], ['sandbox', 'サンドボックス', () => TK.sandboxUI]];
-  const VS = [['vs-team', 'チーム戦'], ['vs-royale', 'バトルロイヤル']];
+  const VS = [['vs-team', 'チーム戦'], ['vs-royale', 'バトルロイヤル'], ['vs-zone', '8対8 陣取り'], ['vs-beacon', '8対8 ビーコン'], ['vs-core', '8対8 司令部'], ['vs-dm', '8対8 デスマッチ']];
   const SIZES = { 'vs-team': [[1, '1対1'], [2, '2対2'], [3, '3対3'], [5, '5対5'], [8, '8対8']], 'vs-royale': [[4, '4両'], [6, '6両'], [8, '8両'], [12, '12両']] };
   let note = '', form = { name: localStorage.getItem('tk-net-name') || 'プレイヤー', room: String(100000 + Math.floor(Math.random() * 900000)), kind: 'peer' };
   let turn = JSON.parse(localStorage.getItem('tk-net-turn') || '{}'), turnOpen = false;
@@ -61,13 +61,13 @@ TK.netUI = (function () {
   // 戦車は絵の付いたカードから押して選ぶ（塗った迷彩も出す）
   let picking = false;
   // 車庫に同じ車種が何両もあれば、いちばん強化した1両を使う
-  const levels = g => Object.values(g.mod || {}).reduce((a, b) => a + b, 0);
+  const levels = g => Object.values(TK.siege.totalMod(g) || {}).reduce((a, b) => a + b, 0);
   const best = id => TK.campaign.state().garage.filter(g => g.id === id).sort((a, b) => levels(b) - levels(a) || !!b.camo - !!a.camo)[0] || {};
   const camoOf = id => { const s = TK.campaign.state(), same = s.garage.filter(g => g.id === id && g.camo); return best(id).camo || (same.find(g => g.uid === s.player) || same[0] || {}).camo; };
   // 部屋へ知らせる自分の戦車（勲章の強化と迷彩も一緒に）
   // 防衛線・侵攻戦に連れて行く仲間
-  const myAI = () => TK.campaign.team().map(c => { const g = TK.campaign.tankOf(c.tank); return { id: g.id, mod: g.mod || null, camo: g.camo || null, level: TK.campaign.level(c) }; });
-  const loadout = id => ({ tank: id, mod: best(id).mod || null, camo: camoOf(id) || null, ai: myAI(), info: myInfo() });
+  const myAI = () => TK.campaign.team().map(c => { const g = TK.campaign.tankOf(c.tank); return { id: g.id, mod: TK.siege.totalMod(g) || null, camo: g.camo || null, level: TK.campaign.level(c) }; });
+  const loadout = id => ({ tank: id, mod: TK.siege.totalMod(best(id)) || null, camo: camoOf(id) || null, ai: myAI(), info: myInfo() });
   // 部屋の画面で見せる、自分の進み具合
   const myInfo = () => { const s = TK.campaign.state(); return { c: s.cleared, g: s.gauge, f: s.fronts || {}, b: s.stats.battles, w: s.stats.wins, k: s.stats.kills, n: s.garage.length }; };
   let seen = '';                                                   // 詳細を開いている参加者
@@ -122,13 +122,15 @@ TK.netUI = (function () {
       h += chips('fill', [[1, 'AIの仲間も出撃する'], [0, '人だけで戦う']], st.fill ? 1 : 0, true);
       h += '<p class="dim">ゲストはあなたの隊の仲間の席に座ります。勝ち負けはいつもと同じで、報酬と記録は全員がそれぞれ受け取ります（まだ開いていない面も、勝てばクリアになります）。同じパソコンのウィンドウ同士のときは、保存が共通なので部屋主の分だけです。</p>';
       h += '<h4>対戦する</h4>' + chips('kind', VS, st.kind, true);
-    } else h += '<p class="dim">' + (vs ? '部屋主が対戦（' + (st.kind === 'vs-team' ? 'チーム戦' : 'バトルロイヤル') + '・勲章強化' + (st.mods ? 'あり' : 'なし') + '）を選んでいます。' : '部屋主がモードを選んで出撃すると、自動で始まります。戦車はここで選んでおいてください。') + '</p>';
+    } else h += '<p class="dim">' + (vs ? '部屋主が対戦（' + (VS.find(x => x[0] === st.kind) || ['', ''])[1] + '・勲章強化' + (st.mods ? 'あり' : 'なし') + '）を選んでいます。' : '部屋主がモードを選んで出撃すると、自動で始まります。戦車はここで選んでおいてください。') + '</p>';
     if (vs && host) {
-      h += '<h4>ステージ</h4>' + chips('stage', Object.entries(TK.STAGES).filter(([, v]) => !v.hidden).map(([k, v]) => [k, v.name]), st.stage, host);
-      h += '<h4>' + (st.kind === 'vs-team' ? '1チームの数' : '全部の数') + '</h4>' + chips('size', SIZES[st.kind], st.size, host);
+      if (SIZES[st.kind]) {
+        h += '<h4>ステージ</h4>' + chips('stage', Object.entries(TK.STAGES).filter(([, v]) => !v.hidden).map(([k, v]) => [k, v.name]), st.stage, host);
+        h += '<h4>' + (st.kind === 'vs-team' ? '1チームの数' : '全部の数') + '</h4>' + chips('size', SIZES[st.kind], st.size, host);
+      } else h += '<p class="dim">部屋主と同じ色の人が同じチームです。足りない枠は、両チーム同じ顔ぶれの AI が埋めます。戦場はおまかせです。</p>';
       h += '<h4>勲章強化</h4>' + chips('mods', [[0, 'なし'], [1, 'あり（自分の車庫の強化を使う）']], st.mods ? 1 : 0, host);
       h += '<h4>AIの強さ</h4>' + chips('diff', [['easy', 'やさしい'], ['normal', 'ふつう'], ['hard', 'むずかしい']], st.difficulty, host);
-      h += '<p class="dim">「' + (st.fill ? 'AIの仲間も出撃する' : '人だけで戦う') + '」の設定は、対戦では人の足りない枠を AI 戦車で埋めるかどうかになります。</p>';
+      if (SIZES[st.kind]) h += '<p class="dim">「' + (st.fill ? 'AIの仲間も出撃する' : '人だけで戦う') + '」の設定は、対戦では人の足りない枠を AI 戦車で埋めるかどうかになります。</p>';
     }
     if (!host && !vs && st.picked) { const c = COOP.find(x => x[0] === st.picked); if (c) h += '<p class="cNote">部屋主は「' + c[1] + '」を選んでいます。</p>'; }
     h += '<h4>参加者（' + S.players.length + '／' + N.MAX_PLAYERS + '人）</h4><ul class="team netPlayers">';
@@ -136,7 +138,7 @@ TK.netUI = (function () {
       const mine = p.peer === S.me, t = TK.byId[p.tank];
       h += '<li><button data-act="seen" data-v="' + esc(p.peer) + '">' + esc(p.name) + (seen === p.peer ? ' ▲' : ' ▼') + '</button>' + (p === S.players[0] ? '（ホスト）' : '') + (mine ? '（あなた）' : '') + (p === S.players[0] ? '' : p.ready ? '　<b class="netReady">✔準備完了</b>' : '　<span class="dim">準備中</span>') + '　' +
         (mine ? tankButton(p.tank) : '<span class="netPic">' + pic(p.tank, p.camo) + '</span>' + esc(t ? t.name : p.tank)) +
-        (st.kind === 'vs-team' ? '　' + ((host || mine) ? '<button data-act="team" data-peer="' + p.peer + '" class="' + (p.team ? 'netRed' : 'netBlue') + '">' + (p.team ? '赤チーム' : '青チーム') + '</button>' : (p.team ? '赤チーム' : '青チーム')) : '') + (seen === p.peer ? detail(p) : '') + '</li>';
+        (st.kind && st.kind !== 'vs-royale' ? '　' + ((host || mine) ? '<button data-act="team" data-peer="' + p.peer + '" class="' + (p.team ? 'netRed' : 'netBlue') + '">' + (p.team ? '赤チーム' : '青チーム') + '</button>' : (p.team ? '赤チーム' : '青チーム')) : '') + (seen === p.peer ? detail(p) : '') + '</li>';
     }
     const me = S.players.find(p => p.peer === S.me);
     h += '</ul>' + (me ? tankCards(me.tank) : '') + '<div class="cRow">' + (host ? (vs ? '<button class="cGo" data-act="start">対戦に出撃</button>' : '') : '<button class="cGo" data-act="ready">' + (me && me.ready ? '準備完了を取り消す' : '出撃準備完了') + '</button><span class="dim">' + (me && me.ready ? '部屋主の出撃を待っています' : '全員が押すと、部屋主が出撃できます') + '</span>') + '<button data-act="leave">部屋を出る</button></div>';

@@ -54,7 +54,7 @@ TK.history = (function () {
     return {
       mode: 'team', stage: h.stage, difficulty: 'normal', tank, size: 1 + h.allies.length, mission: h.mission, map: h.map,
       
-      roster: { playerMod: g ? g.mod : undefined, playerCamo: g ? g.camo : undefined, allies: h.allies.map((id, k) => { const c = line && line[k + 1].g && TK.campaign.aiCanRide(line[k + 1].g.id) ? line[k + 1].g : null; return { id: c ? c.id : id, mod: c ? c.mod : undefined, camo: c ? c.camo : undefined, crew: 'h' + k, level: 3, skill: sk }; }), foes: h.foes.slice() },
+      roster: { playerMod: TK.siege.totalMod(g), playerCamo: g ? g.camo : undefined, allies: h.allies.map((id, k) => { const c = line && line[k + 1].g && TK.campaign.aiCanRide(line[k + 1].g.id) ? line[k + 1].g : null; return { id: c ? c.id : id, mod: TK.siege.totalMod(c), camo: c ? c.camo : undefined, crew: 'h' + k, level: 3, skill: sk }; }), foes: h.foes.slice() },
       history: { battle: i, chip: !!h.sequel, skill: [sk, skillOf(h.crewSkill[1])] }, seed: Math.floor(Math.random() * 1e9) + 1
     };
   }

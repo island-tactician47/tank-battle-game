@@ -123,6 +123,40 @@ TK.campaign = (function () {
   const rides = c => (c.tank && tankOf(c.tank) || {}).id;
   const level = (c, id) => D.levelOf(c[xpKey(id || rides(c))] || 0);      // id を省くと、今乗っている車両の階位
 
+  // 階位が上限に届いた後の経験は、800 ごとに、乗った車両の改造の段に 0.5 ずつ足す（装填→火力→防御→機動の順）。
+  //  勲章で上げた段（g.mod）とは別の g.vet に置くので、リセットしても勲章にはならず、残る
+  const OVER_STEP = 800, VET_KEYS = ['reload', 'power', 'armor', 'speed'];
+  const overflow = (prev, next) => Math.max(0, next - Math.max(prev, D.xpOf(D.MAX_LEVEL)));      // 上限より前の分と、前の保存にたまっていた分は数えない
+  function vetStep(g) {
+    for (let i = 0; i < VET_KEYS.length; i++) {
+      const key = VET_KEYS[(g.vetN || 0) % VET_KEYS.length];
+      g.vetN = (g.vetN || 0) + 1;
+      if (key === 'speed' && ((g.mod || {}).speed || 0) >= TK.siege.maxOf('speed', g)) continue;
+      g.vet = Object.assign({}, g.vet, { [key]: ((g.vet || {})[key] || 0) + 0.5 });
+      return TK.byId[g.id].name + ' ' + TK.siege.UPGRADES[key].name + ' +0.5段';
+    }
+    return '';
+  }
+  // over を貯め（box[key]）、満ちた回数だけ pick() が返す車両に足す。戻り値は結果の画面の行
+  function bank(box, key, over, pick) {
+    const out = [];
+    box[key] = (box[key] || 0) + over;
+    while (box[key] >= OVER_STEP) {
+      const g = pick();
+      if (!g) break;      // 足す車両が無い時は、ためたままにする
+      box[key] -= OVER_STEP;
+      const text = vetStep(g);
+      if (text) out.push(text);
+    }
+    return out;
+  }
+  // 仲間の経験を足す。ridden: この戦いで乗った車両（貸し出しや差し替えの車両には足さない）
+  function gainXp(c, k, amount, ridden) {
+    const prev = c[k] || 0, g = c.tank && tankOf(c.tank);
+    c[k] = prev + amount;
+    return bank(c, 'ov', overflow(prev, c[k]), () => g && g.id === ridden ? g : null);
+  }
+
   // ---- 出撃: 戦闘の設定を作る。乗る車両のない仲間は留守番
   // 癖の強い車両（ミサイル・火炎・爆風）は AI に乗せない。前の保存で乗っている仲間は留守番
   const aiCanRide = id => { const t = TK.byId[id]; return !!t && !(t.atgm || t.msl || t.flameAlt || t.jet || t.fly); };
@@ -159,7 +193,7 @@ TK.campaign = (function () {
     const st = state(), stg = D.STAGES[i];
     return {
       mode: 'team', stage: stg.stage, difficulty: 'easy', tank: tankOf(st.player).id, size: 1 + team().length,
-      roster: { playerMod: tankOf(st.player).mod, playerCamo: tankOf(st.player).camo, allies: team().map(c => ({ id: tankOf(c.tank).id, mod: tankOf(c.tank).mod, camo: tankOf(c.tank).camo, crew: c.uid, level: level(c), skill: D.skill(level(c)) })), foes: stg.foes.map(id => TK.byId[id].fly ? HELIS[Math.floor(Math.random() * HELIS.length)] : id) },
+      roster: { playerMod: TK.siege.totalMod(tankOf(st.player)), playerCamo: tankOf(st.player).camo, allies: team().map(c => ({ id: tankOf(c.tank).id, mod: TK.siege.totalMod(tankOf(c.tank)), camo: tankOf(c.tank).camo, crew: c.uid, level: level(c), skill: D.skill(level(c)) })), foes: stg.foes.map(id => TK.byId[id].fly ? HELIS[Math.floor(Math.random() * HELIS.length)] : id) },
       mission: stg.mission, campaign: { stage: i }, seed: Math.floor(Math.random() * 1e9) + 1
     };
   }
@@ -186,15 +220,15 @@ TK.campaign = (function () {
     const crew = [];
     if (guest) for (const c of team()) {
       const k = xpKey(rides(c)), lv0 = level(c), gain = D.XP.battle + (win ? D.XP.win : 0);
-      c[k] = (c[k] || 0) + gain; c.battles++;
-      crew.push({ name: c.name, kills: 0, gain, lv0, lv: level(c), dead: false });
+      const vet = gainXp(c, k, gain, rides(c)); c.battles++;
+      crew.push({ name: c.name, kills: 0, gain, lv0, lv: level(c), dead: false, vet });
     }
     for (const t of guest ? [] : mine) {
       if (t.crew === 'player') continue;
       const c = st.crew.find(c => c.uid === t.crew); if (!c) continue;
       const k = xpKey(t.id), lv0 = level(c, t.id), gain = D.XP.battle + (t.kills || 0) * D.XP.kill + (t.dead ? 0 : D.XP.survive) + (win ? D.XP.win : 0);
-      c[k] = (c[k] || 0) + gain; c.kills += t.kills || 0; c.battles++;
-      crew.push({ name: c.name, kills: t.kills || 0, gain, lv0, lv: level(c, t.id), dead: t.dead });
+      const vet = gainXp(c, k, gain, t.id); c.kills += t.kills || 0; c.battles++;
+      crew.push({ name: c.name, kills: t.kills || 0, gain, lv0, lv: level(c, t.id), dead: t.dead, vet });
     }
     const me = mine.find(t => t.isPlayer);
     const rk1 = rankIndex(st.merit), joined = join(st);
@@ -203,5 +237,5 @@ TK.campaign = (function () {
     return { mastery, gift, joined, win, pay, base, dealt, myDealt: me ? me.dealt || 0 : 0, dmgPay, kills, myKills: me ? me.kills || 0 : 0, bonus, firstClear, crew, promoted: rk1 > rk0 ? D.RANKS[rk1].name : null, rank: D.RANKS[rk1].name, allClear: st.cleared >= D.STAGES.length };
   }
 
-  return { eight, fillEight, eightOwned, REWARD, claim, load, save, replace, reset, state, rank, nextRank, tankOf, holder, buy, sell, assign, level, team, aiCanRide, xpKey, rides, battleOpt, unlocked, finish, KEY };
+  return { eight, fillEight, eightOwned, REWARD, claim, load, save, replace, reset, state, rank, nextRank, tankOf, holder, buy, sell, assign, level, team, aiCanRide, gainXp, bank, overflow, xpKey, rides, battleOpt, unlocked, finish, KEY };
 })();

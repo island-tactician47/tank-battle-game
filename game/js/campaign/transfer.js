@@ -12,10 +12,10 @@ TK.transfer = (function () {
     const c = TK.campaign.state(), rec = TK.history.state().rec, at = uid => c.garage.findIndex(g => g.uid === uid);
     const d = {
       m: c.money, p: c.merit, c: c.cleared, g: c.garage.map(g => g.id), me: at(c.player),
-      w: c.crew.map(x => [+x.uid.slice(1), x.xp, x.tank ? at(x.tank) : -1, x.kills, x.battles, x.xp2 || 0]),
+      w: c.crew.map(x => [+x.uid.slice(1), x.xp, x.tank ? at(x.tank) : -1, x.kills, x.battles, x.xp2 || 0, x.ov || 0]),
       s: [c.stats.battles, c.stats.wins, c.stats.kills],
       mm: c.garage.map((g, i) => g.md ? i : -1).filter(i => i >= 0),      // 勲章で交換した車両の番号
-      ex: c.extra ? [0, 1, 2, 3].map(i => at(c.extra[i])) : [], fw: c.frontWon || {}, md: c.medals, cm: c.camos || [], gc: c.garage.map((g, i) => g.camo ? [i, g.camo] : null).filter(Boolean), ga: c.gauge, sw: c.siegeWon, fr: c.fronts || {}, fs: c.streak || {}, fx: c.fillXp || 0, cw: c.coopWins || 0, n42: 1, n44: 1, mo: c.garage.map((g, i) => [i].concat(Object.keys(TK.siege.UPGRADES).map(k => (g.mod && g.mod[k]) || 0))).filter(x => x.slice(1).some(v => v)),
+      ex: c.extra ? [0, 1, 2, 3].map(i => at(c.extra[i])) : [], fw: c.frontWon || {}, md: c.medals, cm: c.camos || [], gc: c.garage.map((g, i) => g.camo ? [i, g.camo] : null).filter(Boolean), ga: c.gauge, sw: c.siegeWon, fr: c.fronts || {}, fs: c.streak || {}, fx: c.fillXp || 0, cw: c.coopWins || 0, fo: c.fillOv || 0, ft: c.fillTurn || 0, vt: c.garage.map((g, i) => g.vet || g.vetN ? [i, g.vetN || 0].concat(Object.keys(TK.siege.UPGRADES).map(k => (g.vet && g.vet[k]) * 2 || 0)) : null).filter(Boolean), n42: 1, n44: 1, mo: c.garage.map((g, i) => [i].concat(Object.keys(TK.siege.UPGRADES).map(k => (g.mod && g.mod[k]) || 0))).filter(x => x.slice(1).some(v => v)),
       h: TK.HISTORY.filter(b => rec[b.id]).map(b => [b.id, rec[b.id].tries, rec[b.id].wins, rec[b.id].best]),
       // 史実モード: 選んだ自分の戦車（車庫の何番目か。無ければ -1）、勲章を受け取った面、全面クリアの車両を受け取ったか
       ht: at(TK.history.state().tank), hp: TK.HISTORY.filter(b => TK.history.state().paid[b.id]).map(b => b.id), hg: TK.history.state().gift ? 1 : 0, zk: TK.zukan.dump(), pf: TK.profile.dump(), ms: TK.mastery.dump(), rv: TK.rivals.dump()
@@ -40,9 +40,9 @@ TK.transfer = (function () {
       // 仲間はクリアした面の数で決まる
       const crew = D.CREW.map((m, k) => ({ uid: 'c' + (k + 1), name: m.name, xp: 0, tank: null, kills: 0, battles: 0, after: m.after })).filter(x => cleared >= x.after);
       for (const x of crew) delete x.after;
-      for (const [no, xp, tank, kills, battles, xp2] of list(d.w, D.CREW.length)) {
+      for (const [no, xp, tank, kills, battles, xp2, ov] of list(d.w, D.CREW.length)) {
         const x = crew.find(x => x.uid === 'c' + no); if (!x) bad();
-        x.xp = int(xp); x.kills = int(kills); x.battles = int(battles); if (xp2) x.xp2 = int(xp2);
+        x.xp = int(xp); x.kills = int(kills); x.battles = int(battles); if (xp2) x.xp2 = int(xp2); if (ov) x.ov = int(ov, 1e4);
         if (int(tank, n - 1, -1) >= 0) { if (taken.has(tank)) bad(); taken.add(tank); x.tank = garage[tank].uid; }
       }
       const [battles, wins, total] = list(d.s, 3);
@@ -56,6 +56,12 @@ TK.transfer = (function () {
       campaign.camos = list(d.cm || [], 99).filter(x => !gone(x)).map(x => TK.camo.get(x) ? x : bad());
       for (const [i, x] of list(d.gc || [], 999)) if (!gone(x)) garage[int(i, n - 1)].camo = TK.camo.get(x) ? x : bad();
       for (const [i, ...lv] of list(d.mo || [], 999)) garage[int(i, n - 1)].mod = Object.fromEntries(Object.keys(TK.siege.UPGRADES).map((k, j) => [k, int(lv[j] || 0, TK.siege.LEVEL_LIMIT)]));
+      campaign.fillOv = int(d.fo || 0, 1e4); campaign.fillTurn = int(d.ft || 0);
+      for (const [i, turn, ...half] of list(d.vt || [], 999)) {      // 熟練の上乗せは、0.5 段を単位に整数で持つ
+        const g = garage[int(i, n - 1)], vet = {};
+        Object.keys(TK.siege.UPGRADES).forEach((k, j) => { const v = int(half[j] || 0, TK.siege.LEVEL_LIMIT); if (v) vet[k] = v / 2; });
+        g.vetN = int(turn); if (Object.keys(vet).length) g.vet = vet;
+      }
       if (TK.byId[garage[me].id] === undefined) bad();
       const rec = {};
       for (const [id, tries, won, best] of list(d.h, 99))

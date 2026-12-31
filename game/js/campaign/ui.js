@@ -250,7 +250,7 @@ TK.campaignUI = (function () {
     if (r.gift) L.unshift('★ 全クリア報酬: ' + TK.byId[K.REWARD].name + ' と ' + TK.byId.oi_k.name + ' を手に入れました（車庫に入っています）');
     if (r.promoted) L.push('★ ' + r.promoted + ' に昇進！');
     for (const n of r.joined || []) L.push('★ ' + n + ' が仲間に加わった（出撃画面で戦車を選べます）');
-    for (const c of r.crew) L.push(c.name + '　経験 +' + c.gain + (c.lv > c.lv0 ? '　★ Lv' + c.lv + ' に上がった' : '　Lv' + c.lv) + (c.dead ? '（撃破された）' : ''));
+    for (const c of r.crew) L.push(c.name + '　経験 +' + c.gain + (c.lv > c.lv0 ? '　★ Lv' + c.lv + ' に上がった' : '　Lv' + c.lv) + (c.dead ? '（撃破された）' : '') + (c.vet && c.vet.length ? '　★ ' + c.vet.join('、') : ''));
     if (r.firstClear && r.allClear) L.push('★ 全ステージ制覇！');
     else if (r.firstClear) L.push('次のステージが開きました');
     const NAME = { net: '通信プレイ', history: '史実モード', siege: '迎撃戦', sandbox: 'サンドボックス' };

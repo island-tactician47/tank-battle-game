@@ -14,9 +14,14 @@ TK.modes.botify = function (t) {
 
 TK.modes.vs = (function () {
   const LIMIT = 600;                        // 10分で決着がつかなければ、残った耐久の多いチームの勝ち
-  const KINDS = { 'vs-team': 'チーム戦', 'vs-royale': 'バトルロイヤル' };
+  const KINDS = { 'vs-team': 'チーム戦', 'vs-royale': 'バトルロイヤル', 'vs-zone': '8対8 陣取り戦', 'vs-beacon': '8対8 ビーコン戦', 'vs-core': '8対8 司令部戦', 'vs-dm': '8対8 デスマッチ' };
+  const FRONT = { 'vs-zone': 'zone', 'vs-beacon': 'beacon', 'vs-core': 'core', 'vs-dm': 'dm' };      // 8人戦のルールを、人どうしの2チームで
+  const PER = 8;
 
+  // 8対8: 部屋主と同じ色の人は南（0）、ほかは北（1）。戦いの計算は部屋主の端末がするので、部屋主は必ず 0
+  const sideOf = (p, players) => p.team === players[0].team ? 0 : 1;
   function check(setup, players) {
+    if (FRONT[setup.kind]) return [0, 1].some(s => players.filter(p => sideOf(p, players) === s).length > PER) ? '1チームは8人までです' : null;
     if (setup.kind === 'vs-royale') return !setup.fill && players.length < 2 ? 'AIで埋めないときは、2人以上いります' : null;
     if (!setup.fill && !(players.some(p => p.team === 0) && players.some(p => p.team === 1))) return 'AIで埋めないときは、両方のチームに1人ずつ以上いります';
     if (players.filter(p => p.team === 0).length > setup.size || players.filter(p => p.team === 1).length > setup.size) return '1チームの人数より多くの人が同じチームにいます';
@@ -24,7 +29,52 @@ TK.modes.vs = (function () {
   }
   // AI の車種: 同じチームの人の時代から（人がいなければホストの時代）
   function aiTank(era) { const l = TK.TANKS.filter(t => t.era === era && !t.proto && TK.campaign.aiCanRide(t.id)); return l[Math.floor(Math.random() * l.length)].id; }
+  // 8人戦の出撃の設定（協力と同じ形）を作る。足りない枠の AI は、両チームに同じ顔ぶれを配る。補正は掛けない（even）
+  function buildFront(setup, players) {
+    const mode = FRONT[setup.kind], era = TK.byId[players[0].tank].era, ai = Array.from({ length: PER }, () => aiTank(era)), seats = [];
+    const teams = [0, 1].map(side => {
+      const mine = players.filter(p => sideOf(p, players) === side);
+      return ai.map((id, i) => {
+        const p = mine[i];
+        if (!p) return { id, mod: null, camo: null };
+        seats.push({ peer: p.peer, name: p.name, side, i, camo: p.camo || null, mod: setup.mods ? p.mod || null : null });
+        return { id: p.tank, mod: setup.mods ? p.mod || null : null, camo: p.camo || null };
+      });
+    });
+    const maps = (mode === 'beacon' ? TK.BEACON_MAPS : mode === 'core' ? TK.CORE_MAPS : TK.ZONE_MAPS).filter(m => m.wide), map = maps[Math.floor(Math.random() * maps.length)].id;
+    const ids = teams[1].map(x => x.id);
+    return { mode: 'team', stage: map, difficulty: setup.difficulty, tank: teams[0][0].id, size: PER, mission: mode, seed: Math.floor(Math.random() * 1e9) + 1,
+      front: { mode, gauge: 400, map, lineup: { ids, name: '相手チーム' } }, pool: TK.front.POOL.concat(ids),
+      roster: { playerMod: teams[0][0].mod, playerCamo: teams[0][0].camo, foes: [], allies: teams[0].slice(1).map((x, i) => Object.assign({ crew: 'vs' + (i + 1), level: 1, skill: TK.CAMPAIGN.skill(1) }, x)) },
+      vsf: { seats }, even: true, smartAllies: true, smartFoes: true, net: { title: KINDS[setup.kind] } };
+  }
+  // 8対8: combat.start の直後に全員の端末で呼ぶ。人の席を決め、北のチームの端末では敵味方を裏返して見せる
+  function seatFront(B, opt) {
+    const me = opt.net.me, host = opt.net.role === 'host', M = TK.missions.current;
+    const lines = [0, 1].map(s => B.tanks.filter(t => t.team === s && !t.hq && !t.post));
+    let mine = null;
+    M.vsf = true;
+    for (const h of opt.vsf.seats) {
+      const t = lines[h.side][h.i];
+      if (!t) continue;
+      t.human = true; t.owner = h.peer; t.vsName = h.name; t.skill = null; t.smart = false; t.squad = false;
+      if (h.camo) t.camo = h.camo;
+      if (h.side === 1 && h.mod) { t.spec = B.modSpec(t.spec, h.mod); t.hp = t.spec.hp; if (t.spec.msl) t.mslLeft = t.spec.msl.n; }
+      t.home0 = { x: t.pos.x, z: t.pos.z, h: t.heading }; t.reloadMax = t.spec.reload; t.reload = 1;
+      if (h.peer === me) mine = t;
+      if (h.peer === me || host) t.ai = null;
+    }
+    if (!mine || host) return;
+    const north = mine.rt === 1 || mine.rt == null && mine.team === 1, views = B.tanks.slice();
+    for (const t of views) if (B.on.remove) B.on.remove(t);
+    for (const t of views) { t.isPlayer = false; if (north) { t.rt = t.team; t.team = 1 - t.team; if (t.core !== undefined) t.core = 1 - t.core; } }
+    mine.isPlayer = true; B.player = mine; mine.ai = null;
+    if (north) { B.flip = true; if (M.core) M.core.reverse(); if (M.goals) M.goals.reverse(); if (B.on.mission) B.on.mission(M); }
+    for (const t of views) if (B.on.spawn) B.on.spawn(t);
+  }
+
   function build(setup, players) {
+    if (FRONT[setup.kind]) return buildFront(setup, players);
     const host = TK.byId[players[0].tank], slots = [];
     const human = p => ({ tank: p.tank, team: p.team, owner: p.peer, name: p.name, camo: p.camo, mod: setup.mods ? p.mod : null });   // 勲章強化は、部屋主が「あり」にしたときだけ（AI の戦車には付かない）
     if (setup.kind === 'vs-royale') {
@@ -92,5 +142,5 @@ TK.modes.vs = (function () {
     const k = B.player ? B.player.kills || 0 : 0;
     return B.vsKind === 'vs-royale' ? '<b class="bad">残り ' + (mine + foes) + ' 両</b>　撃破 ' + k : '<b class="good">味方 ' + mine + '</b>　<b class="bad">敵 ' + foes + '</b>　撃破 ' + k;
   }
-  return { KINDS, check, build, start, judge, hud, LIMIT };
+  return { KINDS, FRONT, check, build, start, seatFront, judge, hud, LIMIT };
 })();
