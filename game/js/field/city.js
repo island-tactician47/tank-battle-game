@@ -143,6 +143,7 @@ TK.city = (function () {
     const walkTex = T.sidewalk();
     const walkMat = new THREE.MeshStandardMaterial({ map: walkTex, color: 0x83807a, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
     const G = TK.fieldGround, batch = new Map();                  // 道路と歩道は材質ごとに1つの形にまとめる
+    G.grounded(roadMat); G.grounded(walkMat);
     const flats = (m, g) => { if (!batch.has(m)) batch.set(m, []); batch.get(m).push({ g }); };
     const put = (m, mesh) => flats(m, mesh.geometry);
     // 歩道: 街区のまわりに幅3.5mの帯（内側は土のまま）
@@ -167,7 +168,7 @@ TK.city = (function () {
     for (const r of data.roads) put(roadMat, strip(r, height, 0.1, 4, roadMat));
     // 交差点は専用の模様: 中は線なし、手前の4方向に横断歩道
     const plate = (map, units) => new THREE.MeshStandardMaterial({ map, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: units, polygonOffsetUnits: units });
-    const crossMat = plate(T.crossing(), -4), zebraMat = plate(T.zebra(), -5), CW = 3;
+    const crossMat = G.grounded(plate(T.crossing(), -4)), zebraMat = G.grounded(plate(T.zebra(), -5)), CW = 3;
     for (const a of data.roads.filter(r => r.dir === 'z')) for (const b of data.roads.filter(r => r.dir === 'x')) {
       if (Math.abs(a.x - b.x) > b.hx || Math.abs(b.z - a.z) > a.hz) continue;
       put(crossMat, strip({ dir: 'z', x: a.x, z: b.z, hx: a.hx, hz: b.hz }, height, 0.13, null, crossMat));
@@ -183,7 +184,7 @@ TK.city = (function () {
     // 建物・小屋・塀・瓦礫は、1つにつき1つの形（描画1回）。壊せるように物ごとに分ける
     const mats = new Map();
     const mat = (key, make) => { if (!mats.has(key)) mats.set(key, make()); return mats.get(key); };
-    const std = (map, more) => new THREE.MeshStandardMaterial(Object.assign({ vertexColors: true, map, roughness: 0.95 }, more));
+    const std = (map, more) => G.shaded(new THREE.MeshStandardMaterial(Object.assign({ vertexColors: true, map, roughness: 0.95 }, more)));
     const debris = mat('debris', () => new THREE.MeshStandardMaterial({ color: lin(0x77726a), roughness: 1, flatShading: true }));   // 壊れたあとの破片（wreck）
     const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1);
     const at = (x, y, z, rx, ry, rz) => M4.clone().compose(P.set(x, y, z), Q.setFromEuler(E.set(rx || 0, ry || 0, rz || 0)), S);
@@ -203,7 +204,7 @@ TK.city = (function () {
           const w = Math.abs(nr.getX(i)) > 0.5 ? D2 : W2;
           if (Math.abs(nr.getY(i)) > 0.5) uv.setXY(i, 0.02, 0.985); else uv.setXY(i, uv.getX(i) * Math.max(1, Math.round(w / 3.4)), uv.getY(i) * Math.max(1, Math.round(o.h / 3.2)));
         }
-        parts.push({ g: bg, c: wall });
+        parts.push({ g: bg, c: wall, eave: o.ruin ? undefined : hh });
         plain(box(W2 - 0.2, 0.06, D2 - 0.2), 0x55534e, 0, hh + 0.02, 0);
         plain(box(W2 + 0.3, 1.1, D2 + 0.3), 0x6c675e, 0, -hh + 0.95, 0);                    // 腰の石積み
         const floors = Math.max(1, Math.round(o.h / 3.2)), step = o.h / floors;
@@ -260,11 +261,12 @@ TK.city = (function () {
           plain(box(W2 * 0.5, 0.16, 0.16), 0x55585a, -o.hx * 0.1, hh + 0.14, -o.hz * 0.62);
           plain(box(0.07, 2.4, 0.07), 0x44443f, o.hx * 0.62, hh + 1.2, o.hz * 0.6); plain(box(0.9, 0.05, 0.05), 0x44443f, o.hx * 0.62, hh + 2.2, o.hz * 0.6); plain(box(0.6, 0.05, 0.05), 0x44443f, o.hx * 0.62, hh + 1.8, o.hz * 0.6);
         }
+        for (const q of parts) q.ao = [-hh + 1, 2.2];                  // 根元の暗がり
         m = new THREE.Mesh(G.merge(parts), mat('h_' + o.style, () => std(T.wall(o.style))));
         m.position.set(o.x, o.y + hh, o.z);
       } else if (o.kind === 'shack') {
         const plain = (g, c, x, y, z, rx, ry, rz) => parts.push({ g, c: over(c, PLANK), m: at(x, y, z, rx, ry, rz), uv: [0.02, 0.985] });
-        parts.push({ g: box(W2, o.h, D2), c: lin(o.c) });
+        parts.push({ g: box(W2, o.h, D2), c: lin(o.c), eave: hh });
         const roof = new THREE.CylinderGeometry(0.01, 1, 1, 4, 1).rotateY(Math.PI / 4).scale(W2 * 0.78, 1.8, D2 * 0.78).translate(0, hh + 0.9, 0);
         parts.push({ g: roof, c: over(0x6a4a38, PLANK), flat: true, uv: [0.02, 0.985] });
         plain(box(W2 * 1.1, 0.12, D2 * 1.1), 0x3e2e22, 0, hh + 0.02, 0);                                      // 軒
@@ -272,6 +274,7 @@ TK.city = (function () {
         plain(box(W2 + 0.16, 0.5, D2 + 0.16), 0x6a655c, 0, -hh + 0.4, 0);
         plain(box(1.1, 2.1, 0.1), 0x34261a, o.hx * 0.4, -hh + 1.5, o.hz + 0.06);
         plain(box(0.45, 1.3, 0.45), 0x6e4a3a, -o.hx * 0.35, hh + 1.3, -o.hz * 0.2);                          // 煙突
+        for (const q of parts) q.ao = [-hh + 0.3, 1.2];
         m = new THREE.Mesh(G.merge(parts), mat('shack', () => std(T.planks(), { roughness: 0.9 })));
         m.position.set(o.x, o.y + hh, o.z);
       } else if (o.kind === 'wall') {
@@ -287,6 +290,7 @@ TK.city = (function () {
         for (let t = -L / 2 + 2.6; t < L / 2 - 1.6; t += 2.6) strip2(t, -0.14, 0.3, o.h - 0.28, 0.26, 0.92);      // 控え柱
         for (let t = -L / 2 + 1.3, i = 0; t < L / 2 - 1; t += 1.3, i++) strip2(t, -hh + 0.55, 0.14, 0.1, 0.02, 0.28);      // 水抜き穴
         for (let i = 0; i < 3; i++) strip2((H(o, i + 60) - 0.5) * (L - 1.4), (H(o, i + 70) - 0.5) * o.h * 0.5, 0.2 + H(o, i + 80) * 0.5, 0.12 + H(o, i + 90) * 0.3, 0.015, 0.6);      // 欠け
+        for (const q of parts) q.ao = [-hh + 0.3, 0.9];
         m = new THREE.Mesh(G.merge(parts), mat('wall', () => std(T.concrete())));
         m.position.set(o.x, o.y + hh, o.z);
       } else if (o.kind === 'rubble') {

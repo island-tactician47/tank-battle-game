@@ -87,7 +87,7 @@ TK.squad = (function () {
       if (vis && has('finish') && o.hp <= api.expect(t.spec, o.spec, 'hull', S.faceTo(o, t)).dmg) sc *= 0.45;
       if (has('threat') && (o.spec.arty || (o.ai && (o.ai.target === t || o.ai.target === lead) && (S.canPen(o, t, 'front') || lead.spec && S.canPen(o, lead, 'front'))))) sc *= 0.7;
       if (o.spec.fly && !t.spec.rapid) sc *= 2.2;                  // 戦車は地上の敵を先に狙う
-      if (B.mission && B.mission.kind === 'hold' && Math.hypot(o.pos.x, o.pos.z) < B.mission.zone.r + 25) sc *= 0.35;   // 防衛線: 拠点に入ってくる敵を先に
+      if (B.mission && B.mission.kind === 'hold' && B.mission.hqPos && Math.hypot(o.pos.x - B.mission.hqPos.x, o.pos.z - B.mission.hqPos.z) < 90) sc *= 0.35;   // 防衛線: 司令部に迫る敵を先に
       if (o === t.focus) sc *= o.core === undefined ? 0.4 : 0.15;
       if (o.core !== undefined && o !== t.focus) sc *= 3;
       sc *= 0.9 + rand() * 0.2;

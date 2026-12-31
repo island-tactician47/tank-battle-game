@@ -91,7 +91,7 @@ TK.cityMaps = (function () {
       const a = g.attributes.position, uv = g.attributes.uv;
       for (let i = 0; i < a.count; i++) { const x = a.getX(i) + p.x, z = a.getZ(i) + p.z; a.setXYZ(i, x, height(x, z) + 0.05, z); uv.setXY(i, x / 4, z / 4); }
       g.computeVertexNormals();
-      const m = new THREE.Mesh(g, mat('pave' + p.c, () => new THREE.MeshStandardMaterial({ map: p.green ? null : p.asphalt ? T.road() : walk, color: lin(p.c), roughness: 1, polygonOffset: true, polygonOffsetFactor: p.green ? -3 : -1, polygonOffsetUnits: p.green ? -3 : -1 })));
+      const m = new THREE.Mesh(g, mat('pave' + p.c, () => TK.fieldGround.grounded(new THREE.MeshStandardMaterial({ map: p.green ? null : p.asphalt ? T.road() : walk, color: lin(p.c), roughness: 1, polygonOffset: true, polygonOffsetFactor: p.green ? -3 : -1, polygonOffsetUnits: p.green ? -3 : -1 }))));
       m.receiveShadow = true; group.add(m);
     }
     const concrete = mat('conc', () => new THREE.MeshStandardMaterial({ color: lin(0x8c8a85), roughness: 0.95 }));
@@ -117,7 +117,7 @@ TK.cityMaps = (function () {
       g2.fillStyle = '#4c4b48'; g2.fillRect(0, 0, 256, 256);
       for (let i = 0; i < 5000; i++) { const k = 55 + Math.random() * 60; g2.fillStyle = 'rgba(' + k + ',' + k + ',' + (k - 4) + ',0.45)'; g2.fillRect(Math.random() * 256, Math.random() * 256, 1.5, 1.5); }
       const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding;
-      const asphalt = new THREE.MeshStandardMaterial({ map: t, color: lin(0xb8b8b8), roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+      const asphalt = TK.fieldGround.grounded(new THREE.MeshStandardMaterial({ map: t, color: lin(0xb8b8b8), roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
       for (const [v, ix] of ex.surf) {
         const pos = new Float32Array(v.length / 2 * 3), uv = new Float32Array(v.length);
         for (let i = 0; i < v.length / 2; i++) { const x = v[2 * i], z = v[2 * i + 1]; pos.set([x, height(x, z) + 0.12, z], i * 3); uv[2 * i] = x / 8; uv[2 * i + 1] = z / 8; }

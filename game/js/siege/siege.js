@@ -280,8 +280,8 @@ TK.siege = (function () {
   const HOLD_PAR = 5;                              // この波数を耐えるとゲージは変わらない。超えた分だけ上がる
   function frontFinish(B, info, guest) {
     const st = K.state(), M = B.mission, hold = info.front === 'hold', before = front(info.front), level = info.gauge, win = B.state === 'win';
-    const zone = TK.front.duel(info.front), waves = hold ? Math.max(0, M.wave - 1) : 0, done = hold || zone ? 0 : M.done || 0;
-    const mine = B.tanks.filter(t => t.team === 0 && t.core === undefined), kills = mine.reduce((n, t) => n + (t.kills || 0), 0), dealt = mine.reduce((n, t) => n + (t.dealt || 0), 0);
+    const zone = TK.front.duel(info.front), waves = hold ? Math.max(0, win ? M.wave : M.wave - 1) : 0, done = hold || zone ? 0 : M.done || 0;
+    const mine = B.tanks.filter(t => t.team === 0 && t.core === undefined && !t.hq && !t.post), kills = mine.reduce((n, t) => n + (t.kills || 0), 0), dealt = mine.reduce((n, t) => n + (t.dealt || 0), 0);
     // 功績値（front.js）: デスマッチ以外は、撃破以外の働きも勲章になる。隊の分は与ダメージと同じに数え、自分の分は上乗せ（20まで）
     const share = (dealt + mine.reduce((n, t) => n + (t.merit || 0), 0)) / Math.max(1, mine.length / 4);
     const me = B.player, fought = !!me && ((me.kills || 0) > 0 || (me.dealt || 0) > 0.2 || info.front !== 'hold' && (me.merit || 0) >= 1);      // 防衛線は拠点にいるだけで功績が付くので数えない      // 自分が戦っていなければ、勲章は出ない

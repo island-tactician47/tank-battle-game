@@ -26,7 +26,12 @@ TK.missionMini = (function () {
     if (A) for (const f of A.fields) if (f.known) { ring(g, X, Y, s, f.x, f.z, f.r, '#ff5540', true); label(g, X, Y, f.x, f.z, '地雷', '#ff5540', yaw); }
     const M = TK.missions && TK.missions.current;
     if (!M) return;
-    if ((M.kind === 'defend' || M.kind === 'hold') && M.zone) { ring(g, X, Y, s, M.zone.x, M.zone.z, M.zone.r, YELLOW, true); label(g, X, Y, M.zone.x, M.zone.z, '拠点', YELLOW, yaw, M.zone.r * s < 14 ? M.zone.r * s + 8 : 0); }
+    if (M.kind === 'hold' && M.hqPos) {                          // 防衛線: 守る司令部（青）と、今守っている線（青の線）
+      const p = M.hqPos, x = TK.world.WIDE;
+      ring(g, X, Y, s, p.x, p.z, 18, M.threat ? '#ff5540' : BLUE, true); label(g, X, Y, p.x, p.z, '司令部', BLUE, yaw, 18 * s < 14 ? 18 * s + 8 : 0);
+      if (M.lineZ !== undefined && M.lineZ > p.z + 60) { g.strokeStyle = BLUE; g.lineWidth = 1.5; g.beginPath(); g.moveTo(X(-x), Y(M.lineZ)); g.lineTo(X(x), Y(M.lineZ)); g.stroke(); }
+    }
+    if (M.kind === 'defend' && M.zone) { ring(g, X, Y, s, M.zone.x, M.zone.z, M.zone.r, YELLOW, true); label(g, X, Y, M.zone.x, M.zone.z, '拠点', YELLOW, yaw, M.zone.r * s < 14 ? M.zone.r * s + 8 : 0); }
     if ((M.kind === 'recon' || M.kind === 'capture') && M.points) M.points.forEach((p, i) => {
       const c = p.done ? GREEN : M.kind === 'recon' ? BLUE : YELLOW;
       ring(g, X, Y, s, p.x, p.z, p.r, c, !p.done);

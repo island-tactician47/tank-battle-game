@@ -314,7 +314,7 @@ TK.game = (function () {
   }
   let bannerT = 0, missionT = 0, nextTip = '';
   // 負けた理由（任務ごと）
-  const REASON = { wiped: '復活を使い切って、隊が全滅した', knockout: '敵が先に40両を撃破した（ノックアウト）', kills: '時間切れ。撃破数で負けた', core: '時間切れ。司令部に与えたダメージが少なかった', coreko: '味方の司令部の耐久を削り切られた（ノックアウト）', carried: '敵がビーコンを運び込んだ', depth: '時間切れ。敵より深く運べなかった', zones: '敵が地点の過半数を持ち続けた', points: '時間切れ。得点で負けた', overrun: '中央の拠点が占拠された', lives: '残機がなくなった（3回やられた）', idle: '自分の砲弾が1発も当たっていない', lead: '隊長車がやられ、隊は撤退した', captured: '拠点を奪われた', absent: '拠点を守り切れなかった（拠点にいた時間が足りない）', convoy: 'トラックを2台失った', engineers: '工兵のトラックを失い、橋を落とせなかった', breach: '陣地を突破された', late: '時間切れ', surrounded: '退路を断たれ、包囲された', net: 'ホストとの通信が切れた' };
+  const REASON = { wiped: '復活を使い切って、隊が全滅した', knockout: '敵が先に40両を撃破した（ノックアウト）', kills: '時間切れ。撃破数で負けた', core: '時間切れ。司令部に与えたダメージが少なかった', coreko: '味方の司令部の耐久を削り切られた（ノックアウト）', carried: '敵がビーコンを運び込んだ', depth: '時間切れ。敵より深く運べなかった', zones: '敵が地点の過半数を持ち続けた', points: '時間切れ。得点で負けた', overrun: '中央の拠点が占拠された', hq: '味方の司令部を壊された', lives: '残機がなくなった（3回やられた）', idle: '自分の砲弾が1発も当たっていない', lead: '隊長車がやられ、隊は撤退した', captured: '拠点を奪われた', absent: '拠点を守り切れなかった（拠点にいた時間が足りない）', convoy: 'トラックを2台失った', engineers: '工兵のトラックを失い、橋を落とせなかった', breach: '陣地を突破された', late: '時間切れ', surrounded: '退路を断たれ、包囲された', net: 'ホストとの通信が切れた' };
   function banner(text, sec) { $('banner').textContent = text; $('banner').classList.add('show'); bannerT = sec; }
 
   // ------------------------------------------------ 開始と終了
@@ -431,7 +431,7 @@ TK.game = (function () {
     profileEnd();
     const win = B.state === 'win';
     const held = B.mission && B.mission.kind === 'hold';
-    $('resTitle').textContent = held ? '防衛終了　第' + B.mission.wave + '波' : win ? '勝利' : '敗北';
+    $('resTitle').textContent = held ? (win ? '防衛成功　全' + B.mission.wave + '波を守り切った' : '防衛失敗　第' + B.mission.wave + '波') : win ? '勝利' : '敗北';
     $('resTitle').className = win ? 'good' : 'bad';
     $('resText').textContent = '撃破 ' + B.kills + ' 両　／　' + Math.floor(B.time / 60) + '分' + Math.floor(B.time % 60) + '秒' + (B.mode === 'solo' ? '　／　第' + B.wave + 'ウェーブ' : '');
     if (camp && !campDone && B.reason !== 'net') {                        // キャンペーン: 報酬・昇進・仲間の成長
@@ -470,7 +470,7 @@ TK.game = (function () {
     const hauler = M.beacon ? TK.front.carrier() : null;
     const cell = t => '<i class="' + (t.dead ? 'down' : '') + (t === hauler ? ' haul' : '') + (t.safeUntil > B.time && !t.dead ? ' safe' : '') + (t.isPlayer ? ' me' : '') + (t.human && !t.isPlayer && t.team === 0 ? ' man' : '') + '" title="' + MARK_NAME[markOf(t)] + '">' + icon(markOf(t)) +
       (t.dead ? '<b>' + (t.down > 0 ? Math.ceil(t.down) : '×') + '</b>' : '') + '</i>';
-    const side = n => B.tanks.filter(t => t.team === n && !t.hidden && t.core === undefined).sort((a, b) => a.nid - b.nid).map(cell).join('');
+    const side = n => B.tanks.filter(t => t.team === n && !t.hidden && t.core === undefined && !t.post && !(t.hq && t.team === 0)).sort((a, b) => a.nid - b.nid).map(cell).join('');
     let mid, right;
     if (M.kind === 'zone') { mid = '<span><em class="good">' + Math.floor(M.score[0]) + '</em>:<em class="bad">' + Math.floor(M.score[1]) + '</em></span>'; right = '<span class="foe">' + side(1) + '</span>'; }
     else if (M.kind === 'dm') { mid = '<span><em class="good">' + M.kills[0] + '</em>:<em class="bad">' + M.kills[1] + '</em></span>'; right = '<span class="foe">' + side(1) + '</span>'; }
@@ -569,7 +569,7 @@ TK.game = (function () {
         cam.yaw = Math.atan2(p.pos.x - spectate.pos.x, p.pos.z - spectate.pos.z); cam.pitch = -0.12;      // 相手の後ろから、撃たれた自分の方を向く
       }
     }
-    if (!watchable(spectate)) spectate = B.tanks.find(o => o.team === 0 && watchable(o)) || p;
+    if (!watchable(spectate)) spectate = B.tanks.find(o => o.team === 0 && !o.post && !o.hq && watchable(o)) || p;
     return spectate;
   }
   function jolt(dt) {      // placeCamera は1コマに2回（dt と 0）呼ばれる。消える速さは dt の2倍（前の 1/60 を2回と同じ）
@@ -599,7 +599,7 @@ TK.game = (function () {
       camera.position.set(top.x - Math.sin(top.yaw) * 45, y + 100, top.z - Math.cos(top.yaw) * 45);
       camera.lookAt(top.x, y, top.z);
       jolt(dt);
-      { const o = TK.weather.kind.off; sun.position.set(top.x + o[0], y + o[1], top.z + o[2]); } sun.target.position.set(top.x, y, top.z);
+      { const o = TK.weather.kind.off; sun.position.set(top.x + o[0], y + o[1], top.z + o[2]); } sun.target.position.set(top.x, y, top.z); TK.fieldGround.focus.value.set(top.x, top.z);
       return;
     }
     if (top) { cam.yaw = Math.atan2(top.x - t.pos.x, top.z - t.pos.z); cam.pitch = -0.1; lastTop = top; top = null; }     // 戻ったら、狙っていた方を向く
@@ -642,7 +642,7 @@ TK.game = (function () {
     }
     camera.lookAt(seen.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).add(camera.position));
     jolt(dt);
-    const o = TK.weather.kind.off; sun.position.set(sunAt.x + o[0], sunAt.y + o[1], sunAt.z + o[2]); sun.target.position.copy(sunAt);
+    const o = TK.weather.kind.off; sun.position.set(sunAt.x + o[0], sunAt.y + o[1], sunAt.z + o[2]); sun.target.position.copy(sunAt); TK.fieldGround.focus.value.set(sunAt.x, sunAt.z);
   }
 
   // 自分が自走砲のときの着弾点の輪（緑は撃てる、赤は砲が向くまで待つ）
@@ -1022,7 +1022,7 @@ TK.game = (function () {
     const k = Math.max(1, 1.5 / camera.aspect);
     camera.position.set(9 * k, y + 5.2 * k, 11 * k);
     camera.lookAt(0, y + 1.0, 0);
-    sun.position.set(60, y + 100, 35); sun.target.position.set(0, y, 0);
+    sun.position.set(60, y + 100, 35); sun.target.position.set(0, y, 0); TK.fieldGround.focus.value.set(0, 0);
   }
   function loop(now) {
     requestAnimationFrame(loop);

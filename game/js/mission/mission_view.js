@@ -10,7 +10,6 @@ TK.missionView = (function () {
     for (let i = 0; i < p.count; i++) p.setY(i, W.height(x + p.getX(i), z + p.getZ(i)) + lift);
     return geo;
   }
-  let holdMarks = null;
   function ring(x, z, r, color) {
     const mat = o => new THREE.MeshBasicMaterial({ color: lin(color), transparent: true, opacity: o, depthWrite: false, fog: false });
     const g = new THREE.Mesh(drape(new THREE.RingGeometry(r - 0.8, r, 96).rotateX(-Math.PI / 2), x, z, 0.35), mat(0.75));
@@ -33,7 +32,7 @@ TK.missionView = (function () {
     const W = TK.world, tex = TK.fieldTex.concrete();
     const mat = new THREE.MeshStandardMaterial({ color: lin(M.wallColor || 0x9a968a), map: tex, roughness: 1 }), cap = new THREE.MeshStandardMaterial({ color: lin(M.wallColor || 0x9a968a).multiplyScalar(0.7), map: tex, roughness: 1 });
     const dark = new THREE.MeshBasicMaterial({ color: 0x0c0b0a }), steel = new THREE.MeshStandardMaterial({ color: lin(0x4a4540), roughness: 0.8, metalness: 0.3 });
-    const front = new Map();                                           // 壁ごとに、攻め手（z が小さい側）の面
+    const front = new Map(), side = M.foeSide || -1;                   // 壁ごとに、攻め手の面（ふつうは z が小さい側。防衛線は大きい側: foeSide）
     for (const o of list) {
       const box = new THREE.BoxGeometry(o.hx * 2 - 0.15, o.h, o.hz * 2), uv = box.attributes.uv, n = box.attributes.normal, q = box.attributes.position;
       for (let i = 0; i < uv.count; i++) {                             // 模様が引き伸ばされないよう、面の大きさに合わせて繰り返す（約4m）
@@ -48,6 +47,7 @@ TK.missionView = (function () {
       for (let x = -o.hx + 4; x < o.hx - 2; x += 8) {                  // 銃眼（両面）
         for (const side of [-1, 1]) { const sl = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.35), dark); sl.position.set(o.x + x, o.y + o.h * 0.68, o.z + side * (o.hz + 0.02)); if (side < 0) sl.rotation.y = Math.PI; group.add(sl); }
       }
+      if (o.bare || M.kind === 'hold' && o.hz > o.hx) continue;        // 防衛線: 縦の壁と囲いの横・後ろには、障害物を並べない
       if (!front.has(o.z)) front.set(o.z, []);
       front.get(o.z).push(o);
     }
@@ -58,10 +58,10 @@ TK.missionView = (function () {
     for (const [z, segs] of front) {
       for (const o of segs) {
         for (let x = o.x - o.hx + 2.5; x < o.x + o.hx - 1.5; x += 5) {
-          const h = hedge.clone(), hz = z - o.hz - 5.5 - ((x * 7) % 3);
+          const h = hedge.clone(), hz = z + side * (o.hz + 5.5 + ((x * 7) % 3));
           h.position.set(x, W.height(x, hz), hz); h.rotation.y = x * 1.3; group.add(h);
         }
-        const pts = [], wz = z - o.hz - 9.5;
+        const pts = [], wz = z + side * (o.hz + 9.5);
         for (let x = o.x - o.hx + 1; x <= o.x + o.hx - 1; x += 1.4) pts.push(new THREE.Vector3(x, W.height(x, wz) + 0.45 + 0.35 * Math.abs(Math.sin(x * 2.3)), wz + 0.25 * Math.sin(x * 4.1)));
         group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), wire));
         const top = pts.map(v => v.clone().setY(v.y + 0.5)); group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(top), wire));
@@ -69,9 +69,9 @@ TK.missionView = (function () {
       }
     }
     // 攻め手側の野原に、砲撃でできた穴（地面に沿わせた焦げ跡）
-    const zs = [...front.keys()], z0 = Math.min(...zs), scar = new THREE.MeshBasicMaterial({ map: TK.fieldTex.scorch(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+    const zs = [...front.keys()], z0 = side > 0 ? Math.max(...zs) : Math.min(...zs), scar = new THREE.MeshBasicMaterial({ map: TK.fieldTex.scorch(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
     for (let i = 0; i < 70; i++) {
-      const x = Math.sin(i * 12.989) * W.HALF * 0.8, z = z0 - 20 - Math.abs(Math.sin(i * 78.233)) * 220, r = 2.5 + (i % 5) * 0.9;
+      const x = Math.sin(i * 12.989) * (M.kind === 'hold' ? W.WIDE : W.HALF) * 0.8, z = z0 + side * (20 + Math.abs(Math.sin(i * 78.233)) * 220), r = 2.5 + (i % 5) * 0.9;
       const g = drape(new THREE.PlaneGeometry(r * 2, r * 2, 4, 4).rotateX(-Math.PI / 2), x, z, 0.06);
       const m = new THREE.Mesh(g, scar); m.position.set(x, 0, z); m.renderOrder = 1; group.add(m);
     }
@@ -140,7 +140,7 @@ TK.missionView = (function () {
       return d;
     });
     if (M.kind === 'beacon') { M.goals.forEach((g, i) => { const c = i ? 0xff5540 : 0x49b6ff; ring(g.x, g.z, g.r, c); flag(g.x, g.z, c); }); mark = beaconMesh(); }
-    if (M.kind === 'hold') holdMarks = [0, M.back].map(z => { const n = group.children.length; ring(0, z, M.zone.r, 0xe8b53a); flags.push(flag(0, z, 0xe8b53a)); return group.children.slice(n); });
+    if (M.kind === 'hold' && M.hqPos) { const p = M.hqPos; ring(p.x, p.z, 18, 0x49b6ff); flag(p.x + 16, p.z, 0x49b6ff); }      // 防衛線: 守る司令部
     if (M.kind === 'withdraw') ring(M.exit.x, M.exit.z, M.exit.r, 0x6fe35a);
     if (M.kind === 'escort') {
       ring(TK.world.pathX(178), 178, 16, 0x6fe35a);                            // 到着地点
@@ -175,7 +175,6 @@ TK.missionView = (function () {
       for (const m of mark.userData.mat) m.color.copy(col);
     }
     if (M.kind === 'assault' && M.hqs) M.hqs.forEach((t, i) => { if (domes[i]) domes[i].visible = !t.dead && i >= M.done + 2; });
-    if (M.kind === 'hold' && holdMarks) holdMarks.forEach((list, i) => list.forEach(o => { o.visible = i === (M.done ? 1 : 0); }));
     if (M.kind === 'zone') M.points.forEach((p, i) => {
       if (!marks[i]) return;
       const tone = team => lin(team === 0 ? 0x49b6ff : team === 1 ? 0xff5540 : 0xdddddd), [line, fill, cloth] = marks[i];

@@ -142,7 +142,7 @@ TK.combat = (function () {
     t.turretOff = turretOff;
     emit('kill', t, from);
     // 通信の協力: 人の戦車は残機を使って復活する（残機は全員で共有。無い時にやられたら失敗）
-    if (B.endless && t.team === 0 && !B.versus && TK.front.noRevive()) { if (t.human) emit('objective', (t.vsName || t.spec.name) + ' がやられた　復活はもう残っていない'); }
+    if (B.endless && t.team === 0 && !B.versus && TK.front.noRevive(t)) { if (t.human) emit('objective', (t.vsName || t.spec.name) + ' がやられた　復活はもう残っていない'); }
     else if (B.endless && (t.team === 0 || B.versus && !t.hq)) { t.down = B.reviveSec || REVIVE_SEC; if (t.human) emit('objective', (t.vsName || t.spec.name) + ' がやられた　まもなく復活'); }
     else if (B.lives != null && t.human && t.team === 0) {
       if (B.lives > 0) { B.lives--; t.down = REVIVE_SEC; emit('objective', (t.vsName || t.spec.name) + ' がやられた　残機 ' + B.lives); }
@@ -162,7 +162,7 @@ TK.combat = (function () {
       const hits = t.burst || (t.burst = new Map());
       let e = hits.get(from);
       if (!e || B.time - e.at > 6) hits.set(from, e = { at: B.time, sum: 0 });
-      const d = Math.min(Math.round(dmg), Math.ceil(t.spec.hp / 2) - e.sum);
+      const d = Math.min(Math.round(dmg), Math.ceil(t.spec.hp * (t.burstCap || 0.5)) - e.sum);      // burstCap: 防衛線の味方の司令部は 1割（大物1両でもすぐには壊れない）
       if (d <= 0 || t.dead) return true;
       e.sum += d; credit(t, from, d); t.hp -= d; t.lastHitBy = from; t.lastHitAt = B.time;
       emit('hit', t, from, Object.assign({ face: 'top', part: 'hull' }, info, { kind: 'pen', dmg: d }));

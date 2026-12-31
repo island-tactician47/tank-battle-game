@@ -52,7 +52,7 @@ TK.fieldGround = (function () {
   }
 
   // 建物・岩・木の足元の陰を、戦場全体の1枚に描く
-  function mask(obstacles, trees, half) {
+  function mask(obstacles, trees, half, town) {
     const n = LOW() ? 512 : 1024, M = half * 1.3 + 4, k = n / (M * 2), [c, g] = canvas(n);
     g.fillStyle = '#fff'; g.fillRect(0, 0, n, n);
     const px = v => (v + M) * k;
@@ -63,14 +63,14 @@ TK.fieldGround = (function () {
     };
     for (const t of trees) blob(t.x, t.z, 2.3 * t.k, 2.3 * t.k, t.type === 2 ? 0.3 : 0.5);
     for (const o of obstacles) {
-      if (o.ghost || o.moveOnly) continue;
+      if (o.ghost || o.moveOnly || town && (o.kind === 'jet' || o.kind === 'heli')) continue;      // 舗装の上の機体に四角い染みを出さない
       if (o.kind === 'rock' || o.kind === 'rubble') { blob(o.x, o.z, o.hx * 1.55, o.hz * 1.55, 0.62); continue; }
-      const pad = o.kind === 'wall' ? 0.9 : 2.2;                     // 四角い物: ふちほど薄い枠を重ねる
+      const pad = o.kind === 'wall' ? town ? 1.6 : 0.9 : town ? Math.min(6, 1.5 + o.h * 0.4) : 2.2;      // 四角い物: ふちほど薄い枠を重ねる（市街は高い物ほど広く）
       g.fillStyle = 'rgba(0,0,0,0.11)';
       for (let i = 5; i >= 1; i--) { const e = pad * i / 5; g.fillRect(px(o.x - o.hx - e), px(o.z - o.hz - e), (o.hx + e) * 2 * k, (o.hz + e) * 2 * k); }
     }
     g.strokeStyle = '#fff'; g.lineWidth = 4; g.strokeRect(0, 0, n, n);      // ふちは必ず白（外へ引き伸ばされないように）
-    return { canvas: c, M, n, data: null, at(x, z) {
+    return { canvas: c, M, n, cast: town ? castShadows(obstacles, n, k, px) : null, data: null, at(x, z) {
       if (!this.data) this.data = g.getImageData(0, 0, n, n).data;
       const i = Math.floor(px(x)), j = Math.floor(px(z));
       return i < 0 || j < 0 || i >= n || j >= n ? 1 : this.data[(j * n + i) * 4] / 255;
@@ -105,15 +105,67 @@ TK.fieldGround = (function () {
     return m;
   }
 
+  // ---- 市街の建物の影: 本物の影はカメラの周りだけなので、遠くの分は太陽の反対側へ伸ばした形を地図に焼き込む
+  function castShadows(obstacles, n, k, px) {
+    const [c, g] = canvas(n), off = TK.weather.kind.off, dx = -off[0] / off[1], dz = -off[2] / off[1];
+    g.fillStyle = '#fff'; g.fillRect(0, 0, n, n);
+    g.fillStyle = '#000';
+    for (const o of obstacles) {
+      if (o.ghost || o.moveOnly || !/^(house|container|hangar|fuel|hesco|berm|tower)$/.test(o.kind)) continue;
+      const len = Math.min(30, o.h) * 0.9, sx = dx * len, sz = dz * len, x0 = o.x - o.hx, x1 = o.x + o.hx, z0 = o.z - o.hz, z1 = o.z + o.hz;
+      const pts = [];
+      for (const [x, z] of [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]) pts.push([x, z], [x + sx, z + sz]);
+      //  足元と、ずらした足元を包む形（凸包）
+      pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      const cross = (o2, a, b) => (a[0] - o2[0]) * (b[1] - o2[1]) - (a[1] - o2[1]) * (b[0] - o2[0]);
+      const half = list => { const h = []; for (const p of list) { while (h.length > 1 && cross(h[h.length - 2], h[h.length - 1], p) <= 0) h.pop(); h.push(p); } h.pop(); return h; };
+      const hull = half(pts).concat(half(pts.slice().reverse()));
+      g.beginPath(); hull.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](px(p[0]), px(p[1]))); g.closePath(); g.fill();
+    }
+    //  ふちのぼかしは、全部塗ってから1回だけかける（形ごとにかけると読み込みが延びる）
+    const [out, o2] = canvas(n);
+    o2.fillStyle = '#fff'; o2.fillRect(0, 0, n, n);
+    o2.filter = 'blur(1.5px)'; o2.drawImage(c, 0, 0); o2.filter = 'none';
+    o2.strokeStyle = '#fff'; o2.lineWidth = 4; o2.strokeRect(0, 0, n, n);
+    return out;
+  }
+
+  //  焼き込んだ影の中心（本物の影が届く範囲では重ねない）。game.js が太陽の向き先に合わせて動かす
+  const focus = { value: new THREE.Vector2() };
+  let under = null;                                                // いまの戦場の地面の暗がり（舗装の材質が共に使う）
+  const fade = { value: new THREE.Vector2(30, 42) };          // 本物の影から焼き込んだ影へ切り替える距離。太陽が低いと本物の影が遠くまで伸びる
+  const CAST = `if (gCastK > 0.0 && abs(vGw.x) < gM && abs(vGw.z) < gM) col *= 1.0 - (1.0 - texture2D(gCast, vec2(vGw.x + gM, gM - vGw.z) / (2.0 * gM)).r) * gCastK * smoothstep(gFade.x, gFade.y, distance(vGw.xz, gFocus));`;
+
+  //  舗装の板は地面の上に重なって暗がりを隠すので、同じ地図を読んで暗くする
+  function grounded(m) {
+    const u = under;
+    if (!u) return m;
+    m.onBeforeCompile = sh => {
+      Object.assign(sh.uniforms, u);
+      sh.vertexShader = 'varying vec3 vGw;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvGw = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      sh.fragmentShader = 'varying vec3 vGw;\nuniform sampler2D gMask, gCast;\nuniform float gM, gCastK;\nuniform vec2 gFocus, gFade;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+{
+  vec3 col = diffuseColor.rgb;
+  if (abs(vGw.x) < gM && abs(vGw.z) < gM) col *= texture2D(gMask, vec2(vGw.x + gM, gM - vGw.z) / (2.0 * gM)).r * 0.75 + 0.25;
+  ${CAST}
+  diffuseColor.rgb = col;
+}`);
+    };
+    return m;
+  }
+
   // 地面の材質。detail は field/textures.js の地面の模様（repeat 済み）
   function material(o) {
     const { stage, detail, half, shade, ph, path, outer, river, dune } = o, K = KIND[stage.ground] || KIND.grass, low = LOW();
     const maskTex = new THREE.CanvasTexture(shade.canvas), noiseTex = noise(), gritTex = grit();
     owned.push(maskTex, noiseTex, gritTex);
+    const castTex = shade.cast ? new THREE.CanvasTexture(shade.cast) : null;
+    if (castTex) owned.push(castTex);
     // 明るい地面（雪・砂。themes.js で色だけ変えた戦場も含む）の外周は、ふだんは岩肌の山。戦いによっては（dune）なだらかな雪山・砂山にする
     const lo = lin(stage.low), pale = 0.21 * lo.r + 0.72 * lo.g + 0.07 * lo.b > 0.28, calm = !!(dune && (stage.snowy || stage.ground === 'sand' || pale));
     const rain = TK.weather.now === 'rain';
     const u = {
+      gCast: { value: castTex || maskTex }, gFocus: focus, gFade: fade, gCastK: { value: castTex ? { clear: 0.42, dusk: 0.45, night: 0.14 }[TK.weather.now] || 0.12 : 0 },
       gMask: { value: maskTex }, gNoise: { value: noiseTex }, gGrit: { value: gritTex }, gM: { value: shade.M },
       gTint: { value: new THREE.Vector3(...K.tint) }, gBare: { value: lin(K.bare[0]) }, gBareK: { value: K.bare[1] * (stage.town ? 0.6 : 1) },
       gRock: { value: lin(stage.rock) }, gRockK: { value: K.rock }, gGritK: { value: K.grit },
@@ -126,6 +178,8 @@ TK.fieldGround = (function () {
       gMud: { value: stage.marsh || stage.bogs ? 1 : 0 }, gMudC: { value: lin(0x4a3b26) }, gWater: { value: -0.55 },   // 沼地の泥（gWater は world.js の水面）
       gCalm: { value: calm ? 1 : 0 }                       // 1 なら明暗と筋を抑えたなだらかな山
     };
+    fade.value.set(30, 42); if (TK.weather.now === 'dusk') fade.value.set(75, 100);
+    under = castTex ? { gMask: u.gMask, gCast: u.gCast, gM: u.gM, gCastK: u.gCastK, gFocus: u.gFocus, gFade: u.gFade } : null;
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, map: detail, roughness: 1 });
     m.userData.calm = calm;
     m.defines = low ? { TK_LOW: 1 } : {};
@@ -134,7 +188,7 @@ TK.fieldGround = (function () {
       Object.assign(sh.uniforms, u);
       const swap = (src, a, b) => { if (!src.includes(a)) console.warn('ground shader: ' + a); return src.replace(a, a + b); };
       sh.vertexShader = 'varying vec3 vGw;\nvarying vec3 vGn;\n' + swap(sh.vertexShader, '#include <begin_vertex>', '\nvGw = (modelMatrix * vec4(transformed, 1.0)).xyz; vGn = normal;');
-      sh.fragmentShader = 'varying vec3 vGw;\nvarying vec3 vGn;\nuniform sampler2D gMask, gNoise, gGrit;\nuniform float gM, gBareK, gRockK, gGritK, gPathK, gPh, gHalf, gCap, gWet, gOuter, gPud, gMud, gWater, gCalm;\nuniform vec3 gTint, gBare, gRock, gPath, gCliff, gVeg, gSky, gMudC;\nfloat tkWet = 0.0;\n'
+      sh.fragmentShader = 'varying vec3 vGw;\nvarying vec3 vGn;\nuniform sampler2D gMask, gCast, gNoise, gGrit;\nuniform float gCastK;\nuniform vec2 gFocus, gFade;\nuniform float gM, gBareK, gRockK, gGritK, gPathK, gPh, gHalf, gCap, gWet, gOuter, gPud, gMud, gWater, gCalm;\nuniform vec3 gTint, gBare, gRock, gPath, gCliff, gVeg, gSky, gMudC;\nfloat tkWet = 0.0;\n'
         + swap(sh.fragmentShader, '#include <color_fragment>', `
 {
   vec2 w = vGw.xz;
@@ -189,6 +243,7 @@ TK.fieldGround = (function () {
     col *= 1.0 + clamp(t0.g - h1, -0.25, 0.25) * 0.8 * near * (1.0 - bare);
   #endif
   if (abs(w.x) < gM && abs(w.y) < gM) col *= texture2D(gMask, vec2(w.x + gM, gM - w.y) / (2.0 * gM)).r * 0.85 + 0.15;
+  ${CAST}
   float out_ = smoothstep(gHalf + 3.0, gHalf + 28.0, max(abs(w.x), abs(w.y))) * gOuter;
   if (out_ > 0.0) {                                       // 外周の山: 横から貼った地層・崖の筋・斜面の植生
     vec3 n3 = normalize(vGn);
@@ -291,9 +346,20 @@ TK.fieldGround = (function () {
     fill(0, 0);
   }
 
+  // ---- 根元と軒下の暗がり（影の代わり。三角形も描画の回数も増やさない）
+  //  merge の list に ao: [根元の高さ, 暗くする幅] と eave: 軒の高さ を付けると、その値を頂点に持たせる。
+  //  値は高さの1次式なので、頂点が上下の端にしか無い大きな面でも正しく補間される。属性が無い形は暗くならない
+  function shaded(m) {
+    m.onBeforeCompile = sh => {
+      sh.vertexShader = 'attribute vec2 shade;\nvarying vec2 vShade;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvShade = shade;');
+      sh.fragmentShader = 'varying vec2 vShade;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n{ vec2 k = clamp(vShade, 0.0, 1.0); diffuseColor.rgb *= (1.0 - 0.55 * k.x * (0.4 + 0.6 * k.x)) * (1.0 - 0.55 * k.y); }');
+    };
+    return m;
+  }
+
   // 形をまとめて1つにする（描画の回数を減らす）。list: [{ g, c(色), m(置き方), flat(面ごとの法線), uv([u,v] に固定) }]
   function merge(list) {
-    const pos = [], nor = [], uv = [], col = [];
+    const pos = [], nor = [], uv = [], col = [], shade = [], dark = list.some(q => q.ao || q.eave !== undefined);
     for (const it of list) {
       let g = it.g.index ? it.g.toNonIndexed() : it.g.clone();
       if (it.m) g.applyMatrix4(it.m);
@@ -303,16 +369,18 @@ TK.fieldGround = (function () {
         pos.push(p.getX(i), p.getY(i), p.getZ(i)); nor.push(n.getX(i), n.getY(i), n.getZ(i));
         uv.push(it.uv ? it.uv[0] : t ? t.getX(i) : 0, it.uv ? it.uv[1] : t ? t.getY(i) : 0);
         col.push(c ? c.r : 1, c ? c.g : 1, c ? c.b : 1);
+        if (dark) shade.push(it.ao && n.getY(i) < 0.7 ? 1 - (p.getY(i) - it.ao[0]) / it.ao[1] : 0, it.eave !== undefined && n.getY(i) < 0.7 ? 1 - (it.eave - p.getY(i)) / 1 : 0);      // 上を向いた面は暗くしない
       }
       g.dispose(); it.g.dispose();
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    if (dark) g.setAttribute('shade', new THREE.Float32BufferAttribute(shade, 2));
     return g;
   }
 
   function dispose() { for (const t of owned) t.dispose(); owned = []; }
 
-  return { mask, material, near, merge, dispose, hash, haze, noise };
+  return { mask, material, near, merge, shaded, grounded, focus, dispose, hash, haze, noise };
 })();

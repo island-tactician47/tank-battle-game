@@ -346,7 +346,7 @@ TK.world = (function () {
     const detail = TK.fieldTex.ground(stage.ground || 'grass');
     detail.repeat.set(size / 8, size / 8);                                         // 地面の細かい模様（約8m四方を繰り返す）
     // 色むら・斜面の岩肌・道の轍・足元の陰と、近くの草や小石は field/ground.js
-    const shade = TK.fieldGround.mask(obstacles, trees, HALF);
+    const shade = TK.fieldGround.mask(obstacles, trees, HALF, !!city);         // city: 市街・基地など舗装のある戦場（大橋や8対8の市街も）
     // 史実の地図は本物の地形に合わせる: 平らな戦場に山を足さない。実際に丘のある所だけ、低くなだらかな稜線。林は足さない
     const hist = hm(), hills = !hist || ['golan', 'golan6', 'seq_korea', 'seq_okinawa', 'stavelot'].some(k => TK.STAGES[k] === stage);
     const gmat = TK.fieldGround.material({ stage, detail, half: HALF, shade, ph: ph[0], path: !!stage.paths && !hist, outer: hills, river: !!(stage.river || hist),

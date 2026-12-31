@@ -107,7 +107,7 @@ TK.sites = (function () {
         turn(out, box('rubble', s * 124 + wob(), -50, 3.5, 3, 2));
         turn(out, box('house', s * 172, -70 + wob(), 9, 11, 7, { style: 'brick', c: 0xc6beb6 }));
       }
-      turn(out, box('hesco', 8, -104, 6, 1.4, 2.3)); turn(out, box('hesco', -8, -54, 5, 1.4, 2.3));      // 道の真ん中の遮蔽
+      turn(out, box('hesco', 8, -104, 6, 1.4, 2.3)); turn(out, box('hesco', -20, -54, 5, 1.4, 2.3));      // 道の真ん中と脇の遮蔽（脇の方は道に置くと裏で車両が詰まる）
       turn(out, box('barricade', -7, -8, 3.6, 1.1, 2));        // 橋の上の遮蔽
       for (const s of [-1, 1]) out.push(box('rail', s * 16.6, 0, 0.3, 30, 1));
       smallBridges(out, 140);
@@ -205,7 +205,8 @@ TK.sites = (function () {
     const parts = [], flats = [], M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1);
     const at = (x, y, z, rx, ry, rz) => M4.clone().compose(P.set(x, y, z), Q.setFromEuler(E.set(rx || 0, ry || 0, rz || 0)), S);
     let made = 'conc';                                             // いま組んでいる物の素材
-    const add = (g, c, x, y, z, rx, ry, rz) => parts.push({ g, k: made, c: lin(c), m: at(x, y, z, rx, ry, rz) });
+    let foot = null;                                               // いま組んでいる物の根元の暗がり [高さ, 幅]
+    const add = (g, c, x, y, z, rx, ry, rz) => parts.push({ g, k: made, c: lin(c), m: at(x, y, z, rx, ry, rz), ao: foot });
     const cube = (w, h, d, c, x, y, z, rx, ry, rz) => add(new THREE.BoxGeometry(w, h, d), c, x, y, z, rx, ry, rz);
     // 2点を結ぶ梁・索
     const Z = new THREE.Vector3(0, 0, 1);
@@ -239,6 +240,8 @@ TK.sites = (function () {
     for (const o of data.obstacles) {
       const { x, z, hx, hz, h } = o, y = o.y, W = hx * 2, D = hz * 2;
       made = MADE[o.kind] || 'conc';
+      //  低い物（土のう・蛇籠）は幅を狭くする。機体の脚とクレーン、下へ長い橋の部品は暗くしない
+      foot = /^(jet|heli|crane|rail|rail2|pylon)$/.test(o.kind) ? null : [y + 0.4, o.kind === 'hangar' ? 2.5 : Math.min(1.2, h * 0.5)];
       if (o.kind === 'hangar') { flat(x, z, W + 12, D + 8, 0x66645e, 0.045, 'slab'); }      // 格納庫のまわりの舗装
       if (o.kind === 'hangar') {                                     // かまぼこ屋根の格納庫。東西の端に大きな扉
         const wall = h * 0.55, rise = h - wall;
@@ -427,7 +430,7 @@ TK.sites = (function () {
         for (const s of [-1, 1]) glow(0xffb020, x + s * (hx - 0.3), gy + 2.35, z, 0.22);
       }
     }
-    made = 'conc';
+    made = 'conc'; foot = null;
     const yard = [];
     if (data.shore !== undefined) {                                  // 岸壁の縁と、荷を繋ぐ杭。荷役場は舗装する
       const Q = TK.world.HALF + 10, west = -(TK.world.WIDE || TK.world.HALF);
@@ -439,19 +442,19 @@ TK.sites = (function () {
     }
     //  素材ごとに1つの形にまとめる
     const wet = TK.weather.now === 'rain';                            // 雨の舗装は濡れて照り返す（水たまりは舗装に隠れる）
-    const batches = (list, table, more, shadow) => {
+    const batches = (list, table, more, shadow, dress) => {
       for (const kind in table) {
         const own = list.filter(q => q.k === kind); if (!own.length) continue;
         const [map, tile, gain] = table[kind];
         for (const q of own) q.c = q.c.clone().multiplyScalar(gain);
-        const m = new THREE.Mesh(worldUV(G.merge(own), tile), new THREE.MeshStandardMaterial(Object.assign({ vertexColors: true, map: map === 'concrete' ? TK.fieldTex.concrete() : TK.fieldTex.surface(map) }, more)));
+        const m = new THREE.Mesh(worldUV(G.merge(own), tile), dress(new THREE.MeshStandardMaterial(Object.assign({ vertexColors: true, map: map === 'concrete' ? TK.fieldTex.concrete() : TK.fieldTex.surface(map) }, more))));
         m.receiveShadow = true; m.castShadow = shadow; group.add(m);
       }
     };
     const paved = k => ({ roughness: wet ? 0.38 : 0.95, metalness: wet ? 0.12 : 0, polygonOffset: true, polygonOffsetFactor: k, polygonOffsetUnits: k });
-    batches(yard, PAVE, paved(-1), false);
-    batches(flats, PAVE, paved(-3), false);
-    batches(parts, SOLID, { roughness: 0.9 }, true);
+    batches(yard, PAVE, paved(-1), false, G.grounded);
+    batches(flats, PAVE, paved(-3), false, G.grounded);
+    batches(parts, SOLID, { roughness: 0.9 }, true, G.shaded);
     if (glows.length) { const m = new THREE.Mesh(G.merge(glows), new THREE.MeshBasicMaterial({ vertexColors: true })); group.add(m); }
     return debris;
   }

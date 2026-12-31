@@ -200,9 +200,9 @@ TK.tactics = (function () {
       return (want.length ? want : M.points).slice().sort((a, b) => near(foes, a, 60) - near(foes, b, 60) + (near(men, a, 90) - near(men, b, 90)) * 2 + (rand() - 0.5));
     }
     if (M.kind === 'hold') {
-      if (team) return [{ x: 0, z: 0 }];
-      // 味方は拠点の外周で、敵の多い側へ寄る
-      return [{ x: 0, z: 18 }, { x: 18, z: 0 }, { x: -18, z: 0 }, { x: 0, z: -18 }].sort((a, b) => near(foes, { x: b.x * 6, z: b.z * 6 }, 120) - near(foes, { x: a.x * 6, z: a.z * 6 }, 120));
+      if (team) return [M.hqPos];                                   // 敵は味方の司令部を目指す
+      // 味方は守っている防衛線の門の内側で、敵の多い門へ寄る
+      return M.guard.slice().sort((a, b) => near(foes, { x: b.x, z: b.z + 60 }, 120) - near(foes, { x: a.x, z: a.z + 60 }, 120));
     }
     const hq = M.hqs.filter(h => !h.dead);
     if (!hq.length) return [home(team)];
@@ -272,14 +272,14 @@ TK.tactics = (function () {
     const guard = S.team ? [] : mine.filter(t => orderOf(t) === 'hold');
     if (guard.length) {
       const own = M.kind === 'zone' ? M.points.filter(p => p.owner === S.team) : [];
-      const at = own.length ? own : M.kind === 'zone' ? [home(S.team)] : [{ x: 0, z: 0 }];
+      const at = own.length ? own : M.kind === 'zone' ? [home(S.team)] : M.kind === 'hold' ? M.guard : [{ x: 0, z: 0 }];
       guard.forEach((t, i) => { t.tac = spread(at[i % at.length], i, M.kind === 'zone' ? 16 : 20); });
     }
     const free = mine.filter(t => !guard.includes(t));
     const arty = free.filter(t => t.spec.arty), rest = free.filter(t => !t.spec.arty).sort((x, y) => y.spec.speed - x.spec.speed);
     // 自走砲に乗る人への護衛はつけない
     for (const t of mine) t.focus = S.focus;
-    arty.forEach((t, i) => { t.tac = spread(inZone ? { x: 0, z: -20 } : stage(S, a, 150), i, inZone ? 12 : 24); });
+    arty.forEach((t, i) => { t.tac = spread(inZone ? { x: M.anchor.x, z: M.anchor.z } : stage(S, a, 150), i, inZone ? 12 : 24); });
     rest.forEach((t, i) => {
       let p = a, r = 14;
       if (S.play === 'split') p = i % 2 ? b : a;
@@ -495,7 +495,7 @@ TK.tactics = (function () {
   }
   // 傷ついた車両は、近くの元気な味方の後ろへ下がる（味方と、ゲージ300以上の敵）
   function rotate(S) {
-    if (S.team && S.g < 300 && !S.p || M.kind === 'hold' && !S.team && M.capture > 0.15) return;      // 占拠されかけたら下がらない
+    if (S.team && S.g < 300 && !S.p || M.kind === 'hold' && !S.team && M.threat > 0) return;      // 司令部に敵が迫ったら下がらない
     const mine = members(S), back = S.team ? 1 : -1;
     for (const t of mine) {
       if (t.haul || t.guarding || t.spec.arty || !low(S, t) || !S.team && orderOf(t) !== 'auto' && orderOf(t)) continue;
@@ -504,30 +504,30 @@ TK.tactics = (function () {
     }
   }
 
-  // 防衛線: 自爆兵器を先に撃つ。占拠され始めたら中央へ戻る。敵は四方の門へ分かれて入る
+  // 防衛線: 自爆兵器を先に撃つ。司令部に敵が迫ったら司令部へ戻る。敵は守っている防衛線の門へ分かれて入る
   function holdExtra(S) {
-    const mine = members(S);
+    const mine = members(S), gates = M.foeGates, n = gates.length, past = t => t.pos.z < M.lineZ + 6;      // past: もう線の内側にいる
     if (!S.team) {
-      const bombs = B.tanks.filter(o => o.team === 1 && !o.dead && o.spec.boomer);
+      const bombs = B.tanks.filter(o => o.team === 1 && !o.dead && o.spec.boomer), hq = M.hqPos;
       mine.forEach((t, i) => {
         let b = null; for (const o of bombs) if (flat(o.pos, t.pos) < 100 && (!b || flat(o.pos, t.pos) < flat(b.pos, t.pos))) b = o;
         if (b) t.focus = b;
-        if (M.capture > 0.15 && orderOf(t) !== 'follow') t.tac = spread({ x: 0, z: 0 }, i, 17);
+        if (M.threat && (M.threat >= 3 || i % 2 === 0) && orderOf(t) !== 'follow') t.tac = spread({ x: hq.x, z: hq.z + 24 }, i, 18);      // 1〜2両なら半分、3両以上なら全員で戻る
       });
     } else if (S.play === 'fake' || S.play === 'backdoor') {
-      const gates = [[0, 95], [95, 0], [0, -95], [-95, 0]], age = B.time - S.since, k = Math.floor(S.since / 7) % 4;
+      const age = B.time - S.since, k = Math.floor(S.since / 7) % n;
       mine.forEach((t, i) => {
-        if (t.spec.arty || Math.max(Math.abs(t.pos.x), Math.abs(t.pos.z)) < 70) return;
+        if (t.spec.arty || past(t)) return;
         let g;
-        if (S.play === 'fake') g = i < 2 ? gates[k] : age < 18 ? gates[(k + 2) % 4].map(v => v * 1.6) : gates[(k + 2) % 4];      // 2両が騒いで、本隊は反対の門
-        else g = t.spec.wheels || t.spec.speed > 15 ? gates[2] : gates[k];                                                   // 速い車両は裏の門
+        if (S.play === 'fake') { const o = gates[(k + 1) % n]; g = i < 2 ? gates[k] : age < 18 ? [o[0], o[1] + 40] : o; }      // 2両が騒いで、本隊は別の門
+        else g = t.spec.wheels || t.spec.speed > 15 ? gates[n - 1] : gates[k];                                                // 速い車両は端の門
         if (Math.hypot(t.pos.x - g[0], t.pos.z - g[1]) > 30) t.tac = { x: g[0], z: g[1] };
       });
     } else if (S.g >= 100 && (S.play === 'split' || S.play === 'pincer' || S.play === 'barrage')) {
-      const gates = [[0, 95], [95, 0], [0, -95], [-95, 0]], wait = S.play === 'barrage' && B.time - S.since < 14;
+      const wait = S.play === 'barrage' && B.time - S.since < 14;
       mine.forEach((t, i) => {
-        if (t.spec.arty || Math.max(Math.abs(t.pos.x), Math.abs(t.pos.z)) < 70) return;
-        const [x, z] = gates[S.play === 'pincer' ? (i % 2) * 2 + 1 : i % 4];
+        if (t.spec.arty || past(t)) return;
+        const [x, z] = gates[S.play === 'pincer' ? (i % 2 ? 0 : n - 1) : i % n];
         if (wait || Math.hypot(t.pos.x - x, t.pos.z - z) > 30) t.tac = { x, z };
       });
     }
