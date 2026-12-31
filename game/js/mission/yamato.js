@@ -326,14 +326,14 @@ TK.landship = (function () {
 
   function applyHit(shell, h, point) {
     const from = shell.from, s = shell.alt || shell.sec || from.spec, q = h.part;
-    if (from.team !== 0 || D.dead) { api.emit('impact', point, 'armor'); return; }
-    if (q.kind === 'track' && q.dead) { api.emit('impact', point, 'bounce'); api.emit('shipHit', from, { part: q, kind: 'bounce', dmg: 0, broke: false, gone: true }); return; }
+    if (from.team !== 0 || D.dead) { api.emit('impact', point, 'armor', from); return; }
+    if (q.kind === 'track' && q.dead) { api.emit('impact', point, 'bounce', from); api.emit('shipHit', from, { part: q, kind: 'bounce', dmg: 0, broke: false, gone: true }); return; }
     const ratio = s.pen * (0.85 + api.rand() * 0.3) / q.armor;
     let kind = ratio >= 1 ? 'pen' : ratio > 0.72 ? 'partial' : 'bounce';
     const far = !reachOk(from);
     if (far) kind = 'bounce';
     const dmg = kind === 'bounce' ? 0 : Math.round(s.dmg * (kind === 'pen' ? 1 : 0.4) * (0.85 + api.rand() * 0.3));
-    api.emit('impact', point, kind === 'bounce' ? 'bounce' : 'pen');
+    api.emit('impact', point, kind === 'bounce' ? 'bounce' : 'pen', from);
     const broke = damagePart(q, dmg);
     damageShip(from, Math.round(dmg * q.mult), q, kind, broke, far);
   }

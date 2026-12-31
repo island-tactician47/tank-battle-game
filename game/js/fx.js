@@ -259,18 +259,67 @@ TK.audio = (function () {
     const g = ctx.createGain(); g.gain.value = 0;
     o.connect(f); f.connect(g); g.connect(master); o.start();
     engine = { o, g };
+    build();
     // BGM。少し先の分まで並べておく
     if (TK.music) {
       music = TK.music.mix(ctx, bgm.in); music.play(mood); music.mute(muted);
       setInterval(() => { if (!document.hidden && ctx.state === 'running') music.fill(ctx.currentTime + 1.5); }, 100);
     }
   }
+  // 砲声・着弾・爆発（js/sfx.js）。最初の操作の後で1つずつ作る。出来る前は今までの雑音の音で代える
+  const SAMPLE_GAIN = { cannon_s: 0.28, cannon_m: 0.32, cannon_l: 0.38, pen: 0.45, ric: 0.38, ground: 0.28, explode: 0.45, auto: 0.3, tink: 0.3, shell: 0.45 }, VOICES = 20, PER_SOUND = 4;
+  const samples = {};
+  let building = false, dropped = 0, motion = null;
+  const lastAt = {};
+  function build() {
+    if (building || !TK.sfx) return;
+    building = true;
+    const names = TK.sfx.names.concat(TK.sfx.loops), next = () => {
+      const name = names.shift();
+      if (!name) return;
+      try {      // 1つ失敗しても、残りは作る（作れなかった音は今までの雑音で鳴る）
+        const x = TK.sfx.make(name, ctx.sampleRate), b = ctx.createBuffer(1, x.length, ctx.sampleRate);
+        b.getChannelData(0).set(x); samples[name] = b;
+        if (!motion && samples.motor && samples.track) motion = TK.sfx.drive(ctx, master, samples);      // 揃ったら、前のうなりと入れ替える
+      } catch (e) { console.warn('効果音を作れません: ' + name, e); }
+      setTimeout(next, 30);
+    };
+    setTimeout(next, 200);
+  }
+  // 鳴らせなかった（まだ作っていない）時だけ false。遠い音は小さくして、こもらせる
+  //  枠がいっぱいの時は、古い音を止めて新しい音を鳴らす（発射や着弾は合図なので、無音にしない）
+  const playing = [];      // 鳴っている音（古い順）
+  const quietest = list => list.reduce((a, b) => b.v < a.v ? b : a);      // 同じ大きさなら古い方。自分の音（1）は最後まで残る
+  function stop(p) {
+    const t = ctx.currentTime;
+    playing.splice(playing.indexOf(p), 1);
+    p.g.gain.setTargetAtTime(0, t, 0.01); p.src.stop(t + 0.05); dropped++;
+  }
+  function sample(name, vol, rate, key) {
+    const s = samples[name], tag = key || name;
+    if (!s) return false;
+    if (muted || vol < 0.02) return true;
+    const t = ctx.currentTime;
+    if (vol < 0.75 && t - (lastAt[tag] || -1) < 0.03) return true;      // 同じ瞬間の遠い同じ音は重ねない
+    lastAt[tag] = t;
+    const same = playing.filter(p => p.tag === tag);
+    if (same.length >= PER_SOUND) stop(quietest(same));
+    if (playing.length >= VOICES) stop(quietest(playing));
+    const src = ctx.createBufferSource(), g = ctx.createGain(), v = Math.min(1, vol);
+    src.buffer = s; src.playbackRate.value = (rate || 1) * (0.94 + Math.random() * 0.12);      // 毎回わずかに高さを変える
+    g.gain.value = v * SAMPLE_GAIN[name];
+    if (v < 0.9) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 500 + v * v * 16000; src.connect(f); f.connect(g); }
+    else src.connect(g);
+    const p = { src, g, tag, v };
+    g.connect(master); playing.push(p); src.onended = () => { const i = playing.indexOf(p); if (i >= 0) playing.splice(i, 1); }; src.start(t);
+    return true;
+  }
   // 画面を一度さわるまで音は出せないので、最初の操作でメニューの曲を始める
   for (const e of ['pointerdown', 'touchend', 'keydown']) window.addEventListener(e, unlock, true);
   let mgAt = 0;
   function flame(vol) { if (!ctx || ctx.currentTime - flameAt < 0.2) return; flameAt = ctx.currentTime; burst(0.3 * vol, 500, 0.3, 'lowpass'); }
   let flameAt = 0;
-  function mg(vol) { if (!ctx || ctx.currentTime - mgAt < 0.07) return; mgAt = ctx.currentTime; burst(0.28 * vol, 1500, 0.06, 'bandpass'); }
+  function mg(vol) { if (!ctx || vol < 0.02) return; if (vol < 1) { if (ctx.currentTime - mgAt < 0.07) return; mgAt = ctx.currentTime; } if (!sample('auto', vol)) burst(0.28 * vol, 1500, 0.06, 'bandpass'); }
   function burst(vol, freq, dur, type) {
     if (!ctx || muted || vol < 0.02) return;
     const s = ctx.createBufferSource(); s.buffer = noise;
@@ -292,10 +341,18 @@ TK.audio = (function () {
     });
   }
   return {
-    chime,
+    chime, dropped: () => dropped,
     unlock, mg, flame, rotor,
-    cannon: v => { burst(v * 0.9, 700, 0.55); burst(v * 0.6, 160, 1.3); },
-    boom: v => { burst(v, 420, 1.6); burst(v * 0.7, 90, 2.0); },
+    // cal: 口径（mm）。音の大きさ・高さが変わる
+    cannon: (v, cal) => { if (!sample(cal && cal < 60 ? 'cannon_s' : cal >= 110 ? 'cannon_l' : 'cannon_m', v)) { burst(v * 0.9, 700, 0.55); burst(v * 0.6, 160, 1.3); } },
+    boom: v => { if (!sample('explode', v)) { burst(v, 420, 1.6); burst(v * 0.7, 90, 2.0); } },
+    // 着弾: 貫いた・弾かれた・外れて地面。clang・thud は機関砲などの小さな弾と、ぶつかった音
+    // 榴弾・曲射が地面で炸裂した（車両が壊れた音 boom とは別）
+    blast: (v, rate) => { if (!sample('shell', v, rate)) { burst(v, 420, 1.6); burst(v * 0.7, 90, 2.0); } },      // rate: 大きな砲弾ほど低く
+    pen: v => { if (!sample('pen', v)) { burst(v * 0.7, 2400, 0.22, 'bandpass'); burst(v * 0.4, 500, 0.3); } },
+    ric: v => { if (!sample('ric', v)) { burst(v * 0.7, 2400, 0.22, 'bandpass'); burst(v * 0.4, 500, 0.3); } },
+    ground: v => { if (!sample('ground', v)) burst(v * 0.5, 300, 0.45); },
+    tink: v => { if (!sample('tink', v)) { burst(v * 0.7, 2400, 0.22, 'bandpass'); burst(v * 0.4, 500, 0.3); } },
     // 敵の大きな砲の腹に響く発射音
     // ロケットが1発ずつ飛び出す音
     rocket: v => { burst(v * 0.6, 1600, 0.5, 'bandpass'); burst(v * 0.35, 300, 0.4); },
@@ -312,23 +369,20 @@ TK.audio = (function () {
       s.start(t, Math.random()); s.stop(t + 0.25);
     },
     rail: v => { burst(v, 3200, 0.12, 'bandpass'); burst(v * 0.9, 1400, 0.35, 'bandpass'); burst(v * 0.8, 120, 1.1); },
-    heavy: v => { burst(v, 260, 1.4); burst(v * 0.9, 70, 2.2); burst(v * 0.5, 1200, 0.18, 'bandpass'); },
+    heavy: v => { if (!sample('cannon_l', v, 0.75, 'heavy')) { burst(v, 260, 1.4); burst(v * 0.9, 70, 2.2); burst(v * 0.5, 1200, 0.18, 'bandpass'); } },
     // 落ちてくる砲弾の音。dur 秒かけて高い音から下がり、大きくなる。pan は -1（左）〜1（右）
     whistle(dur, vol, pan) {
       if (!ctx || muted || vol < 0.02) return;
       if (music) music.duck(dur);
-      const t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain();
-      o.type = 'triangle'; o.frequency.setValueAtTime(1900, t); o.frequency.exponentialRampToValueAtTime(420, t + dur);
-      g.gain.setValueAtTime(0.001, t); g.gain.exponentialRampToValueAtTime(Math.min(1, vol) * 0.45, t + dur * 0.92); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-      o.connect(g);
-      if (ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(master); } else g.connect(master);
-      o.start(t); o.stop(t + dur);
+      if (motion) motion.duck(ctx.currentTime + dur);
+      TK.sfx.whistle(ctx, master, noise, ctx.currentTime, dur, vol, pan);
     },
     clang: v => { burst(v * 0.7, 2400, 0.22, 'bandpass'); burst(v * 0.4, 500, 0.3); },
     thud: v => burst(v * 0.5, 300, 0.45),
-    engine(level) {
+    engine(level, tracked) {
       if (!engine) return;
       const t = ctx.currentTime;
+      if (motion) { motion.set(level, t, muted, tracked); engine.g.gain.setTargetAtTime(0, t, 0.1); return; }
       engine.o.frequency.setTargetAtTime(38 + level * 40, t, 0.1);
       engine.g.gain.setTargetAtTime(muted || level < 0 ? 0 : 0.07 + level * 0.08, t, 0.1);
     },

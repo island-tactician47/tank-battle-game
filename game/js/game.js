@@ -46,7 +46,7 @@ TK.game = (function () {
     menu();
     if (TK.campaign.state().cleared < 5) TK.campaignUI.open();            // まだキャンペーンだけのときは、始めからキャンペーンの画面
     resize(); addEventListener('resize', resize);
-    document.addEventListener('visibilitychange', () => { if (document.hidden && running && !net) pause(true); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden && running && !net) pause(true); else if (document.hidden) A.engine(-1); });      // 通信中は止めないが、隠れている間の走行音は消す
     requestAnimationFrame(loop);
   }
   function resize() {
@@ -128,7 +128,7 @@ TK.game = (function () {
       dir = dir.clone().normalize();      // 渡ってくるのは弾の速度。向きだけにしないと、閃光や光の筋が遠くに出る
       const sp = t.spec.sp;      // 報酬の近未来戦車: レーザーの光は beam で描く。ガトリングは機関砲と同じ小さな閃光
       if (sp === 'laser') { A.rail((t.isPlayer ? 1 : vol(pos)) * 0.45); return; }
-      if (sp === 'plasma') { FX.plasma(pos, dir); A.rail(t.isPlayer ? 1 : vol(pos)); A.cannon((t.isPlayer ? 1 : vol(pos)) * 0.5); return; }
+      if (sp === 'plasma') { FX.plasma(pos, dir); A.rail(t.isPlayer ? 1 : vol(pos)); A.cannon((t.isPlayer ? 1 : vol(pos)) * 0.5, t.spec.cal); return; }
       if (sp === 'gatling') { FX.muzzle(pos, dir, 0.3); if (Math.random() < 0.5) A.mg(t.isPlayer ? 1 : vol(pos)); return; }
       const big = !!t.spec.crusher || t.spec.foe === 'fort' || t.spec.foe === 'train' || t.spec.foe === 'dora' || !!TK.HE.table[t.id] && t.spec.cal >= 150;
       if (t.spec.emg) {
@@ -137,9 +137,11 @@ TK.game = (function () {
         for (const o of B.tanks) if (o !== t) { const h = B.hitTank(o, pos, far); if (h && h.t < k) k = h.t; }
         FX.emg(pos, dir); FX.beam(pos, pos.clone().lerp(far, k), true); A.rail(t.isPlayer ? 1 : vol(pos)); return; }
       if (t.spec.atgm) { FX.muzzle(pos, dir, 0.7); A.rocket(t.isPlayer ? 1 : vol(pos)); return; }
+      // 人が撃つ連射砲と弾幕は小さな閃光。AI の機関砲（敵の合図になる）は閃光の大きさを変えず、音だけ機関砲にする
       if (t.spec.barrage || t.spec.rapid && (t.isPlayer || t.human)) { FX.muzzle(pos, dir, 0.35); A.mg(t.isPlayer ? 1 : vol(pos)); return; }
+      if (!big && (t.spec.cal < 30 || t.spec.rapid && t.spec.cal < 60)) { FX.muzzle(pos, dir, 0.6 + t.spec.cal / 160); A.mg(t.isPlayer ? 1 : vol(pos)); return; }
       FX.muzzle(pos, dir, (0.6 + t.spec.cal / 160) * (big ? 1.6 : 1));
-      if (big) A.heavy(Math.max(0.3, vol(pos))); else A.cannon(t.isPlayer ? 1 : vol(pos) * 0.8);
+      if (big) A.heavy(t.isPlayer ? 1 : Math.max(0.3, vol(pos))); else A.cannon(t.isPlayer ? 1 : vol(pos) * 0.8, t.spec.cal);
     };
     B.on.beam = (t, from, to) => FX.beam(from, to);
     // 報酬の近未来戦車の知らせ（自分だけ）: レーザーの過熱、ガトリングの弾倉の交換
@@ -154,11 +156,15 @@ TK.game = (function () {
     B.on.shipMg = from => { if (Math.random() < 0.6) FX.muzzle(from, camera.position.clone().sub(from).normalize(), 0.25); A.mg(vol(from)); };   // 大和の機銃
     B.on.subFire = (t, pos, dir) => {
       if (t.spec.fly) { FX.muzzle(pos, dir, 0.3); A.mg(vol(pos)); return; }
-      FX.muzzle(pos, dir, 0.6); A.cannon(vol(pos) * 0.5);
+      FX.muzzle(pos, dir, 0.6); A.cannon(vol(pos) * 0.5, 50);
     };
-    B.on.impact = (p, kind) => {
+    B.on.impact = (p, kind, from) => {
       FX.impact(p, kind);
-      if (kind === 'ground' || kind === 'water' || kind === 'dud') A.thud(vol(p)); else A.clang(vol(p));
+      // 小さな弾は短い音のまま。自分の弾の当たりは、遠くても聞き分けられる大きさを保つ
+      const s = from && from.spec, small = !!s && (s.fly || s.cal < 30 || s.cal < 60 && !!(s.rapid || s.barrage)), metal = kind !== 'ground' && kind !== 'water' && kind !== 'dud';
+      const v = metal && from && from.isPlayer ? Math.max(0.75, vol(p)) : vol(p);
+      if (kind === 'water') A.thud(v); else if (small) { if (metal) A.tink(v); else A.thud(v); }
+      else if (!metal) A.ground(v); else if (kind === 'armor' || kind === 'bounce' || kind === 'partial') A.ric(v); else A.pen(v);      // 浅い当たり（抜けていない）は弾かれた音
     };
     // 対戦車ミサイルが撃てない・不発の理由（本人にだけ出す）
     B.on.atgm = (t, why) => { if (t.isPlayer) say(why === 'move' ? '停車してから撃つ' : '近すぎて不発（最短射程 ' + (t.spec.atgm || TK.byId[t.id].msl.atgm).min + 'm）', 'bounce'); };
@@ -200,7 +206,7 @@ TK.game = (function () {
     B.on.burst = (from, p, r) => {
       FX.burst(p, r);
       const v = Math.max(0.3, vol(p));
-      if (r >= 6) { A.boom(v); A.boom(v); shake = Math.max(shake, 0.5 * v); } else if (r >= 3.5) A.boom(v); else A.heavy(v);
+      if (r >= 6) { A.blast(v, 0.75); shake = Math.max(shake, 0.5 * v); } else if (r >= 3.5) A.blast(v); else A.heavy(v);
     };
     // 自走砲: 撃った音と煙。落ちる所の印や文字の警告は出さない。弾と音で分かるようにする
     B.on.artyFire = a => {
@@ -209,7 +215,7 @@ TK.game = (function () {
       if (!(a.from && a.from.offMap)) TK.foeView.launch(FX, at);                  // 地図の外の砲は発砲炎を出さない
       A.heavy(Math.max(0.35, vol(at)));
     };
-    B.on.artyBoom = a => { if (a.nuke) return nukeBlast(a); TK.foeView.boom(FX, a); const v = Math.max(0.3, vol(TK.foeView.point(a))); if (a.salvo) A.thud(v); else A.boom(v); if (TK.foeView.big(a)) { A.boom(v); shake = Math.max(shake, 0.5 * v); } };
+    B.on.artyBoom = a => { if (a.nuke) return nukeBlast(a); TK.foeView.boom(FX, a); const v = Math.max(0.3, vol(TK.foeView.point(a))); const big = TK.foeView.big(a); if (!a.salvo || big) A.blast(v, big || a.r >= 12 ? 0.75 : 1); if (a.salvo) A.thud(v); if (big) { shake = Math.max(shake, 0.5 * v); } };
     killedBy = ''; TK.juice.reset();
     B.on.kill = (t, from) => {
       if (t.isPlayer) {
@@ -433,6 +439,8 @@ TK.game = (function () {
     if (main && TK.netUI.inRoom()) { TK.netUI.open(); return; }      // 部屋にいる間は、トップではなく部屋の画面へ
     if (c && !main) (c.history ? TK.historyUI.open() : c.siege ? (c.siege.daily ? TK.dailyUI.open() : TK.siegeUI.open()) : TK.campaignUI.open()); else if (was && !c && !main && sel.foes) TK.sandboxUI.open(); else { menu(); $('menu').hidden = false; }
   }
+  // 履帯の音を鳴らさない車両のうち、諸元に装輪の目印が無いもの（トラック・牽引砲など）
+  const NO_TRACK = new Set(['bm13', 'bm21', 'mgtruck', 'zu23', 'at3in', 'm42at', 'pak40', 'm57', 'panjan', 'truck']);
   function stop() { profileEnd(); if (scene) TK.dora.view(scene, { dora: null }); TK.landship.view(scene, { yamato: null });
     C.unlock(); TK.foeView.clear();
     running = false; paused = false; B.state = 'idle'; A.engine(-1); TK.missionView.detach(); $('mission').hidden = true; aimRing();
@@ -991,7 +999,8 @@ TK.game = (function () {
       // ヘリの羽音: いちばん近いヘリとの距離で大きさを決める
       let air = 0; for (const o of B.tanks) if (o.spec.fly && !o.dead && !o.hidden) air = Math.max(air, 1 - camera.position.distanceTo(o.pos) / 320);
       if (air > 0 && B.state === 'fight') A.rotor(air);
-      A.engine(p && !p.dead && B.state === 'fight' ? Math.min(1, Math.abs(p.v) / p.spec.speed + Math.abs(p.input.steer) * 0.3) : -1);
+      const s = p && p.spec, tracked = !!s && !(s.onWheels || s.wheels || s.fly || s.rail || s.foe === 'wheeled' || NO_TRACK.has(s.id));
+      A.engine(p && !p.dead && B.state === 'fight' ? Math.min(1, Math.abs(p.v) / p.spec.speed + Math.abs(p.input.steer) * 0.3) : -1, tracked);
       if (endTimer > 0) { endTimer -= dt; if (endTimer <= 0) result(); }
     } else if (!running) {
       // メニューの後ろで選んだ車両を回して見せる

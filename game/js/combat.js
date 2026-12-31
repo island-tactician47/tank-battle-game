@@ -324,7 +324,7 @@ TK.combat = (function () {
       if (d - o.radius * 0.6 > c.range || v.angleTo(m.dir) > c.angle * DEG + Math.atan(o.radius * 0.5 / Math.max(4, d)) || !reachesAir(base, o)) continue;
       if (bomb) { killed(o, t, false); continue; }
       const armor = facing(o, t.pos);
-      if (!o.spec.fly && armor > c.pen) { emit('impact', at, 'armor'); continue; }      // 抜けない装甲には何も起きない
+      if (!o.spec.fly && armor > c.pen) { emit('impact', at, 'armor', t); continue; }      // 抜けない装甲には何も起きない
       let dmg = t.spec.dmg * c.k * (1 - 0.65 * clamp(d / c.range, 0, 1));
       if (aiK(t)) dmg *= diff.dmg;
       dmg = Math.max(2, Math.round(dmg));
@@ -333,7 +333,7 @@ TK.combat = (function () {
       o.hp -= dmg;
       if (o.ai) { o.ai.hitBy = t; o.ai.think = Math.min(o.ai.think, 0.3); }
       o.lastHitBy = t; o.lastHitAt = B.time;
-      emit('impact', at, 'pen');
+      emit('impact', at, 'pen', t);
       emit('hit', o, t, { kind: 'pen', dmg, face: 'front', part: 'hull', armor: Math.round(armor), deg: 0, point: at.clone(), way: v.normalize(), cal: t.spec.cal });
       if (o.hp <= 0) killed(o, t, false);
     }
@@ -552,7 +552,7 @@ TK.combat = (function () {
   }
   // 最短射程の内側で当たったミサイルは、信管が効かず不発
   const tooNear = (sh, point) => sh.atgm && point.distanceTo(sh.start) < sh.atgm.min;
-  function dud(sh, point) { emit('impact', point, 'dud'); emit('atgm', sh.from, 'near'); }
+  function dud(sh, point) { emit('impact', point, 'dud', sh.from); emit('atgm', sh.from, 'near'); }
   // AI（敵味方・面ごとの自前の動きを含む）が呼ばれた後に共通でかける: 撃つ前に止まり、着弾まで同じ目標を狙って動かない
   function missileAI(t, dt) {
     const ai = t.ai, inp = t.input, g = t.spec.atgm, sh = guiding(t);
@@ -654,7 +654,7 @@ TK.combat = (function () {
       const sh = B.shells.pop(), point = base.clone().lerp(m.pos, best);
       if (tooNear(sh, point)) dud(sh, point);
       else {
-        if (tank && !tank.dead) applyHit(sh, tank, hit, point); else emit('impact', point, tank ? 'armor' : 'ground');
+        if (tank && !tank.dead) applyHit(sh, tank, hit, point); else emit('impact', point, tank ? 'armor' : 'ground', sh.from);
         burst(sh, point, tank && tank.team !== sh.from.team ? tank : null);
       }
     }
@@ -838,13 +838,13 @@ TK.combat = (function () {
   }
   function applyHit(shell, t, hit, point) {
     const from = shell.from, s = shell.alt || shell.sec || from.spec;      // 副砲の弾は副砲の威力と貫徹。alt は切り替えた榴弾
-    if (t.team === from.team) { emit('impact', point, 'armor'); return; }   // 味方撃ちは無効（榴弾は爆風だけ受ける: burst）
+    if (t.team === from.team) { emit('impact', point, 'armor', from); return; }   // 味方撃ちは無効（榴弾は爆風だけ受ける: burst）
     if (s.flat) {                                             // ヘリと対空砲の弾幕: 装甲に関係なく少しだけ削る
       const d = Math.max(1, Math.round(s.flat * (aiK(from) ? diff.dmg : 1)));
-      if (coreHit(t, from, d, { face: hit.face, part: hit.part })) { emit('impact', point, 'armor'); return; }
+      if (coreHit(t, from, d, { face: hit.face, part: hit.part })) { emit('impact', point, 'armor', from); return; }
       credit(t, from, d); t.hp -= d; t.lastHitBy = from; t.lastHitAt = B.time;
       if (t.ai) { t.ai.hitBy = from; }
-      emit('impact', point, 'armor');
+      emit('impact', point, 'armor', from);
       emit('hit', t, from, { kind: 'pen', dmg: d, face: hit.face, part: hit.part, armor: 0, deg: 0, point: point.clone(), way: shell.vel.clone().normalize(), cal: s.cal });
       if (t.hp <= 0) killed(t, from, false);
       return;
@@ -854,7 +854,7 @@ TK.combat = (function () {
     const he = !t.spec.weak && !shell.sec && heOf(from);      // ドーラは元の規則のまま（跳ねる・下限なし）
     const r = outcome(s, t.spec, hit.part, hit.face, cos, rand(), he);
     // ドーラは、遠くからでは抜けず、弾かれた弾の削りもない
-    if (t.spec.weak && (r.kind === 'bounce' || TK.dora.far(from, t))) { emit('impact', point, 'bounce'); emit('hit', t, from, { kind: 'bounce', dmg: 0, face: hit.face, part: hit.part, armor: Math.round(r.armor), deg: Math.round(r.deg), point: point.clone(), way: shell.vel.clone().normalize(), cal: s.cal }); return; }
+    if (t.spec.weak && (r.kind === 'bounce' || TK.dora.far(from, t))) { emit('impact', point, 'bounce', from); emit('hit', t, from, { kind: 'bounce', dmg: 0, face: hit.face, part: hit.part, armor: Math.round(r.armor), deg: Math.round(r.deg), point: point.clone(), way: shell.vel.clone().normalize(), cal: s.cal }); return; }
     let kind = r.kind;
     let dmg = r.kind === 'pen' ? r.dmg * (0.85 + rand() * 0.3) : r.dmg;
     // 榴弾は抜けなくても、爆風の中心の威力より下がらない
@@ -870,14 +870,14 @@ TK.combat = (function () {
     dmg = (B.strict || s.mgOnly || shell.sec && s.rapid) && kind === 'bounce' ? 1 : Math.max(weak ? 1 : 2, Math.round(dmg));      // 下限は2（史実モードと、人の連射の弾かれた弾は1）
     if (shell.chip && kind === 'bounce' && rand() > shell.chip) dmg = 0;      // ガトリングの弾かれた弾は、ときどきだけ削る
     if (t.spec.fly && !shell.sec && s.cal >= 57) { kind = 'pen'; dmg = t.hp; }      // ヘリは戦車砲が当たれば一撃
-    if (coreHit(t, from, dmg, { face: hit.face, part: hit.part, point: point.clone() })) { emit('impact', point, kind); return; }
+    if (coreHit(t, from, dmg, { face: hit.face, part: hit.part, point: point.clone() })) { emit('impact', point, kind, from); return; }
     credit(t, from, dmg);
     t.hp -= dmg;
     if (shell.supp) t.supp = B.time + shell.supp;      // ガトリングの制圧
     const cut = t.hp > 0 && hitTrack(t, s, hit, point);
     if (t.ai && !t.dead) { t.ai.hitBy = from; t.ai.think = Math.min(t.ai.think, 0.3); }
     t.lastHitBy = from; t.lastHitAt = B.time;                             // 仲間が隊長を守るのに使う
-    emit('impact', point, kind);
+    emit('impact', point, kind, from);
     emit('hit', t, from, { cut, kind, dmg, face: hit.face, part: hit.part, rico: r.rico, armor: Math.round(r.armor), deg: Math.round(r.deg), point: point.clone(), way: shell.vel.clone().normalize(), cal: s.cal });
     if (t.hp <= 0) killed(t, from, kind === 'pen' && blowsOff(t, point));
   }
@@ -907,16 +907,16 @@ TK.combat = (function () {
       const trace = sweep(sh.from, a, sh.pos, sh.sec), { tank, hit, ship, onShip } = trace;
       let best = trace.best;
       grazed = trace.grazed;
-      for (const w of W.pierce(a, sh.pos, best)) { emit('impact', a.clone().lerp(sh.pos, w.t), 'ground'); if (!w.hurt) emit('wreck', w.o); }
+      for (const w of W.pierce(a, sh.pos, best)) { emit('impact', a.clone().lerp(sh.pos, w.t), 'ground', sh.from); if (!w.hurt) emit('wreck', w.o); }
       if (best <= 1) {
         const point = a.lerp(sh.pos, best);
         if (sh.rocket) rocketBurst(sh, point);
         else if (tooNear(sh, point)) dud(sh, point);
-        else if (grazed) { emit('impact', point, 'armor'); burst(sh, point, null); }
+        else if (grazed) { emit('impact', point, 'armor', sh.from); burst(sh, point, null); }
         else {
-          if (onShip) { if (sh.sec && !sh.sec.rapid && !sh.sec.manual) emit('impact', point, 'armor'); else TK.landship.applyHit(sh, ship, point); }
+          if (onShip) { if (sh.sec && !sh.sec.rapid && !sh.sec.manual) emit('impact', point, 'armor', sh.from); else TK.landship.applyHit(sh, ship, point); }
           else if (tank && !tank.dead) applyHit(sh, tank, hit, point);
-          else emit('impact', point, tank ? 'armor' : 'ground');
+          else emit('impact', point, tank ? 'armor' : 'ground', sh.from);
           burst(sh, point, !onShip && tank && tank.team !== sh.from.team ? tank : null);   // 大和の部位には爆風を入れない
           if (B.ambush && !tank && !onShip) TK.ambush.clear(point.x, point.z, (sh.sec || sh.alt || sh.from.spec).cal >= 57 ? 3.5 : 1.5);
         }

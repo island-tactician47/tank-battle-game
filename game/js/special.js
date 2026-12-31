@@ -60,7 +60,7 @@ TK.special = (function () {
     if (tr.best <= 1) {
       if (tr.onShip) TK.landship.applyHit(sh, tr.ship, point);
       else if (tr.tank && !tr.tank.dead) A.applyHit(sh, tr.tank, tr.hit, point);
-      else A.emit('impact', point, tr.tank ? 'armor' : 'ground');
+      else A.emit('impact', point, tr.tank ? 'armor' : 'ground', t);
       if (B.ambush && !tr.tank && !tr.onShip) TK.ambush.clear(point.x, point.z, 1.5);
     }
     t.heat = (t.heat || 0) + LASER.heat;
