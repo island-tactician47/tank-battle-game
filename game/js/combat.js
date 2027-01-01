@@ -141,6 +141,7 @@ TK.combat = (function () {
       from.kills = (from.kills || 0) + 1;
     }
     t.turretOff = turretOff;
+    if (t.riding) TK.trainRide.leave(t, true);         // 残骸は列車の横に残す
     emit('kill', t, from);
     if (t.core !== undefined) return;                  // 司令部は復活しない
     // 通信の協力: 人の戦車は残機を使って復活する（残機は全員で共有。無い時にやられたら失敗）
@@ -186,6 +187,7 @@ TK.combat = (function () {
     if (t.spec.fly) return;                             // 空のヘリに爆風は届かない
     if (t.spec.weak && (!B.dora || TK.dora.far(from, t))) return;      // ドーラは、直接撃つ弾が効く距離まで近づいて撃った曲射だけ効く
     if (aiK(from)) dmg *= diff.dmg;
+    if (t.riding && !from.nuking) dmg *= TK.trainMode.CFG.armor;      // 装甲列車の乗り手は、列車の装甲でダメージが減る（核砲弾は別）
     dmg = Math.max(2, Math.round(dmg));
     if (coreHit(t, from, dmg, { arty: true })) return;
     credit(t, from, dmg);
@@ -225,6 +227,7 @@ TK.combat = (function () {
   const shotHit = (o, a, b, from) => (from && from.team !== o.team && domeHit(o, a, b)) || hitTank(o, a, b);
   // 爆風が届く距離。シールドを張った司令部は、丸屋根の表面からの距離
   function splashDist(o, p) {
+    if (o.riding) return TK.trainRide.dist(p);
     const d = boxDist(o, p), R = o.core !== undefined && TK.front ? TK.front.domeOf(o) : 0;
     return R ? Math.min(d, Math.max(0, Math.hypot(p.x - o.pos.x, Math.max(0, p.y - o.pos.y), p.z - o.pos.z) - R)) : d;
   }
@@ -333,6 +336,7 @@ TK.combat = (function () {
       if (!o.spec.fly && armor > c.pen) { emit('impact', at, 'armor', t); continue; }      // 抜けない装甲には何も起きない
       let dmg = t.spec.dmg * c.k * (1 - 0.65 * clamp(d / c.range, 0, 1));
       if (aiK(t)) dmg *= diff.dmg;
+      if (o.riding) dmg *= TK.trainMode.CFG.armor;
       dmg = Math.max(2, Math.round(dmg));
       if (coreHit(o, t, dmg, { face: 'front', part: 'hull', point: at.clone() })) continue;
       credit(o, t, dmg);
@@ -398,6 +402,7 @@ TK.combat = (function () {
       const h = shotHit(t, a, b, from);
       if (h && h.t < best) { best = h.t; tank = t; hit = h; }
     }
+    if (B.mission && B.mission.train) { const u = TK.trainRide.block(a, b, from); if (u < best) { best = u; tank = null; hit = null; } }      // 無人の装甲列車は弾を受け止める
     const ship = B.yamato ? TK.landship.hit(a, b) : null;      // 陸上大和: 艦に当たったか
     const onShip = !!ship && ship.t < best;
     if (onShip) best = ship.t;
@@ -524,6 +529,7 @@ TK.combat = (function () {
     const g = t.gspec;
     return Object.assign({}, g, { flame: TK.byId[t.id].flameAlt, reload: 0.25, shell: 1500, rapid: null });
   }
+  const mainGun = t => { if (t.stash) setWeapon(t, false); };
   function setWeapon(t, msl) {
     if (msl === !!t.useMsl) return;
     if (!t.gspec) t.gspec = t.spec;
@@ -774,6 +780,7 @@ TK.combat = (function () {
   }
   function hitTank(t, a, b, pad = 0) {      // pad: 太い榴弾のかすりを見るときの余裕(m)
     if (t.gone) return null;                                  // 片付けた残骸は弾も通る
+    if (t.riding) return TK.trainRide.hit(t, a, b, pad);          // 装甲列車の乗り手は、列車の箱で受ける
     const s = t.spec, p = t.p;
     const cx = t.pos.x, cz = t.pos.z;
     // 遠い線分は先に捨てる
@@ -834,7 +841,7 @@ TK.combat = (function () {
   const TRACK_HP = 0.3;                                     // 切れるまでにためる威力（耐久に対する割合）
   function hitTrack(t, s, hit, point) {
     const p = t.spec;
-    if (p.fly || t.cut || cfg.vs || cfg.even || t.crossing || !TK.evenMatch && (t.team === 0 || t.human) || p.wheels || p.fixed || p.rail || p.weak || hit.part !== 'hull' || hit.face === 'top') return false;
+    if (p.fly || t.cut || t.riding || cfg.vs || cfg.even || t.crossing || !TK.evenMatch && (t.team === 0 || t.human) || p.wheels || p.fixed || p.rail || p.weak || hit.part !== 'hull' || hit.face === 'top') return false;
     const lp = point.clone().sub(t.pos).applyQuaternion(t.quat.clone().invert());
     if (lp.y > t.p.deck * 0.7 || Math.abs(lp.x) < p.W / 2 - Math.min(0.66, p.W * 0.17) * 1.5) return false;
     t.trackDmg = (t.trackDmg || 0) + s.dmg;
@@ -846,7 +853,7 @@ TK.combat = (function () {
     const from = shell.from, s = shell.alt || shell.sec || from.spec;      // 副砲の弾は副砲の威力と貫徹。alt は切り替えた榴弾
     if (t.team === from.team) { emit('impact', point, 'armor', from); return; }   // 味方撃ちは無効（榴弾は爆風だけ受ける: burst）
     if (s.flat) {                                             // ヘリと対空砲の弾幕: 装甲に関係なく少しだけ削る
-      const d = Math.max(1, Math.round(s.flat * (aiK(from) ? diff.dmg : 1)));
+      const d = Math.max(1, Math.round(s.flat * (aiK(from) ? diff.dmg : 1) * (t.riding ? TK.trainMode.CFG.armor : 1)));
       if (coreHit(t, from, d, { face: hit.face, part: hit.part })) { emit('impact', point, 'armor', from); return; }
       credit(t, from, d); t.hp -= d; t.lastHitBy = from; t.lastHitAt = B.time;
       if (t.ai) { t.ai.hitBy = from; }
@@ -867,6 +874,7 @@ TK.combat = (function () {
     if (he && kind !== 'pen') { kind = 'partial'; dmg = Math.max(dmg, s.dmg * he.k); }
     if (shell.he && kind === 'pen') dmg *= 0.7;      // 切り替えた榴弾は、相手が1両なら徹甲弾より弱い。周りへの爆風で稼ぐ
     if (aiK(from)) dmg *= diff.dmg;
+    if (t.riding) dmg *= TK.trainMode.CFG.armor;
     if (t.spec.weak && from.spec.oldK && !shell.sec) dmg *= from.spec.oldK;      // ドーラにも史実換算の威力は使わない（1発で壊れる）
     if (t.spec.weak && hit.part === 'turret' && hit.face === 'front') {       // 砲の基部に正面から当てると大ダメージ
       const lp = point.clone().sub(t.pos).applyQuaternion(t.quat.clone().invert()), k = TK.dora.BASE;
@@ -957,7 +965,7 @@ TK.combat = (function () {
     const hitAt = pushBody(t, giant);
     if (hitAt) { const head = Math.abs(hitAt.x * Math.sin(t.heading) + hitAt.z * Math.cos(t.heading)) / (Math.hypot(hitAt.x, hitAt.z) || 1); t.v *= Math.pow(1 - 0.12 * head * head, dt * 60); }
     for (const o of B.tanks) {
-      if (o === t || o.gone || o.spec.fly) continue;
+      if (o === t || o.gone || o.spec.fly || o.riding) continue;
       const dx = t.pos.x - o.pos.x, dz = t.pos.z - o.pos.z, d = Math.hypot(dx, dz), min = (t.radius + o.radius) * 0.92;
       if (d < min && d > 1e-4) {
         if (s.sp === 'drill') { TK.special.ram(t, o, SP); if (o.gone) continue; }      // ドリルの体当たり（倒した相手と残骸は消える）
@@ -970,6 +978,7 @@ TK.combat = (function () {
       }
     }
     pushBody(t, giant);
+    if (B.mission && B.mission.train) TK.trainRide.push(t);
     t.moved = Math.hypot(t.pos.x - before.x, t.pos.z - before.z);
     if (Math.abs(t.v) > 1) W.crush(t.pos.x, t.pos.z, t.radius, t.heading);
     orient(t);
@@ -1380,6 +1389,7 @@ TK.combat = (function () {
       const nuke = !t.ai && !!t.input.he && t.nukeLeft > 0;
       if (nuke !== !!t.nukeOn) { t.nukeOn = nuke; t.reload = t.reloadMax = t.spec.reload * (t.skill ? t.skill.reload : 1); }
       t.recoil = Math.max(0, t.recoil - dt * (t.spec.emg ? 10 : 3));      // 電磁砲は砲身の戻りも速い
+      if (t.riding) { TK.trainAI.rider(t, dt); continue; }      // 装甲列車に乗っている間は、列車の砲を撃つ（js/train/）
       if (t.stash) {
         t.stash.reload = Math.max(0, t.stash.reload - dt);
         setWeapon(t, t.ai ? wantMsl(t) : !!t.input.he && (t.mslLeft === undefined || t.mslLeft > 0 || !!guiding(t)));      // 最後の1発は、当たるまで持ち替えない
@@ -1417,6 +1427,6 @@ TK.combat = (function () {
 
   // 弾倉式の残りの発数（撃ち切ったあと装填が済めば満タン）。画面とゲストの表示用。弾倉式でなければ null
   const clipLeft = t => !t.spec.clip ? null : t.clip > 0 ? t.clip : t.reload <= 0 ? t.spec.clip.n : 0;
-  Object.assign(B, { reequip, clipLeft, shootDown, heroes, downed, modSpec, setWeapon, arty: [], start, update, fire, guns, muzzlePoint, hitTank, shotHit, canSee, expect, makeTank, makeOld, drive, move, layGun });
+  Object.assign(B, { reequip, clipLeft, shootDown, heroes, downed, modSpec, setWeapon, arty: [], start, update, fire, guns, muzzlePoint, hitTank, shotHit, canSee, expect, makeTank, makeOld, drive, move, layGun, orient, mainGun });
   return B;
 })();

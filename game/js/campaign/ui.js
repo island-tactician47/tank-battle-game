@@ -4,7 +4,7 @@ window.TK = window.TK || {};
 TK.campaignUI = (function () {
   const D = TK.CAMPAIGN, K = TK.campaign, $ = id => document.getElementById(id);
   let tab = 'sortie', pick = 0, note = '';
-  const yen = n => n.toLocaleString('ja-JP') + ' 円';
+  const yen = n => n.toLocaleString('ja-JP') + ' G';
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   function open(t) {
@@ -95,7 +95,7 @@ TK.campaignUI = (function () {
   // 短い名前: 「九七式中戦車 チハ」は愛称だけ、「KV-1 重戦車 1941年型」「M26 パーシング」などは型の名前を残す
   const short = id => tname(id).replace(/ ?[（(].*$/, '').replace(/^.*式(中|軽|重)戦車 (?=[ァ-ヶー]{2,}$)/, '')
     .replace(/ (重戦車|中戦車|軽戦車|駆逐戦車|重自走砲)( .*)?$/, '').replace(/ (エイブラムス|パットン|シャーマン)$/, '');
-  const price = id => D.PRICE[id].toLocaleString('ja-JP') + '円';
+  const price = id => D.PRICE[id].toLocaleString('ja-JP') + ' G';
   // ---- 店の部品（資金の店と勲章ショップで共用。図鑑でも使う）
   //  絞り込みの1行（横に送れる）。list = [[値, 名前]]
   const bar = (act, list, cur) => '<div class="sNat">' + list.map(([k, l]) => '<button data-act="' + act + '" data-v="' + k + '"' + (k === cur ? ' class="on"' : '') + '>' + l + '</button>').join('') + '</div>';

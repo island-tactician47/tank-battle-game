@@ -28,7 +28,7 @@ TK.transferUI = (function () {
     const fail = () => { $('xOut').focus(); $('xOut').select(); say('自動でコピーできませんでした。選ばれた文字を長押し（PCは Ctrl+C）でコピーしてください'); };
     try { navigator.clipboard.writeText($('xOut').value).then(() => say('コピーしました'), fail); } catch (e) { fail(); }
   }
-  const brief = c => 'クリア ' + c.cleared + '面・戦功 ' + c.merit + '・資金 ' + c.money + '円・戦車 ' + c.garage.length + '両';
+  const brief = c => 'クリア ' + c.cleared + '面・戦功 ' + c.merit + '・資金 ' + c.money + ' G・戦車 ' + c.garage.length + '両';
   async function load() {
     const r = await TK.transfer.unpack($('xIn').value);
     if (r.error) return say(r.error);

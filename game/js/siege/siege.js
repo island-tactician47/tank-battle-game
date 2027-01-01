@@ -83,13 +83,13 @@ TK.siege = (function () {
 
   const gauge = () => K.state().gauge;
   const medals = () => K.state().medals;
-  // ---- 交換所: 資金 7000 円を勲章 1 枚に（迎撃戦と一緒に開く。戻すことはできない）
+  // ---- 交換所: 資金 7000 G を勲章 1 枚に（迎撃戦と一緒に開く。戻すことはできない）
   const RATE = 7000;
   const exchangeOpen = () => K.state().cleared >= D.UNLOCK.siege;
   function exchange(n) {
     const st = K.state(), can = Math.floor(st.money / RATE), k = Math.min(n, can);
     if (!exchangeOpen()) return '交換所はまだ開いていません';
-    if (k < 1) return '資金が足りません（勲章1枚に ' + RATE.toLocaleString() + ' 円）';
+    if (k < 1) return '資金が足りません（勲章1枚に ' + RATE.toLocaleString() + ' G）';
     st.money -= k * RATE; st.medals += k; K.save(); return true;
   }
   // 達人ゲージを下げて勲章に換える。もらえるのは、今の難易度で1回勝った分ほど（下げた分を取り戻すのは4〜5回の勝ち）
@@ -281,7 +281,7 @@ TK.siege = (function () {
     const st = K.state(), team = K.team(), me = K.tankOf(st.player), fixed = level != null, gauge = fixed ? level : front(mode), seed = Math.floor(Math.random() * 1e9) + 1;
     let s = seed % 2147483646 + 1; const rand = () => (s = s * 48271 % 2147483647) / 2147483647; rand(); rand();
     const power = fixed ? level : Math.max(0, Math.min(FRONT_MAX, gauge + swingOf(streak(mode)) + Math.round(rand() * 80 - 40)));      // この戦いの敵の強さ
-    const all = mode === 'zone' || mode === 'dm' ? TK.ZONE_MAPS : mode === 'beacon' ? TK.BEACON_MAPS : mode === 'core' ? TK.CORE_MAPS : null, maps = all && all.filter(m => m.wide), map = maps ? maps[Math.floor(rand() * maps.length)].id : null;      // 8対8の戦場は毎回でたらめ
+    const all = mode === 'train' ? TK.TRAIN_MAPS : mode === 'zone' || mode === 'dm' ? TK.ZONE_MAPS : mode === 'beacon' ? TK.BEACON_MAPS : mode === 'core' ? TK.CORE_MAPS : null, maps = all && all.filter(m => m.wide), map = maps ? maps[Math.floor(rand() * maps.length)].id : null;      // 8対8の戦場は毎回でたらめ
     const lineup = TK.front.duel(mode) ? TK.tactics.lineup(power, rand, mode) : null;
     if (lineup) capArty(lineup, power, rand);
     let rival = null;      // ライバル敵（enemy/rivals.js）: 8対8の敵の1両を置き換える
@@ -293,7 +293,7 @@ TK.siege = (function () {
     if (pure) for (const a of allies) a.mod = null;
     return {
       mode: 'team', stage: map || (TK.FIELD_VARIANTS[mode] ? TK.FIELD_VARIANTS[mode][Math.floor(rand() * TK.FIELD_VARIANTS[mode].length)] : mode + '_field'), difficulty: 'easy', tank: me.id, size: 1 + allies.length, mission: mode, seed,
-      rival, siege: { gauge, front: mode, fixed, pure: !!pure }, front: { mode, gauge: power, map, lineup, pure: !!pure }, pool: TK.front.POOL.concat(lineup ? lineup.ids : []),
+      rival, siege: { gauge, front: mode, fixed, pure: !!pure }, front: { mode, gauge: power, map, lineup, pure: !!pure }, pool: TK.front.POOL.concat(lineup ? lineup.ids : [], mode === 'train' ? ['train_gun'] : []),
       roster: { playerMod: pure ? null : totalMod(me), playerCamo: me.camo, foes: [], allies }
     };
   }
@@ -339,7 +339,7 @@ TK.siege = (function () {
       crew.push({ name: '追加のAI（4両共通）', gain: xp, lv0, lv: fillLevel(), vet });
     }
     K.save();
-    return { fixed, pure: !!info.pure, level, myKills: me && me.kills || 0, myDealt: me && me.dealt || 0, merit: Math.round(feat * 10) / 10, bonus: fought ? Math.round(bonus * MEDAL_RATE) : 0, front: info.front, score: !zone ? null : info.front === 'beacon' ? [TK.front.pct(0), TK.front.pct(1)] : info.front === 'core' ? [Math.floor(M.core[1].hurt), Math.floor(M.core[0].hurt)] : info.front === 'dm' ? M.kills.slice() : M.score.map(Math.floor), waves, done, win, kills, dealt, gain, medals: st.medals, before, gauge: front(info.front), streak: run, lower, crew, special };
+    return { fixed, pure: !!info.pure, level, myKills: me && me.kills || 0, myDealt: me && me.dealt || 0, merit: Math.round(feat * 10) / 10, bonus: fought ? Math.round(bonus * MEDAL_RATE) : 0, front: info.front, score: !zone ? null : info.front === 'beacon' ? [TK.front.pct(0), TK.front.pct(1)] : info.front === 'core' ? [Math.floor(M.core[1].hurt), Math.floor(M.core[0].hurt)] : info.front === 'dm' ? M.kills.slice() : info.front === 'train' ? [M.train.passed[0], TK.trainMode.pct(0), M.train.passed[1], TK.trainMode.pct(1)] : M.score.map(Math.floor), waves, done, win, kills, dealt, gain, medals: st.medals, before, gauge: front(info.front), streak: run, lower, crew, special };
   }
   const FIXED_BOSS = { 200: 'giant' };                   // 固定の難易度で、3波目が決まっているもの
   function makeWaves(g, stage, rand, fixed) {

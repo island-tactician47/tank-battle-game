@@ -38,7 +38,7 @@ TK.siegeUI = (function () {
   function exchange() {
     if (!S.exchangeOpen()) return '';
     const money = K.state().money, can = Math.floor(money / S.RATE);
-    return '<div class="card xchg"><b>交換所</b><small>資金 ' + S.RATE.toLocaleString() + ' 円 → 勲章 1 枚（戻せません）　資金 ' + money.toLocaleString() + ' 円・勲章 ' + S.medals() + ' 枚</small><div class="sNat">' +
+    return '<div class="card xchg"><b>交換所</b><small>資金 ' + S.RATE.toLocaleString() + ' G → 勲章 1 枚（戻せません）　資金 ' + money.toLocaleString() + ' G・勲章 ' + S.medals() + ' 枚</small><div class="sNat">' +
       [[1, '1枚'], [10, '10枚'], [can, '全部（' + can + '枚）']].map(([n, l]) => '<button data-act="xchg" data-v="' + n + '"' + (can < Math.max(1, n) ? ' disabled' : '') + '>' + l + '</button>').join('') + '</div></div>';
   }
   // 達人ゲージ → 勲章。押し間違えないように、もう一度確かめる
@@ -62,7 +62,8 @@ TK.siegeUI = (function () {
     ['zone', '陣取り戦', '8対8。地点の過半数を1分半持ち続けた側の勝ち。決まらなければ5分後のポイント。両軍とも復活する。'],
     ['beacon', 'ビーコン戦', '8対8。中央のビーコンを拾って敵陣の奥の目印へ運べば勝ち。持つと足が遅くなり、撃破されるとその場に落ちる。5分で決まらなければ、敵陣の深くまで運んだ側の勝ち。'],
     ['core', '司令部戦', '8対8。敵の司令部のシールドを割ると、20秒だけ司令部を撃てる。司令部の耐久を削り切ればその場で勝ち。5分たったら与えたダメージが多い方の勝ち。'],
-    ['dm', 'デスマッチ', '8対8。5分で撃破した数が多い方の勝ち。先に40両撃破すればその場で勝ち。']
+    ['dm', 'デスマッチ', '8対8。5分で撃破した数が多い方の勝ち。先に40両撃破すればその場で勝ち。'],
+    ['train', '装甲列車戦', '8対8。線路の装甲列車に乗ると敵陣へ走り出す（乗れるのは1両、乗り手は列車の砲を撃つ）。敵陣の端まで走らせれば勝ち。5分で決まらなければ、突破した関門の数、次に進んだ距離。']
   ];
   // 出撃する8両の、空いている枠の数
   const vacant = () => K.eight().filter(x => !x.g).length;
@@ -81,9 +82,10 @@ TK.siegeUI = (function () {
     const go = (m, name) => '<button class="cGo" data-act="front" data-v="' + m + '">' + name + 'に出撃</button>' +
       '<div class="sNat"><span class="dim">難易度を選んで出撃</span>' + S.FRONT_LEVELS.map(l => '<button data-act="front" data-v="' + m + '" data-l="' + l + '">' + (S.frontWon(m) >= l ? l : '🔒' + l) + '</button>').join('') + '</div>';
     // 8対8の4つはゲージが共通なので、1つの枠にまとめる
-    const duel = MODE.filter(x => TK.front.duel(x[0]));
-    for (const [m, name, text] of MODE) if (!TK.front.duel(m)) h += '<div class="card fMode"><h4>' + name + '</h4><p class="dim">' + text + '</p>' + gauge(m, '') + go(m, name) + '</div>';
-    if (duel.length) h += '<div class="card fMode"><h4>8対8</h4>' + gauge(duel[0][0], '（4つのルールで共通）') + frontLowerBox() +
+    const modes = MODE.filter(x => x[0] !== 'train' || !TK.netUI.inRoom());      // 装甲列車戦は通信では遊べない
+    const duel = modes.filter(x => TK.front.duel(x[0]));
+    for (const [m, name, text] of modes) if (!TK.front.duel(m)) h += '<div class="card fMode"><h4>' + name + '</h4><p class="dim">' + text + '</p>' + gauge(m, '') + go(m, name) + '</div>';
+    if (duel.length) h += '<div class="card fMode"><h4>8対8</h4>' + gauge(duel[0][0], '（' + duel.length + 'つのルールで共通）') + frontLowerBox() +
       '<div class="sNat"><button data-act="pure">勲章強化なし: ' + (pure ? 'オン' : 'オフ') + '</button><span class="dim">オンにすると、敵も味方も勲章強化を付けずに出撃する（ほかは普段と同じ）</span></div>' +
       duel.map(([m, name, text]) => '<div class="fRule"><h4>' + name + '</h4><p class="dim">' + text + '</p>' + go(m, name) + '</div>').join('') + '</div>';
     return h;
@@ -259,7 +261,7 @@ TK.siegeUI = (function () {
     else if (a === 'pick') msel = v;
     else if (a === 'nat') nat = v;
     else if (a === 'go') { if (guest()) return; close(); TK.game.start(S.battleOpt()); return; }
-    else if (a === 'front') { if (guest() || vacant()) return; close(); TK.game.start(S.frontOpt(v, el.dataset.l === undefined ? undefined : +el.dataset.l, pure && TK.front.duel(v))); return; }
+    else if (a === 'front') { if (guest() || vacant() || v === 'train' && TK.netUI.inRoom()) return; close(); TK.game.start(S.frontOpt(v, el.dataset.l === undefined ? undefined : +el.dataset.l, pure && TK.front.duel(v))); return; }
     else if (a === 'fill8') K.fillEight();
     else if (a === 'fixed') { if (guest()) return; close(); TK.game.start(S.battleOpt({ level: +v })); return; }
     else if (a === 'trade') { r = S.trade(v); if (typeof r !== 'string') note = TK.byId[v].name + ' を車庫に入れました。出撃の画面で乗る人を選べます。'; }
@@ -280,7 +282,7 @@ TK.siegeUI = (function () {
   function result(r) {
     if (r.daily) return TK.dailyUI.result(r);
     if (r.front) {
-      const F = [r.front === 'hold' ? '耐えた波 ' + r.waves : r.front === 'dm' ? '撃破数 味方 ' + r.score[0] + '　敵 ' + r.score[1] : r.front === 'core' ? '司令部へのダメージ 味方 ' + r.score[0] + '　敵 ' + r.score[1] : r.front === 'beacon' ? '運んだ深さ 味方 ' + r.score[0] + '%　敵 ' + r.score[1] + '%' : r.front === 'zone' ? '得点 ' + r.score[0] + ' 対 ' + r.score[1] : '落とした司令部 ' + r.done + '/4', '自分: 撃破 ' + r.myKills + '両　与ダメージ 敵' + r.myDealt.toFixed(1) + '両分　／　味方全体の撃破 ' + r.kills + '両', '勲章 +' + r.gain + '（持っている数 ' + r.medals + '）', r.fixed ? '難易度 ' + r.level + '（達人ゲージは変わりません）' : { hold: '防衛線', assault: '侵攻戦', zone: '8対8', beacon: '8対8', core: '8対8', dm: '8対8' }[r.front] + 'の達人ゲージ ' + r.before + ' → ' + r.gauge];
+      const F = [r.front === 'hold' ? '耐えた波 ' + r.waves : r.front === 'train' ? '突破した関門 味方 ' + r.score[0] + '　敵 ' + r.score[2] + '　進んだ距離 味方 ' + r.score[1] + '%　敵 ' + r.score[3] + '%' : r.front === 'dm' ? '撃破数 味方 ' + r.score[0] + '　敵 ' + r.score[1] : r.front === 'core' ? '司令部へのダメージ 味方 ' + r.score[0] + '　敵 ' + r.score[1] : r.front === 'beacon' ? '運んだ深さ 味方 ' + r.score[0] + '%　敵 ' + r.score[1] + '%' : r.front === 'zone' ? '得点 ' + r.score[0] + ' 対 ' + r.score[1] : '落とした司令部 ' + r.done + '/4', '自分: 撃破 ' + r.myKills + '両　与ダメージ 敵' + r.myDealt.toFixed(1) + '両分　／　味方全体の撃破 ' + r.kills + '両', '勲章 +' + r.gain + '（持っている数 ' + r.medals + '）', r.fixed ? '難易度 ' + r.level + '（達人ゲージは変わりません）' : { hold: '防衛線', assault: '侵攻戦', zone: '8対8', beacon: '8対8', core: '8対8', dm: '8対8', train: '8対8' }[r.front] + 'の達人ゲージ ' + r.before + ' → ' + r.gauge];
       if (r.bonus) F.push('功績値 ' + r.merit + '（占領・防衛・運搬などの働き。勲章に +' + r.bonus + '）');
       if (r.lower !== undefined) F.push('部屋の難易度 ' + r.lower + ' が自分より低いので、上がり幅が小さくなりました');
       if (r.special) F.unshift('★ 報酬: ' + TK.byId[r.special].name + ' を手に入れました（車庫に入っています）');

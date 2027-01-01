@@ -56,7 +56,7 @@ SETUP = r"""
         const g = K.buy(best.id); if (typeof g === 'string') continue;
         K.assign(who, g.uid);
         if (cur && who === 'player') K.sell(cur);
-        log.push((who === 'player' ? '自分' : '仲間') + ' ' + best.id + ' ' + D.PRICE[best.id] + '円');
+        log.push((who === 'player' ? '自分' : '仲間') + ' ' + best.id + ' ' + D.PRICE[best.id] + 'G');
       }
       return log;
     },

@@ -22,7 +22,8 @@ TK.front = (function () {
     zone: { name: '陣取り戦', short: '地点の過半数を持ち続けろ', goal: '地点の過半数を1分半持ち続けた側の勝ち。決まらなければ5分後のポイントで決まる。何度でも復活する' },
     beacon: { name: 'ビーコン戦', short: 'ビーコンを敵陣の奥へ運べ', goal: '中央のビーコンを拾って敵陣の奥の目印まで運んだ側の勝ち。5分たったら、深くまで運んだ側の勝ち。何度でも復活する' },
     core: { name: '司令部戦', short: 'シールドを割って敵の司令部を撃て', goal: '敵の司令部のシールドを割ると、20秒だけ司令部を撃てる。司令部の耐久を削り切ればその場で勝ち。5分たったら与えたダメージが多い側の勝ち。何度でも復活する' },
-    dm: { name: 'デスマッチ', short: '時間内に多く倒した側の勝ち', goal: '5分で敵を多く倒した側の勝ち（先に40両でノックアウト）。同数なら次の1両で決着。何度でも復活する' }
+    dm: { name: 'デスマッチ', short: '時間内に多く倒した側の勝ち', goal: '5分で敵を多く倒した側の勝ち（先に40両でノックアウト）。同数なら次の1両で決着。何度でも復活する' },
+    train: { name: '装甲列車戦', short: '列車を敵陣の奥まで走らせろ', goal: '装甲列車に乗ると敵陣へ向かって走る。敵陣の端まで走らせた側の勝ち。5分たったら、突破した関門の多い側（同じなら深く進んだ側）の勝ち。何度でも復活する' }
   };
   const DM = { limit: 300, ko: 40 };         // 5分。先に ko 両撃破した側は、その場で勝ち
   // 8人戦の共通の規則: 復活直後の保護の秒数、敵の本拠地（半分の幅の base より奥）には入れない、切れた履帯は repair 秒で直る
@@ -55,8 +56,8 @@ TK.front = (function () {
   const POOL = ['mi24', 'ah1', 'ah64', 'ka52', 'goliath', 'panjan', 'zu23', 'fort_n', 'oi', 'musashi_e', 'ratte', 'hq'];
 
   let B = null, api = null, M = null;
-  const duel = kind => kind === 'zone' || kind === 'beacon' || kind === 'core' || kind === 'dm';          // 8対8の戦い
-  const mapsOf = kind => kind === 'beacon' ? TK.BEACON_MAPS : kind === 'core' ? TK.CORE_MAPS : TK.ZONE_MAPS;
+  const duel = kind => kind === 'zone' || kind === 'beacon' || kind === 'core' || kind === 'dm' || kind === 'train';          // 8対8の戦い
+  const mapsOf = kind => kind === 'train' ? TK.TRAIN_MAPS : kind === 'beacon' ? TK.BEACON_MAPS : kind === 'core' ? TK.CORE_MAPS : TK.ZONE_MAPS;
   const halfFor = (kind, opt) => kind === 'hold' ? HOLD.half : kind === 'assault' ? ASSAULT.half
     : (mapsOf(kind).find(m => opt && opt.front && m.id === opt.front.map) || {}).half || ZONE.half;
   const friends = () => B.tanks.filter(t => t.team === 0 && !t.hq && !t.post);      // 味方の司令部と防衛線の砲台は数えない
@@ -216,6 +217,7 @@ TK.front = (function () {
         t.home = null; t.home0 = { x: t.pos.x, z: t.pos.z, h: Math.PI };
       });
       if (M.kind === 'dm') M.kills = [0, 0];
+      if (M.kind === 'train') TK.trainMode.start(B, api, M);
       if (M.kind === 'core') {
         // シールドの量は、両軍の火力の平均で決める（どちらも同じ）
         const size = Math.max(200, Math.round((crewAll.concat(foes()).reduce((n, t) => n + dps(t), 0) / 2) * CORE.shieldSec / 10) * 10);
@@ -248,7 +250,8 @@ TK.front = (function () {
       M.spawned = [false, false, false, false]; M.done = 0;
       section(0);
     }
-    if (M.kind !== 'hold') TK.tactics.start(B, M, M.gz, duel(M.kind) ? opt.front.lineup.plays : null, api.rand, duel(M.kind) ? opt.front.lineup.persona : null);
+    if (M.kind === 'train') { TK.tactics.stop(); TK.trainAI.reset(); }      // 列車戦の行き先は train/ai.js が決める
+    else if (M.kind !== 'hold') TK.tactics.start(B, M, M.gz, duel(M.kind) ? opt.front.lineup.plays : null, api.rand, duel(M.kind) ? opt.front.lineup.persona : null);
   }
 
   // ---------------------------------------------- 防衛線
@@ -483,6 +486,7 @@ TK.front = (function () {
     const H = TK.world.HALF, edge = H * BASE;
     for (const t of B.tanks) {
       if (t.dead || t.core !== undefined) continue;
+      if (t.riding) { t.safeUntil = t.fresh = 0; continue; }      // 列車の乗り手に保護は無い
       if (t.cut) { if (!t.cutAt) t.cutAt = B.time; else if (B.time - t.cutAt > REPAIR) { t.cut = null; t.cutAt = 0; t.trackDmg = 0; } } else t.cutAt = 0;
       if (t.safeUntil <= B.time) t.safeUntil = 0;
       if (!B.versus || t.spec.fly) continue;
@@ -597,12 +601,13 @@ TK.front = (function () {
     } else if (M.kind === 'zone') zone(dt);
     else if (M.kind === 'beacon') beacon(dt);
     else if (M.kind === 'core') core(dt);
+    else if (M.kind === 'train') TK.trainMode.update(dt);
     else if (M.kind === 'dm') {
       for (const t of B.tanks) { if (t.dead && !t.scored) { t.scored = true; M.kills[1 - t.team]++; } else if (!t.dead) t.scored = false; }
     }
     else assault(dt);
     rules();
-    TK.tactics.update();
+    if (M.kind === 'train') TK.trainAI.update(); else TK.tactics.update();
     sweep(dt);
     TK.missions.pickups();
   }
@@ -612,13 +617,14 @@ TK.front = (function () {
     const r = verdict();
     if (r && M.vsf) {
       const even = M.kind === 'beacon' ? M.scored === undefined && M.best[0] === M.best[1] : M.kind === 'zone' ? M.maj[0] < ZONE.keep && M.maj[1] < ZONE.keep && Math.floor(M.score[0]) === Math.floor(M.score[1])
-        : M.kind === 'core' ? M.core[0].hurt === M.core[1].hurt && (M.core[0].open > 0 ? 0 : M.core[0].shield) === (M.core[1].open > 0 ? 0 : M.core[1].shield) : false;
+        : M.kind === 'core' ? M.core[0].hurt === M.core[1].hurt && (M.core[0].open > 0 ? 0 : M.core[0].shield) === (M.core[1].open > 0 ? 0 : M.core[1].shield) : M.kind === 'train' ? M.train.arrived < 0 && TK.trainMode.ahead() === 0 : false;
       B.winner = even ? null : r.state === 'win' ? 0 : 1;
       if (even) return { state: 'lose', reason: 'draw' };
     }
     return r;
   }
   function verdict() {
+    if (M.kind === 'train') return TK.trainMode.verdict();
     if (M.kind === 'dm') {
       const ko = Math.max(M.kills[0], M.kills[1]) >= DM.ko;
       if (M.t < DM.limit && !ko || M.kills[0] === M.kills[1]) return null;
@@ -648,6 +654,7 @@ TK.front = (function () {
     return M.hqs.every(t => t.dead) ? { state: 'win' } : null;
   }
   function status() {
+    if (M.kind === 'train') return TK.trainMode.status();
     if (M.kind === 'dm') {
       const left = Math.ceil(DM.limit - M.t);
       return 'デスマッチ　' + (left > 0 ? '残り ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') + '　' + DM.ko + '両でノックアウト' : '延長（次の1両で決着）');
@@ -700,6 +707,7 @@ TK.front = (function () {
   // 確認スクリプトで自分の車両も AI が動かすときの行き先
   function botGoal(t) {
     const ai = t.ai;
+    if (M.kind === 'train') return;                      // train/ai.js が決める
     if (M.kind === 'hold') { const p = M.guard[(t.nid || 0) % M.guard.length]; ai.goal.set(p.x + ai.side * 8, 0, p.z); }
     else if (M.kind === 'beacon') { const g = M.beacon.by === t.nid ? M.goals[0] : M.beacon; ai.goal.set(g.x, 0, g.z); }
     else if (M.kind === 'dm') { const list = foes().filter(o => !o.dead); if (list.length) ai.goal.set(list.reduce((n, o) => n + o.pos.x, 0) / list.length, 0, list.reduce((n, o) => n + o.pos.z, 0) / list.length); }

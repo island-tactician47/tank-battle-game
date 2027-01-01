@@ -202,7 +202,7 @@ TK.fx = (function () {
     for (const s of shells) {
       let m = tracers.get(s);
       const emg = s.from && s.from.spec && s.from.spec.emg, pl = s.from && s.from.spec && s.from.spec.sp === 'plasma';
-      if (s.atgm || s.guide || s.from && s.from.spec && s.from.spec.atgm && !s.from.stash) {
+      if (s.atgm || s.guide || !s.train && s.from && s.from.spec && s.from.spec.atgm && !s.from.stash) {
         if (!m) { m = missile(s); tracers.set(s, m); scene.add(m); }
         m.position.copy(s.pos); m.lookAt(s.pos.clone().add(s.vel)); trail(m, s);
         continue;
@@ -345,6 +345,16 @@ TK.audio = (function () {
   }
   let rotorAt = 0;
   function rotor(vol) { if (!ctx || ctx.currentTime - rotorAt < 0.09) return; rotorAt = ctx.currentTime; burst(0.55 * vol, 190, 0.075); }
+  // 装甲列車のディーゼルのうなり（短く重ねて鳴らす）・継ぎ目の音・警笛
+  function diesel(v) { burst(0.4 * v, 110, 0.17); burst(0.12 * v, 320, 0.09, 'bandpass'); }
+  function clack(v) { burst(0.3 * v, 1300, 0.05, 'bandpass'); burst(0.4 * v, 220, 0.09); }
+  function horn(v) {
+    if (!ctx || off() || v < 0.02) return;
+    const t = ctx.currentTime, g = ctx.createGain(), f = ctx.createBiquadFilter();
+    f.type = 'lowpass'; f.frequency.value = 1700; f.connect(g); g.connect(master);
+    g.gain.setValueAtTime(0.001, t); g.gain.linearRampToValueAtTime(0.11 * Math.min(1, v), t + 0.08); g.gain.setValueAtTime(0.11 * Math.min(1, v), t + 0.75); g.gain.linearRampToValueAtTime(0.001, t + 1.15);
+    for (const hz of [311, 392, 466]) { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(hz * 0.93, t); o.frequency.linearRampToValueAtTime(hz, t + 0.15); o.connect(f); o.start(t); o.stop(t + 1.2); }
+  }
   // 短い通知音（演出）。freqs の音を step 秒ずつずらして鳴らす
   function chime(freqs, step, len) {
     if (!ctx || off() || !seOut) return;
@@ -357,7 +367,7 @@ TK.audio = (function () {
   }
   return {
     chime, dropped: () => dropped,
-    unlock, mg, flame, rotor,
+    unlock, mg, flame, rotor, diesel, clack, horn,
     // cal: 口径（mm）。音の大きさ・高さが変わる
     cannon: (v, cal) => { if (!sample(cal && cal < 60 ? 'cannon_s' : cal >= 110 ? 'cannon_l' : 'cannon_m', v)) { burst(v * 0.9, 700, 0.55); burst(v * 0.6, 160, 1.3); } },
     boom: v => { if (!sample('explode', v)) { burst(v, 420, 1.6); burst(v * 0.7, 90, 2.0); } },

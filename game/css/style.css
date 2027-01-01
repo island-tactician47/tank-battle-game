@@ -222,6 +222,11 @@ body.playing #rotate.show{display:block;bottom:auto;top:96px}
 @media (hover:hover){.mTune:has(.uUp[data-k=reload]:hover) i.p-reload,.mTune:has(.uUp[data-k=power]:hover) i.p-power,.mTune:has(.uUp[data-k=armor]:hover) i.p-armor,.mTune:has(.uUp[data-k=speed]:hover) i.p-speed,.mTune:has(.uUp[data-k=ammo]:hover) i.p-ammo{display:block}}
 /* メニューの各画面の消音ボタン（戦闘中は右上の盤の方を使う） */
 #volBox{z-index:31}
+/* 言語ごとの字と幅 */
+html.lang-zh,html.lang-zh body{font-family:system-ui,"Microsoft YaHei UI","PingFang SC","Noto Sans SC",sans-serif}
+html.lang-en .sRow>em{width:44px;font-size:11px}
+#langRow{display:flex;justify-content:center;gap:8px;margin:6px 0 10px}
+#langRow button.on{outline:2px solid currentColor}
 #volBox label{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin:10px 0;font-size:14px}
 #volBox input{width:min(240px,50vw);height:30px}
 #volBox output{width:2.5em;text-align:right}
@@ -314,3 +319,10 @@ body.playing #rotate.show{display:block;bottom:auto;top:96px}
 #tiltHint{position:fixed;left:50%;top:calc(50% + 34px);transform:translateX(-50%);font-size:12px;color:#ffb9a0;text-shadow:0 1px 3px #000;pointer-events:none;white-space:nowrap}
 
 .rivalGrid .card img { width: 100%; max-width: 240px; }
+/* 装甲列車戦の乗る／降りる */
+#boardBtn{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(28px + env(safe-area-inset-bottom));min-width:150px;min-height:52px;font-size:18px;font-weight:bold;background:#7a5a18;touch-action:none;z-index:5}
+#boardBtn:disabled{opacity:.6}
+body.dead #boardBtn{display:none}
+#trainWay{position:fixed;left:50%;top:24%;transform:translateX(-50%);pointer-events:none;text-align:center;text-shadow:0 1px 3px #000;font-size:13px;font-weight:bold}
+#trainWay[hidden]{display:none}
+#trainWay b{display:block;font-size:30px;line-height:1}

@@ -46,7 +46,8 @@ TK.world = (function () {
     // 沼（泥沼の戦場）: [x, z, 半径, 深さ]（m）。点対称。水につかる所は遅い
     if (stage.bogs) for (const [bx, bz, r, deep] of stage.bogs) for (const s of [1, -1]) { const d = Math.hypot(x - s * bx, z - s * bz); if (d < r) h -= deep * Math.min(1, (r - d) / 7); }
     // 川（橋のある戦場）: 中央を東西に掘る。橋の所は地面のまま
-    if (stage.river) { const R = stage.river, d = R.half - Math.abs(z); if (d > 0 && !R.bridges.some(bx => Math.abs(x - bx) < R.bw)) h -= R.depth * Math.min(1, d / 4); }
+    if (stage.river) { const R = stage.river, d = R.half - (R.at ? Math.min(...R.at.map(a => Math.abs(z - a))) : Math.abs(z));      // at: 川が複数あるときの位置
+       if (d > 0 && !R.bridges.some(bx => Math.abs(x - bx) < R.bw)) h -= R.depth * Math.min(1, d / 4); }
     const e = Math.max(Math.abs(x), Math.abs(z)) - HALF;        // 戦場の外は山
     if (e > 0) h += Math.min(e * e * 0.012, 45) * (stage.water ? openness(x, z) : 1);
     // 港の海・大橋の川（stages.js の water）。縁の4mで落とす
@@ -103,7 +104,7 @@ TK.world = (function () {
       const k = 0.7 + rnd() * 0.8;
       // 種類: 0 針葉樹、1 広葉樹（森・市街の公園）、2 枯れ木（湿地）
       const type = stage.dead && rnd() < 0.6 ? 2 : (stage.leaf2 || stage.town) && rnd() < 0.45 ? 1 : 0;
-      if (stage.river && Math.abs(z) < stage.river.half + 2) continue;      // 川の中と橋には木を生やさない
+      if (stage.river && (stage.river.at || [0]).some(a => Math.abs(z - a) < stage.river.half + 2)) continue;      // 川の中と橋には木を生やさない
       // 8対8の森: 戦場の幅の外（横の壁の向こう）と、司令部の場所には植えない
       if (stage.treeX && (Math.abs(x) > stage.treeX || Math.abs(z) > HALF || Math.hypot(x, Math.abs(z) - 110) < 22)) continue;
       if ((stage.bogs && height(x, z) < WATER + 0.2) || (stage.water && height(x, z) < level() + 0.4)) continue;

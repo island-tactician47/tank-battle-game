@@ -333,7 +333,7 @@ TK.game = (function () {
   }
   let bannerT = 0, missionT = 0, nextTip = '';
   // 負けた理由（任務ごと）
-  const REASON = { draw: '時間切れ。引き分け', wiped: '復活を使い切って、隊が全滅した', knockout: '敵が先に40両を撃破した（ノックアウト）', kills: '時間切れ。撃破数で負けた', core: '時間切れ。司令部に与えたダメージが少なかった', coreko: '味方の司令部の耐久を削り切られた（ノックアウト）', carried: '敵がビーコンを運び込んだ', depth: '時間切れ。敵より深く運べなかった', zones: '敵が地点の過半数を持ち続けた', points: '時間切れ。得点で負けた', overrun: '中央の拠点が占拠された', hq: '味方の司令部を壊された', lives: '残機がなくなった（3回やられた）', idle: '自分の砲弾が1発も当たっていない', lead: '隊長車がやられ、隊は撤退した', captured: '拠点を奪われた', absent: '拠点を守り切れなかった（拠点にいた時間が足りない）', convoy: 'トラックを2台失った', engineers: '工兵のトラックを失い、橋を落とせなかった', breach: '陣地を突破された', late: '時間切れ', surrounded: '退路を断たれ、包囲された', net: 'ホストとの通信が切れた' };
+  const REASON = { draw: '時間切れ。引き分け', wiped: '復活を使い切って、隊が全滅した', knockout: '敵が先に40両を撃破した（ノックアウト）', kills: '時間切れ。撃破数で負けた', core: '時間切れ。司令部に与えたダメージが少なかった', coreko: '味方の司令部の耐久を削り切られた（ノックアウト）', carried: '敵がビーコンを運び込んだ', depth: '時間切れ。敵より深く運べなかった', train: '敵が装甲列車を味方の陣地まで走らせた', trainfar: '時間切れ。列車を敵より先へ進められなかった', zones: '敵が地点の過半数を持ち続けた', points: '時間切れ。得点で負けた', overrun: '中央の拠点が占拠された', hq: '味方の司令部を壊された', lives: '残機がなくなった（3回やられた）', idle: '自分の砲弾が1発も当たっていない', lead: '隊長車がやられ、隊は撤退した', captured: '拠点を奪われた', absent: '拠点を守り切れなかった（拠点にいた時間が足りない）', convoy: 'トラックを2台失った', engineers: '工兵のトラックを失い、橋を落とせなかった', breach: '陣地を突破された', late: '時間切れ', surrounded: '退路を断たれ、包囲された', net: 'ホストとの通信が切れた' };
   function banner(text, sec) { $('banner').textContent = text; $('banner').classList.add('show'); bannerT = sec; }
 
   // ------------------------------------------------ 開始と終了
@@ -502,6 +502,7 @@ TK.game = (function () {
     const side = n => B.tanks.filter(t => t.team === n && !t.hidden && t.core === undefined && !t.post && !(t.hq && t.team === 0)).sort((a, b) => a.nid - b.nid).map(cell).join('');
     let mid, right;
     if (M.kind === 'zone') { mid = '<span><em class="good">' + Math.floor(M.score[0]) + '</em>:<em class="bad">' + Math.floor(M.score[1]) + '</em></span>'; right = '<span class="foe">' + side(1) + '</span>'; }
+    else if (M.kind === 'train') { mid = TK.trainUI.head(M); right = '<span class="foe">' + side(1) + '</span>'; }
     else if (M.kind === 'dm') { mid = '<span><em class="good">' + M.kills[0] + '</em>:<em class="bad">' + M.kills[1] + '</em></span>'; right = '<span class="foe">' + side(1) + '</span>'; }
     else if (M.kind === 'core') { mid = '<span><em class="good">' + Math.floor(M.core[1].hurt) + '</em>:<em class="bad">' + Math.floor(M.core[0].hurt) + '</em></span>'; right = '<span class="foe">' + side(1) + '</span>'; }
     else if (M.kind === 'beacon') { mid = '<span><em class="good">' + TK.front.pct(0) + '%</em>:<em class="bad">' + TK.front.pct(1) + '%</em></span>'; right = '<span class="foe">' + side(1) + '</span>'; }
@@ -548,7 +549,7 @@ TK.game = (function () {
   let aimed = null;                        // 照準の先にある戦車
   // 自走砲は照準鏡のかわりに「上から狙う」: 着弾点を地面の上で直接動かす（低い視点だと丘や木で遠くを狙えない）
   let top = null, lastTop = null;          // { x, z, yaw } 狙っている地点と、画面の上の向き。lastTop: 閉じたときの地点（開き直すとそこから）
-  const topAiming = () => !!(C.state.scope && B.player && !B.player.dead && B.player.spec.arty);
+  const topAiming = () => !!(C.state.scope && B.player && !B.player.dead && !B.player.riding && B.player.spec.arty);
   // 初めて開くときは、届く中でいちばん近い敵の所から。いなければ向いている先の 250m
   function openTop(t) {
     const a = TK.foes.range(t), far = o => Math.hypot(o.pos.x - t.pos.x, o.pos.z - t.pos.z);
@@ -639,12 +640,12 @@ TK.game = (function () {
     look.set(Math.sin(cam.yaw) * Math.cos(cam.pitch), Math.sin(cam.pitch), Math.cos(cam.yaw) * Math.cos(cam.pitch));
     const v = views.get(t);
     if (zoom) {
-      camera.position.copy(t.pos); camera.position.y += t.spec.H + 0.45;
+      camera.position.copy(t.pos); camera.position.y += t.riding ? 6.2 : t.spec.H + 0.45;      // 列車では屋根の上から
       if (v) for (const m of v.meshes) m.visible = false;
     } else {
       if (v) for (const m of v.meshes) m.visible = true;
-      const pivot = new V3(t.pos.x, t.pos.y + t.spec.H + 1.3, t.pos.z);
-      const want = pivot.clone().addScaledVector(look, t.spec.crusher ? -Math.max(20, t.spec.L * 1.2) : -13);   // 大きい車体は少し引く
+      const pivot = new V3(t.pos.x, t.pos.y + (t.riding ? 8.6 : t.spec.H + 1.3), t.pos.z);
+      const want = pivot.clone().addScaledVector(look, t.riding ? -24 : t.spec.crusher ? -Math.max(20, t.spec.L * 1.2) : -13);   // 大きい車体は少し引く
       want.y += 1.2;
       const low = new V3(t.pos.x, t.pos.y + t.spec.H * 0.8, t.pos.z);
       const k = Math.min(W.rayObstacles(pivot, want), B.yamato ? TK.landship.ray(pivot, want) : 2);      // 大和の中にも入らない
@@ -678,7 +679,7 @@ TK.game = (function () {
   //  上から狙う視点では、画面の中心の十字が狙いで、輪は砲が向いている所。黄色の間は十字を追いかけていて、重なると緑
   let artyRing = null;
   function aimRing() {
-    const p = B.player, on = running && B.state === 'fight' && p && !p.dead && p.spec.arty;
+    const p = B.player, on = running && B.state === 'fight' && p && !p.dead && !p.riding && p.spec.arty;
     if (!on) { if (artyRing) artyRing.visible = false; return; }
     if (!artyRing) {
       artyRing = new THREE.Mesh(new THREE.RingGeometry(0.82, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.8, depthTest: false, fog: false }));
@@ -771,7 +772,7 @@ TK.game = (function () {
     // 大人数の戦闘で重くならないように、細かい形にするのはカメラに近い8両まで
     const nearLimit = views.size > 8 ? Array.from(views.keys(), t => camera.position.distanceTo(t.pos)).sort((a, b) => a - b)[8] : Infinity;
     for (const [t, v] of views) {
-      v.root.visible = !t.hidden;                     // 隠れている待ち伏せの敵（enemy/ambush.js）
+      v.root.visible = !t.hidden && !t.riding;        // 隠れている待ち伏せの敵（enemy/ambush.js）
       safeShield(t, v, t.safeUntil > B.time && !t.dead && !t.hidden && !(t.isPlayer && C.state.scope));      // 照準鏡をのぞく間は自分の膜を消す
       if (!t.cut && v.broke) { v.root.remove(v.broke); v.broke = null; }      // 修理された
       v.root.position.copy(t.pos); v.root.quaternion.copy(t.quat);
@@ -883,7 +884,7 @@ TK.game = (function () {
       g.classList.toggle('on', !blocked && p.off < 0.02 && p.reload <= 0 && !flying && !moving);      // 緑は、狙いが定まって装填も済んだとき
     } else g.style.display = 'none';
     $('cross').style.display = p.dead ? 'none' : 'block';
-    const tilt = !p.dead && p.pblock;
+    const tilt = !p.dead && !p.riding && p.pblock;
     if (tilt || $('tiltHint')) {
       let h = $('tiltHint');
       if (!h) { h = document.createElement('div'); h.id = 'tiltHint'; $('cross').parentNode.appendChild(h); }
@@ -985,18 +986,18 @@ TK.game = (function () {
       // ミサイルの飛ぶ音: 自分の戦車からの距離で大きさ、向きで左右
       if ((hissT -= dt) <= 0 && B.player) {
         hissT = 0.2;
-        for (const s of B.shells) if (s.atgm || s.guide || s.from && s.from.spec.atgm && !s.from.stash) {
+        for (const s of B.shells) if (s.atgm || s.guide || !s.train && s.from && s.from.spec.atgm && !s.from.stash) {
           const dx = s.pos.x - B.player.pos.x, dz = s.pos.z - B.player.pos.z, d = Math.hypot(dx, dz);
           A.hiss(1 - d / 220, d < 1 ? 0 : -Math.sin(Math.atan2(dx, dz) - cam.yaw));
         }
       }
-      hud(dt);
+      hud(dt); TK.trainUI.hud();
       const p = B.player;
       // ヘリの羽音: いちばん近いヘリとの距離で大きさを決める
       let air = 0; for (const o of B.tanks) if (o.spec.fly && !o.dead && !o.hidden) air = Math.max(air, 1 - camera.position.distanceTo(o.pos) / 320);
       if (air > 0 && B.state === 'fight') A.rotor(air);
       const s = p && p.spec, tracked = !!s && !(s.onWheels || s.wheels || s.fly || s.rail || s.foe === 'wheeled' || NO_TRACK.has(s.id));
-      A.engine(p && !p.dead && B.state === 'fight' ? Math.min(1, Math.abs(p.v) / p.spec.speed + Math.abs(p.input.steer) * 0.3) : -1, tracked);
+      A.engine(p && !p.dead && !p.riding && B.state === 'fight' ? Math.min(1, Math.abs(p.v) / p.spec.speed + Math.abs(p.input.steer) * 0.3) : -1, tracked);
       if (endTimer > 0) { endTimer -= dt; if (endTimer <= 0) result(); }
     } else if (!running) {
       // メニューの後ろで選んだ車両を回して見せる
@@ -1103,6 +1104,8 @@ TK.game = (function () {
         const show = () => { i.nextElementSibling.textContent = i.value; };
         i.value = A.volume(i.dataset.vol); i.oninput = () => { A.setVolume(i.dataset.vol, i.value); show(); }; show();
       }
+      // 言語を変えると読み直すので、戦いの最中と通信の部屋では出さない
+      $('langBlock').hidden = running || !!(TK.netUI && TK.netUI.inRoom());
       $('volBox').hidden = !open;
     },
     sound() {

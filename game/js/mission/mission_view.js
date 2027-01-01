@@ -12,10 +12,10 @@ TK.missionView = (function () {
   }
   function ring(x, z, r, color) {
     const mat = o => new THREE.MeshBasicMaterial({ color: lin(color), transparent: true, opacity: o, depthWrite: false, fog: false });
-    const g = new THREE.Mesh(drape(new THREE.RingGeometry(r - 0.8, r, 96).rotateX(-Math.PI / 2), x, z, 0.35), mat(0.75));
+    const g = new THREE.Mesh(drape(new THREE.RingGeometry(r - 1.2, r, 96).rotateX(-Math.PI / 2), x, z, 0.35), mat(0.95));
     g.position.set(x, 0, z); g.renderOrder = 3; group.add(g);
     // 内側の塗りは、半径方向にも分けて地面に沿わせる
-    const fill = new THREE.Mesh(drape(new THREE.RingGeometry(0.01, r - 0.8, 64, 12).rotateX(-Math.PI / 2), x, z, 0.3), mat(0.12));
+    const fill = new THREE.Mesh(drape(new THREE.RingGeometry(0.01, r - 1.2, 64, 12).rotateX(-Math.PI / 2), x, z, 0.3), mat(0.28));
     fill.position.set(x, 0, z); group.add(fill);
     return g;
   }
@@ -144,6 +144,7 @@ TK.missionView = (function () {
       const w = M.riverX[e + 1] - M.riverX[e], mesh = new THREE.Mesh(new THREE.BoxGeometry(w, 0.3, M.river.half * 2 - 2), new THREE.MeshStandardMaterial({ color: lin(0x3a6f8f), roughness: 0.2, metalness: 0.2 }));
       mesh.position.set((M.riverX[e] + M.riverX[e + 1]) / 2, TK.world.height((M.riverX[e] + M.riverX[e + 1]) / 2, 0) + 1.2, 0); group.add(mesh);
     }
+    if (M.kind === 'train') TK.trainView.attach(group, M);
     marks = M.kind === 'zone' ? M.points.map(p => { const r = ring(p.x, p.z, p.r, 0xdddddd); return [r, group.children[group.children.length - 1], flag(p.x, p.z, 0xdddddd).userData.cloth]; }) : [];
     mark = null; domes = [];
     if (TK.front.duel(M.kind)) for (const i of [0, 1]) {                 // 本拠地の境目（敵は入れない）
@@ -182,6 +183,7 @@ TK.missionView = (function () {
   function drop(g) { group.remove(g); g.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }
   function update() {
     if (!M || !group) return;
+    if (M.kind === 'train') TK.trainView.update(M);
     if (M.kind === 'bridge') { M.ring.visible = M.fill.visible = M.phase === 3; }
     if (M.kind === 'field' && M.ring) M.ring.visible = M.fill.visible = M.ringOn;
     if (M.items) {                                             // 掃討と40面
@@ -202,7 +204,7 @@ TK.missionView = (function () {
       line.material.color.copy(tone(p.owner)); cloth.material.color.copy(tone(p.owner));      // 輪と旗は、持っている側
       // 塗りは、進み具合の分だけ濃くする（0 は白く薄い、占領し切ると一番濃い）
       const k = Math.min(1, Math.abs(p.prog));
-      fill.material.color.copy(tone(k > 0.01 ? (p.prog > 0 ? 0 : 1) : -1)); fill.material.opacity = 0.1 + 0.5 * k;
+      fill.material.color.copy(tone(k > 0.01 ? (p.prog > 0 ? 0 : 1) : -1)); fill.material.opacity = 0.24 + 0.4 * k;
     });
     if (M.kind === 'recon' || M.kind === 'capture') M.points.forEach((p, i) => { if (p.done && flags[i]) flags[i].userData.cloth.material.color.copy(lin(0x6fe35a)); });
   }
@@ -232,7 +234,7 @@ TK.missionView = (function () {
   }
   function detach() {
     if (group && scene) { scene.remove(group); group.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }
-    group = null; M = null; flags = []; mark = null; domes = []; items.clear();
+    TK.trainView.detach(); group = null; M = null; flags = []; mark = null; domes = []; items.clear();
   }
   return { naval, attach, update, detach, hq };
 })();

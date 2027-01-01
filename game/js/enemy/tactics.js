@@ -716,6 +716,7 @@ TK.tactics = (function () {
   }
 
   // 命令が変わったら、すぐ考え直す
+  const stop = () => { state = null; };      // 指揮役を使わないルール（装甲列車戦）
   function redo() { if (state) { state[0].next = 0, state[0].until = 0, state[1].next = 0; if (state[2]) state[2].next = 0; } }
   function update() {
     if (!state) return;
@@ -740,5 +741,5 @@ TK.tactics = (function () {
   const stats = () => state ? state.slice(0, 2).map(S => Object.assign({ p: S.p, retreat: S.P && S.P.retreat[0] }, S.log)) : null;
   const playOf = team => state && state[team].play ? PLAY_NAME[state[team].play] : '';
 
-  return { LINEUPS, lineup, start, update, redo, playOf, personaOf, stats };
+  return { LINEUPS, lineup, start, update, redo, stop, playOf, personaOf, stats };
 })();

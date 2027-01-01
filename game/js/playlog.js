@@ -86,7 +86,7 @@ TK.playlog = (function () {
   const all = () => run('readonly', s => s.getAll());
   async function download() {
     let list;
-    try { list = await all(); } catch (e) { window.alert('記録を読み出せませんでした'); return; }
+    try { list = await all(); } catch (e) { window.alert(TK.i18n.tr('記録を読み出せませんでした')); return; }
     const a = document.createElement('a'), parts = ['['];      // 1戦ずつ文字にする（まとめて1つの文字列にすると大きすぎることがある）
     list.forEach((m, i) => parts.push((i ? ',' : '') + JSON.stringify(m)));
     parts.push(']');
@@ -94,7 +94,7 @@ TK.playlog = (function () {
     a.download = 'tank-playlog-' + new Date().toISOString().slice(0, 10) + '.json'; document.body.appendChild(a); a.click(); a.remove();
   }
   async function clear() {
-    if (!window.confirm('動きの記録を全部消します。書き出していない分は戻せません。')) return;
+    if (!window.confirm(TK.i18n.tr('動きの記録を全部消します。書き出していない分は戻せません。'))) return;
     await run('readwrite', s => { s.clear(); }); view();
   }
   return { begin, tick, end, view, toggle, download, clear, all };

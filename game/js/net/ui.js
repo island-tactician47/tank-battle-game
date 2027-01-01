@@ -8,7 +8,7 @@ TK.netUI = (function () {
   const COOP = [['campaign', 'キャンペーン', () => TK.campaignUI], ['siege', '迎撃戦', () => ({ open: () => TK.siegeUI.open('sortie') })], ['front', '8人戦', () => ({ open: () => TK.siegeUI.open('front') })], ['history', '史実モード', () => TK.historyUI], ['sandbox', 'サンドボックス', () => TK.sandboxUI]];
   const VS = [['vs-team', 'チーム戦'], ['vs-royale', 'バトルロイヤル'], ['vs-zone', '8対8 陣取り'], ['vs-beacon', '8対8 ビーコン'], ['vs-core', '8対8 司令部'], ['vs-dm', '8対8 デスマッチ']];
   const SIZES = { 'vs-team': [[1, '1対1'], [2, '2対2'], [3, '3対3'], [5, '5対5'], [8, '8対8']], 'vs-royale': [[4, '4両'], [6, '6両'], [8, '8両'], [12, '12両']] };
-  let note = '', form = { name: localStorage.getItem('tk-net-name') || 'プレイヤー', room: String(100000 + Math.floor(Math.random() * 900000)), kind: 'peer' };
+  let note = '', form = { name: localStorage.getItem('tk-net-name') || TK.i18n.tr('プレイヤー'), room: String(100000 + Math.floor(Math.random() * 900000)), kind: 'peer' };
   let turn = JSON.parse(localStorage.getItem('tk-net-turn') || '{}'), turnOpen = false;
   TK.net.setTurn(turn);
   const WAYS = [['peer', 'インターネット（端末どうしを直結）'], ['tabs', '同じパソコンのウィンドウ同士']];
@@ -168,8 +168,9 @@ TK.netUI = (function () {
     if (act === 'medals') { close(); TK.siegeUI.open('trade'); return; }
     if (act === 'menu') { TK.game.cancelNet(); N.leave(); close(); TK.game.toMenu(true); return; }
     if (act === 'host' || act === 'join') {
-      const me = Object.assign({ name: form.name.trim() || 'プレイヤー' }, loadout(myTank()));
-      localStorage.setItem('tk-net-name', me.name);
+      const me = Object.assign({ name: form.name.trim() || TK.i18n.tr('プレイヤー') }, loadout(myTank()));
+      // 既定の名前は覚えない（言語を変えたら、その言語の既定になる）
+      if (me.name === TK.i18n.tr('プレイヤー')) localStorage.removeItem('tk-net-name'); else localStorage.setItem('tk-net-name', me.name);
       if (!form.room.trim()) { note = '部屋番号を入れてください'; draw(); return; }
       if (act === 'host' && chosen) { usePlayer(chosen); Object.assign(me, loadout(myTank())); }
       (act === 'host' ? N.host : N.join)(form.room.trim(), me, form.kind);

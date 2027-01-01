@@ -150,7 +150,7 @@ TK.city = (function () {
     const band = (cx, cz, hx, hz) => {
       const g = new THREE.PlaneGeometry(hx * 2, hz * 2, Math.max(1, Math.ceil(hx / 4)), Math.max(1, Math.ceil(hz / 4))).rotateX(-Math.PI / 2);
       const p = g.attributes.position, uv = g.attributes.uv;
-      for (let i = 0; i < p.count; i++) { const x = p.getX(i) + cx, z = p.getZ(i) + cz; p.setXYZ(i, x, height(x, z) + 0.06, z); uv.setXY(i, x / 4, z / 4); }
+      for (let i = 0; i < p.count; i++) { const x = p.getX(i) + cx, z = p.getZ(i) + cz; p.setXYZ(i, x, height(x, z) + 0.02, z); uv.setXY(i, x / 4, z / 4); }
       g.computeVertexNormals();
       flats(walkMat, g);
     };
@@ -162,20 +162,20 @@ TK.city = (function () {
     // 縁石: 歩道の道路側の端に、少し高い石の帯
     for (const w of data.walks) for (const [cx, cz, hx, hz] of [[w.x, w.z - w.hz, w.hx, 0.16], [w.x, w.z + w.hz, w.hx, 0.16], [w.x - w.hx, w.z, 0.16, w.hz], [w.x + w.hx, w.z, 0.16, w.hz]]) {
       const g = new THREE.BoxGeometry(hx * 2, 0.22, hz * 2, Math.max(1, Math.ceil(hx / 3)), 1, Math.max(1, Math.ceil(hz / 3))), p = g.attributes.position, uv = g.attributes.uv;
-      for (let i = 0; i < p.count; i++) { const x = p.getX(i) + cx, y = p.getY(i), z = p.getZ(i) + cz; p.setXYZ(i, x, height(x, z) + 0.08 + y, z); uv.setXY(i, x / 4 + y, z / 4 + y); }
+      for (let i = 0; i < p.count; i++) { const x = p.getX(i) + cx, y = p.getY(i), z = p.getZ(i) + cz; p.setXYZ(i, x, height(x, z) + 0.03 + y, z); uv.setXY(i, x / 4 + y, z / 4 + y); }
       flats(walkMat, g);
     }
-    for (const r of data.roads) put(roadMat, strip(r, height, 0.1, 4, roadMat));
+    for (const r of data.roads) put(roadMat, strip(r, height, 0.025, 4, roadMat));
     // 交差点は専用の模様: 中は線なし、手前の4方向に横断歩道
     const plate = (map, units) => new THREE.MeshStandardMaterial({ map, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: units, polygonOffsetUnits: units });
     const crossMat = G.grounded(plate(T.crossing(), -4)), zebraMat = G.grounded(plate(T.zebra(), -5)), CW = 3;
     for (const a of data.roads.filter(r => r.dir === 'z')) for (const b of data.roads.filter(r => r.dir === 'x')) {
       if (Math.abs(a.x - b.x) > b.hx || Math.abs(b.z - a.z) > a.hz) continue;
-      put(crossMat, strip({ dir: 'z', x: a.x, z: b.z, hx: a.hx, hz: b.hz }, height, 0.13, null, crossMat));
+      put(crossMat, strip({ dir: 'z', x: a.x, z: b.z, hx: a.hx, hz: b.hz }, height, 0.035, null, crossMat));
       for (const s of [-1, 1]) {
         const z = b.z + s * (b.hz + CW / 2 + 0.4), x = a.x + s * (a.hx + CW / 2 + 0.4);
-        if (Math.abs(z - a.z) < a.hz) put(zebraMat, strip({ dir: 'z', x: a.x, z, hx: a.hx, hz: CW / 2 }, height, 0.14, null, zebraMat));
-        if (Math.abs(x - b.x) < b.hx) put(zebraMat, strip({ dir: 'x', x, z: b.z, hx: CW / 2, hz: b.hz }, height, 0.14, null, zebraMat));
+        if (Math.abs(z - a.z) < a.hz) put(zebraMat, strip({ dir: 'z', x: a.x, z, hx: a.hx, hz: CW / 2 }, height, 0.045, null, zebraMat));
+        if (Math.abs(x - b.x) < b.hx) put(zebraMat, strip({ dir: 'x', x, z: b.z, hx: CW / 2, hz: b.hz }, height, 0.045, null, zebraMat));
       }
     }
 
@@ -378,5 +378,5 @@ TK.city = (function () {
     }
   }
 
-  return { mixedLayout, longLayout, layout, build, wreck };
+  return { mixedLayout, longLayout, layout, block, build, wreck };
 })();

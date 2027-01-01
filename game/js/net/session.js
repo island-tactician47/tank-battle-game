@@ -17,6 +17,7 @@ TK.net.session = (function () {
     leave();
     Object.assign(S, { role: 'host', room, link: L.open(kind || 'tabs', room, null, true), players: [], inGame: false });
     S.me = S.host = S.link.id;
+    TK.i18n.name(me.name);
     S.players = [{ peer: S.me, name: me.name, tank: me.tank, mod: me.mod, camo: me.camo, team: 0 }];
     watch();
     S.setup = Object.assign({ kind: '', stage: 'plain', size: 3, difficulty: 'normal', fill: true }, S.setup || {});
@@ -45,6 +46,7 @@ TK.net.session = (function () {
     if (S.link) { S.link.send({ type: 'bye' }); S.link.close(); }
     clearInterval(helloTimer);
     endGame();
+    TK.i18n.forget();
     Object.assign(S, { role: null, link: null, players: [], host: '', inGame: false, preparing: false, busy: false });
   }
   const lobby = () => { S.link.send({ type: 'lobby', players: S.players, setup: S.setup }); tell('lobby', S); };
@@ -72,6 +74,7 @@ TK.net.session = (function () {
     const p = S.players.find(x => x.peer === m.from);
     if (m.type === 'hello' && !p && !S.inGame && !S.preparing && S.players.length < MAX_PLAYERS) {
       const ok = !!TK.byId[m.tank];
+      TK.i18n.name(String(m.name || '').slice(0, 12));
       S.players.push({ peer: m.from, name: String(m.name || 'ゲスト').slice(0, 12), tank: ok ? m.tank : S.players[0].tank, mod: ok ? cleanMod(m.mod) : null, camo: ok ? cleanCamo(m.camo) : null, ai: cleanAI(m.ai), team: S.players.length % 2 });
       lobby();
     } else if (m.type === 'hello' && p) lobby();
@@ -86,6 +89,7 @@ TK.net.session = (function () {
       if (!S.host) S.host = m.from;
       if (m.from !== S.host) return;
       if (S.busy) { S.busy = false; S.status = { state: 'open', text: '' }; }
+      for (const p of m.players) TK.i18n.name(p.name);
       S.players = m.players; S.setup = m.setup; tell('lobby', S);
     } else if (m.type === 'busy' && !S.players.some(p => p.peer === S.me)) { S.busy = true; S.status = { state: 'wait', text: '部屋は戦いの最中です。終わると自動で入ります' }; tell('status', S); }
     else if (m.from !== S.host) return;

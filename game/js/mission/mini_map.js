@@ -40,6 +40,7 @@ TK.missionMini = (function () {
       ring(g, X, Y, s, p.x, p.z, p.r, c, !p.done);
       label(g, X, Y, p.x, p.z, p.done ? '済' : (M.kind === 'recon' ? '偵察' : '占領') + (i + 1), c, yaw, p.r * s < 14 ? p.r * s + 8 : 0);   // 小さい円は名前を円の上に
     });
+    if (M.kind === 'train' && M.train) TK.trainView.mini(g, X, Y, s, M);
     if (M.kind === 'beacon' && M.beacon) {
       M.goals.forEach((p, i) => { ring(g, X, Y, s, p.x, p.z, p.r, i ? '#ff5540' : BLUE, true); label(g, X, Y, p.x, p.z, i ? '守る' : '運ぶ先', i ? '#ff5540' : BLUE, yaw, p.r * s < 14 ? p.r * s + 8 : 0); });
       const b = M.beacon, c = TK.front.carrier();

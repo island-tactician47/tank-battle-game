@@ -52,7 +52,7 @@ TK.foes = (function () {
     const out = [];
     for (const t of B.tanks) {
       const a = t.spec.arty;
-      if (!a || t.dead || t.gone) continue;
+      if (!a || t.dead || t.gone || t.riding) continue;
       if (t.netAim !== undefined) { if (t.netAim) out.push(Object.assign({ t }, t.netAim)); continue; }
       const man = t.human || t.isPlayer;
       let p;

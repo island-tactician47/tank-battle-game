@@ -138,7 +138,7 @@ TK.camo = (function () {
   // ---- 塗装の欄（車庫と編成の画面で共用）。see: 見ている迷彩（null は今の塗装、'' は元の塗装）。acts: ボタンの操作名
   function panel(g, see, acts) {
     const cur = g.camo || '', at = see === null ? cur : see, c = get(at), money = TK.campaign.state().money;
-    const yen = n => n.toLocaleString('ja-JP') + ' 円';
+    const yen = n => n.toLocaleString('ja-JP') + ' G';
     const chips = [{ id: '', name: '元の塗装' }].concat(LIST.filter(x => !x.rival || owned().includes(x.id))).map(x => {      // ライバルの迷彩は手に入れた分だけ
       const color = x.base === undefined ? '' : '<i style="background:linear-gradient(135deg,#' + x.base.toString(16).padStart(6, '0') + ' 55%,#' + x.a.toString(16).padStart(6, '0') + ' 55%)"></i>';
       return '<button data-act="' + acts.see + '" data-v="' + x.id + '"' + (at === x.id ? ' class="on"' : '') + '>' + color + x.name + (cur === x.id ? '✓' : '') + '</button>';
