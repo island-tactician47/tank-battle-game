@@ -2391,4 +2391,13 @@ TK.DICT = [
 ["戦車は「ショップ」で買えます。", "Buy tanks in the Shop.", "坦克可在“商店”中购入。"],
 ["8対8 装甲列車", "8v8 Armored Train", "8对8 装甲列车"],
 ["8対8 装甲列車戦", "8v8 Armored Train Battle", "8对8 装甲列车战"],
+["乗る [F]", "Board [F]", "乘车 [F]"],
+["降りる [F]", "Get off [F]", "下车 [F]"],
+["機銃", "Machine gun", "机枪"],
+["並べ方", "Sort", "排序"],
+["tier 段", "By tier", "按tier分段"],
+["tier 一覧", "Tier list", "tier列表"],
+["入手順", "Acquired", "获得顺序"],
+["速度", "Speed", "速度"],
+["兵種", "Type", "兵种"],
 ];

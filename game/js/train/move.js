@@ -17,7 +17,7 @@ TK.trainMove = (function () {
         if (gate.prog >= C.stop) { gate.open = true; T.passed[rider.team]++; api.emit('objective', (rider.team ? '敵' : '味方') + 'の列車が関門を突破'); }
         return;
       }
-      want = s * T.speed;
+      want = s * T.speed * (T.s * s < 0 ? 2 : 1);      // 自陣側へ押し込まれた所からは、中間地点まで2倍で進む
       // 行き先: 次の閉じた関門か終点
       const next = T.gates[rider.team].find(g => !g.open && g.s * s > T.s * s);
       stopAt = next ? next.s : s * T.end;

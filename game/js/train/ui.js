@@ -43,7 +43,7 @@ TK.trainUI = (function () {
     b.hidden = !p.riding && !!no && no.why !== 'wait';
     if (b.hidden) return;
     b.disabled = !!no;
-    const text = p.riding ? '降りる' : no ? '乗れるまで ' + Math.ceil(no.wait) : '乗る';
+    const key = matchMedia('(pointer: fine)').matches, text = p.riding ? key ? '降りる [F]' : '降りる' : no ? '乗れるまで ' + Math.ceil(no.wait) : key ? '乗る [F]' : '乗る';
     if (b.dataset.k !== text) { b.dataset.k = text; b.textContent = text; }
   }
   // 画面上の得点欄: 開けた関門の数と、進んだ距離

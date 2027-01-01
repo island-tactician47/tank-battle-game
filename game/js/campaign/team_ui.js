@@ -28,6 +28,29 @@ TK.teamUI = (function () {
       return { key: c ? c.uid : null, label: m.name, lv: c ? K.level(c) : 0, after: m.after, g, hist: stage === null ? null : TK.HISTORY[stage].allies[k] };
     }));
   }
+  // ---- 車両の並べ方（編成の画面と、通信の部屋の「戦車を変える」で共通。端末に覚える）
+  const SORTS = [['tier', 'tier 段'], ['all', 'tier 一覧'], ['got', '入手順'], ['dmg', '威力'], ['pen', '貫徹'], ['hp', '耐久'], ['reload', '装填'], ['speed', '速度'], ['armor', '装甲'], ['kind', '兵種']];
+  const sortKey = () => { let v = null; try { v = localStorage.getItem('tk-sort'); } catch (e) {} return SORTS.some(x => x[0] === v) ? v : 'tier'; };
+  const setSort = v => { try { localStorage.setItem('tk-sort', v); } catch (e) {} };
+  const sortChips = act => '<div class="sortChips"><span>並べ方</span>' + SORTS.map(([v, l]) => '<button data-act="' + act + '" data-v="' + v + '"' + (v === sortKey() ? ' class="on"' : '') + '>' + l + '</button>').join('') + '</div>';
+  const spec = g => TK.combat.modSpec(TK.byId[g.id], TK.siege.totalMod(g) || {});      // 改造を反映した性能
+  // 値は編成のカード（siege/ui.js の tunedStats）と同じ出し方。t は改造前の車両、m は改造後
+  const STAT = { dmg: (m, t) => t.arty ? TK.ARTY_HIST.dmg(m.arty) : m.dmg, pen: m => Math.round(m.pen), hp: m => Math.round(m.hp), reload: m => m.reload,
+    speed: (m, t) => Math.round(t.kmh * (t.speedRoad ? m.speedRoad / t.speedRoad : 1)), armor: m => Math.round(m.armor[3]) };
+  const value = (key, g) => STAT[key] ? STAT[key](spec(g), TK.byId[g.id]) : null;
+  const rank = (key, g) => key === 'reload' ? -value(key, g) : value(key, g);
+  // 段の一覧 [[見出し, 車両]]。tier の段のほかは、見出しなしの1段。list は車庫の車両（{id}）
+  function arrange(list) {
+    const key = sortKey(), S = TK.SHOP;
+    if (key === 'tier') return S.byTier(list);
+    if (key === 'all') return [['', [].concat(...S.byTier(list).map(x => x[1]))]];
+    const owned = K.state().garage, got = g => owned.findIndex(o => o.id === g.id && (!g.uid || o.uid === g.uid));
+    const power = g => S.power(TK.byId[g.id]), kinds = S.KINDS.map(x => x[0]);
+    const order = key === 'got' ? (a, b) => got(a) - got(b)
+      : key === 'kind' ? (a, b) => kinds.indexOf(S.kindOf(a.id)) - kinds.indexOf(S.kindOf(b.id)) || power(b) - power(a)
+      : (a, b) => rank(key, b) - rank(key, a) || power(b) - power(a);      // 強い順（装填は短い順）
+    return [['', list.slice().sort(order)]];
+  }
   function slotCard(x, i, full) {
     const g = x.g || (x.hist ? { id: x.hist } : null);
     let h = '<button class="sCard mCard' + (i === slot ? ' on' : '') + (x.key ? '' : ' dimc') + '" data-act="team" data-v="' + i + '"' + (x.key ? '' : ' disabled') + '>' +
@@ -55,8 +78,9 @@ TK.teamUI = (function () {
     // 車庫の車両は、購入の画面と同じ tier の段に並べる
     const fav = favs(), starred = s.garage.filter(g => fav.includes(g.id));
     h += '<button class="tEdit" data-act="tStar">' + (starring ? '★ 選び終わる' : '☆ お気に入りを選ぶ') + '</button>' + (starring ? '<p class="cNote">車両を押すと、お気に入りに出し入れできます。</p>' : '');
-    for (const [tier, list] of (starred.length ? [['★ お気に入り', starred]] : []).concat(TK.SHOP.byTier(s.garage))) {
-      h += '<div class="sRow"><em>' + tier + '</em><div class="mList">';
+    h += sortChips('tSort');
+    for (const [tier, list] of (starred.length ? [['★ お気に入り', [].concat(...arrange(starred).map(x => x[1]))]] : []).concat(arrange(s.garage))) {
+      h += '<div class="sRow">' + (tier ? '<em>' + tier + '</em>' : '') + '<div class="mList">';
       for (const g of list) {
         const mine = x.g && x.g.uid === g.uid, holder = K.holder(g.uid);
         const name = !holder || holder === x.key ? '' : holder === 'player' ? '自分' : holder[0] === 'x' ? TK.scoreboard.call(+holder.slice(1) + 3) : (s.crew.find(c => c.uid === holder) || {}).name;
@@ -79,6 +103,7 @@ TK.teamUI = (function () {
       slot = +v; see = null; return { r: true, top };
     }
     if (a === 'teamBack') { slot = -1; painting = false; see = null; starring = false; return { r: true, top: backTop }; }
+    if (a === 'tSort') { setSort(v); return { r: true, top: -1 }; }
     if (a === 'tStar') { starring = !starring; return { r: true, top: -1 }; }
     if (a === 'tFav') { toggleFav(v); return { r: true, top: -1 }; }
     const x = slots(null)[slot];
@@ -96,6 +121,6 @@ TK.teamUI = (function () {
     else if (x.key && x.key[0] === 'x' && st.extra) { st.extra[+x.key.slice(1)] = null; K.save(); }
     return { r: true, top: -1 };
   }
-  const ACTS = ['tStar', 'tFav', 'team', 'teamBack', 'ride', 'tPaint', 'tCamoSee', 'tCamoSet', 'tCamoBuy'];   // 車庫の塗装（camoSee など）とは別の名前にする
-  return { on, reset, slots, summary, screen, act, ACTS };
+  const ACTS = ['tSort', 'tStar', 'tFav', 'team', 'teamBack', 'ride', 'tPaint', 'tCamoSee', 'tCamoSet', 'tCamoBuy'];   // 車庫の塗装（camoSee など）とは別の名前にする
+  return { on, reset, slots, summary, screen, act, ACTS, arrange, sortChips, setSort, sortKey, value };
 })();

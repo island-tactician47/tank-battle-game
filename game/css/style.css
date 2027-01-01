@@ -16,6 +16,12 @@ body.scoped #vignette{display:block}
 #gunmark{position:fixed;width:18px;height:18px;margin:-9px 0 0 -9px;border:2px solid #ffb03a;transform:rotate(45deg);pointer-events:none;box-shadow:0 0 3px #000}
 #gunmark.on{border-color:#6fe35a}
 #gunmark.blocked{border-color:#ff4a3a;background:rgba(255,74,58,.45)}
+/* ヘリのロケット弾の照準: 大きい円と、4方向の目盛りと、中心の点 */
+#gunmark.rkt{width:84px;height:84px;margin:-44px 0 0 -44px;border-radius:50%;transform:none;box-shadow:0 0 3px #000,inset 0 0 3px #000}
+#gunmark.rkt::before{content:'';position:absolute;inset:-12px;background:linear-gradient(currentColor,currentColor) 50% 0/3px 20px,linear-gradient(currentColor,currentColor) 50% 100%/3px 20px,linear-gradient(currentColor,currentColor) 0 50%/20px 3px,linear-gradient(currentColor,currentColor) 100% 50%/20px 3px;background-repeat:no-repeat;filter:drop-shadow(0 0 2px #000)}
+#gunmark.rkt::after{content:'';position:absolute;left:50%;top:50%;width:5px;height:5px;margin:-2.5px;border-radius:50%;background:currentColor;box-shadow:0 0 3px #000}
+#gunmark.rkt{color:#ffb03a}
+#gunmark.rkt.on{color:#6fe35a}
 #hurt{position:fixed;left:50%;top:50%;width:46vmin;height:46vmin;pointer-events:none;opacity:0}
 #hurt i{position:absolute;left:50%;top:0;margin-left:-22px;border:22px solid transparent;border-top:0;border-bottom:26px solid #ff3b25}
 
@@ -164,6 +170,8 @@ body.playing #rotate.show{display:block;bottom:auto;top:96px}
 /* 縦は一覧の下に詳細を貼り付ける */
 @media (orientation:portrait){.shop{flex-direction:column}.sList{width:100%}.sSide{width:100%;order:1;top:auto;bottom:0;max-height:46vh;max-height:46dvh}.sSide img{display:none}}
 .mList{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.sortChips{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:6px 0 8px}.sortChips span{font-size:12px;color:#c9c4b0;margin-right:4px}.sortChips button{padding:4px 10px;font-size:12.5px;min-width:0}.sortChips button.on{background:#3c6a35}
+.sRow>.mList,.sRow>.netTanks{flex:1;min-width:0}
 .mCard{text-align:left;color:inherit;cursor:pointer;font:inherit;justify-content:flex-start}
 .mCard img{display:block;width:100%;aspect-ratio:8/5;border-radius:5px;background:#93a0aa;object-fit:contain}
 .mCard b{font-size:12.5px;line-height:1.3}.mCard small{font-size:11px;opacity:.8}
@@ -178,7 +186,9 @@ body.playing #rotate.show{display:block;bottom:auto;top:96px}
 .cRow button,.cHire{font-size:12.5px;padding:5px 10px}
 .cHire{margin-top:10px}
 .topBack{float:right;font-size:13px;padding:5px 12px;white-space:nowrap}
-#spdText{font-size:15px;font-weight:700;text-shadow:0 1px 3px #000}
+#spdText{position:fixed;right:calc(34px + min(104px,26vh) + env(safe-area-inset-right));bottom:calc(84px + min(108px,27vh) + env(safe-area-inset-bottom));width:min(104px,26vh);box-sizing:border-box;padding:4px 0;border-radius:6px;background:rgba(12,14,10,.72);border:1px solid #55563f;text-align:center;font:700 12px Bahnschrift,'Roboto Condensed',sans-serif;color:#c9c4b0;pointer-events:none}
+#spdText b{font-size:28px;color:#fff;margin-right:3px}#spdText[hidden]{display:none}
+body.dead #spdText{display:none}
 .cFoot{margin-top:16px;display:flex;flex-wrap:wrap;gap:8px}.cFoot button{white-space:nowrap}
 @media (orientation:portrait){.cCols{flex-direction:column}.cList{width:100%}}
 .card small.warn{color:#f2b36b;opacity:1}
@@ -298,6 +308,7 @@ html.lang-en .sRow>em{width:44px;font-size:11px}
 #resBoard table.sb{width:100%;border-collapse:collapse;font-size:12px}
 #resBoard .sb th{font-weight:600;color:rgba(255,255,255,.6);text-align:right;padding:2px 4px;border-bottom:1px solid rgba(255,255,255,.2)}
 #resBoard .sb th:first-child,#resBoard .sb td:first-child{text-align:left}
+#resBoard .sb td b.rv{color:#ff9d6b}
 #resBoard .sb td{text-align:right;padding:2px 4px;white-space:nowrap;border-bottom:1px solid rgba(255,255,255,.07)}
 #resBoard .sb td:first-child{max-width:0;width:44%;overflow:hidden;text-overflow:ellipsis}#resBoard .sb td:first-child b,#resBoard .sb td:first-child small{display:block;overflow:hidden;text-overflow:ellipsis}
 #resBoard .sb th{white-space:nowrap}

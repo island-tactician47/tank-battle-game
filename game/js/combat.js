@@ -130,6 +130,7 @@ TK.combat = (function () {
     if (front) { t.safeUntil = B.time + TK.front.SAFE; t.fresh = B.versus; }           // 8人戦: 復活直後は少しの間ダメージを受けない（撃つと切れる）
     t.input.throttle = t.input.steer = 0; t.input.fire = false;
     t.pos.set(x, W.height(x, z), z); t.heading = t.home0.h; orient(t);
+    t.fly = null; t.grounded = false; t.vy = 0;        // ヘリの撃ちかけの斉射と、墜落の状態は持ち越さない
     emit('revive', t);
   }
   // 撃破の始末（直射・爆風で共通）
@@ -186,6 +187,7 @@ TK.combat = (function () {
   function damage(t, from, dmg) {
     if (t.spec.fly) return;                             // 空のヘリに爆風は届かない
     if (t.spec.weak && (!B.dora || TK.dora.far(from, t))) return;      // ドーラは、直接撃つ弾が効く距離まで近づいて撃った曲射だけ効く
+    if (from.spec.fly && isAA(t)) dmg *= TK.AA_GUARD || AA_GUARD;      // ロケット弾の爆風も同じ
     if (aiK(from)) dmg *= diff.dmg;
     if (t.riding && !from.nuking) dmg *= TK.trainMode.CFG.armor;      // 装甲列車の乗り手は、列車の装甲でダメージが減る（核砲弾は別）
     dmg = Math.max(2, Math.round(dmg));
@@ -853,7 +855,8 @@ TK.combat = (function () {
     const from = shell.from, s = shell.alt || shell.sec || from.spec;      // 副砲の弾は副砲の威力と貫徹。alt は切り替えた榴弾
     if (t.team === from.team) { emit('impact', point, 'armor', from); return; }   // 味方撃ちは無効（榴弾は爆風だけ受ける: burst）
     if (s.flat) {                                             // ヘリと対空砲の弾幕: 装甲に関係なく少しだけ削る
-      const d = Math.max(1, Math.round(s.flat * (aiK(from) ? diff.dmg : 1) * (t.riding ? TK.trainMode.CFG.armor : 1)));
+      const d = Math.max(1, Math.round(s.flat * (aiK(from) ? diff.dmg : 1) * (t.riding ? TK.trainMode.CFG.armor : 1)
+        * (t.spec.fly && isAA(from) ? aaBonus(from) : 1) * (from.spec.fly && isAA(t) ? TK.AA_GUARD || AA_GUARD : 1)));
       if (coreHit(t, from, d, { face: hit.face, part: hit.part })) { emit('impact', point, 'armor', from); return; }
       credit(t, from, d); t.hp -= d; t.lastHitBy = from; t.lastHitAt = B.time;
       if (t.ai) { t.ai.hitBy = from; }
@@ -885,6 +888,8 @@ TK.combat = (function () {
     dmg = (B.strict || s.mgOnly || shell.sec && s.rapid) && kind === 'bounce' ? 1 : Math.max(weak ? 1 : 2, Math.round(dmg));      // 下限は2（史実モードと、人の連射の弾かれた弾は1）
     if (shell.chip && kind === 'bounce' && rand() > shell.chip) dmg = 0;      // ガトリングの弾かれた弾は、ときどきだけ削る
     if (t.spec.fly && !t.human && !t.isPlayer && !shell.sec && s.cal >= 57) { kind = 'pen'; dmg = t.hp; }      // AI のヘリは戦車砲が当たれば一撃（人が乗るヘリは耐久で受ける）
+    if (t.spec.fly && isAA(from)) dmg = Math.round(dmg * aaBonus(from));      // 対空の車両と対空砲は、ヘリに特攻
+    if (from.spec.fly && isAA(t)) dmg = Math.max(1, Math.round(dmg * (TK.AA_GUARD || AA_GUARD)));
     if (coreHit(t, from, dmg, { face: hit.face, part: hit.part, point: point.clone() })) { emit('impact', point, kind, from); return; }
     credit(t, from, dmg);
     t.hp -= dmg;
@@ -1147,6 +1152,11 @@ TK.combat = (function () {
     if (TK.roles) TK.roles.drive(t, B);                    // 正面を向けたまま下がる車両
     TK.foes.dodge(t, B);                                   // 砲弾が降る円の中にいたら外へ出る
   }
+  // ヘリに特攻がある車両（自走対空砲と対空砲）と、その倍率
+  // 数字はヘリへのダメージの倍率（固定の ZU-23 は耐久が低いので高め）。対空は、ヘリから受けるダメージも AA_GUARD 倍に減る
+  const AA = { zu23: 8, aa: 5, gepard: 5, type87aa: 5, m163: 5, zsu234: 5, otomatic: 5, s2s38: 5 }, AA_GUARD = 0.3;
+  const isAA = t => AA[t.id.replace(/_[vk]$/, '')];
+  const aaBonus = t => TK.AA_BONUS || isAA(t);
   // 対空砲の弾幕: 12発まとめて撃って、少し休む。ばらつきが大きく、1発は小さい
   const FLAK = { cal: 23, pen: 25, flat: 3 };
   function barrageFire(t, off) {

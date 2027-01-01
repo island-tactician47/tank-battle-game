@@ -86,7 +86,7 @@ TK.SHOP = (function () {
   // tier（0〜7）: 戦車と駆逐戦車は資金の店と同じ戦力の境目。ほかは戦車の境目を使わず、兵種の中で時代を先・戦力を後に分ける
   //  （大戦 I〜III、冷戦 IV〜VI、現代 VII〜VIII）。list は勲章ショップに並ぶ車両の全部
   const SPAN = { ww2: [0, 3], cold: [3, 3], modern: [6, 2] };
-  const TIER_AS = { progvev: 't54' };      // 武器が戦力の式に入らないので、土台の戦車と同じ tier にする
+  const TIER_AS = { progvev: 't54', mi24: 'm1a2', ah1: 'm1a2', ah64: 'm1a2', ka52: 'm1a2' };      // 指定の tier: ヘリは現代の主力戦車と同じ。ほかは、武器が戦力の式に入らない車両で土台の戦車と同じ
   function medalTiers(list) {
     const out = {};
     for (const [kind] of KINDS) for (const [era, [from, n]] of Object.entries(SPAN)) {

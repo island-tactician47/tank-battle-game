@@ -61,6 +61,7 @@ TK.scoreboard = (function () {
   function nameOf(t) {
     if (t.vsName) return t.vsName;
     if (t.isPlayer) return 'あなた';
+    if (t.rival && TK.rivals) return TK.rivals.LIST[t.rival].name;      // ライバルは名前で（enemy/rivals.js）
     if (t.crew && TK.campaign && TK.campaign.state) {
       const c = (TK.campaign.state().crew || []).find(c => c.uid === t.crew);
       if (c) return c.name;
@@ -113,7 +114,7 @@ TK.scoreboard = (function () {
   }
   const label = t => { const n = nameOf(t); return (n ? '<b>' + esc(n) + '</b> ' : '') + '<small>' + esc(t.spec.name) + '</small>'; };
   // 表の中は、敵味方で高さがそろうように必ず2行（呼び名と車両名）
-  const cell = t => '<b>' + esc(nameOf(t) || 'AI') + '</b><small>' + esc(t.spec.name) + '</small>';
+  const cell = t => '<b' + (t.rival ? ' class="rv"' : '') + '>' + esc(nameOf(t) || 'AI') + '</b><small>' + esc(t.spec.name) + '</small>';
   function html(B) {
     const S = sides(B), all = [].concat(...S.map(s => s.rows));
     if (!all.length) return '';

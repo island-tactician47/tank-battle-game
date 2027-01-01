@@ -85,7 +85,15 @@ TK.netUI = (function () {
   }
   const pic = (id, camo) => TK.camo.img(id, '', camo) || '<div class="noImg">画像なし</div>';
   const tankButton = id => '<button class="netTank" data-act="tankOpen">' + pic(id, camoOf(id)) + '<b>' + esc(TK.byId[id].name) + '</b><small>' + (picking ? '閉じる' : '戦車を変える') + '</small></button>';
-  const tankCards = cur => !picking ? '' : '<div class="sCards netTanks">' + garage().map(t => '<div class="sCard' + (t.id === cur ? ' on' : '') + '"><button class="sPick" data-act="tankPick" data-v="' + t.id + '">' + pic(t.id, camoOf(t.id)) + '<b>' + esc(t.name) + '</b></button></div>').join('') + '</div>';
+  function tankCards(cur) {
+    if (!picking) return '';
+    const U = TK.teamUI, key = U.sortKey(), rows = U.arrange(garage().map(t => best(t.id)));
+    // 性能の順のときは、その数字をカードに添える
+    const LABEL = { dmg: '威力', pen: '貫徹', hp: '耐久', reload: '装填(秒)', speed: '速度km/h', armor: '正面装甲' };
+    const note = id => { if (!LABEL[key]) return ''; const v = U.value(key, Object.assign({ id }, best(id))); return '<small>' + LABEL[key] + ' ' + (key === 'reload' ? v.toFixed(1) : Math.round(v)) + '</small>'; };
+    const card = g => { const t = TK.byId[g.id]; return '<div class="sCard' + (t.id === cur ? ' on' : '') + '"><button class="sPick" data-act="tankPick" data-v="' + t.id + '">' + pic(t.id, camoOf(t.id)) + '<b>' + esc(t.name) + '</b>' + note(t.id) + '</button></div>'; };
+    return U.sortChips('tankSort') + rows.map(([label, list]) => '<div class="sRow">' + (label ? '<em>' + label + '</em>' : '') + '<div class="sCards netTanks">' + list.map(card).join('') + '</div></div>').join('');
+  }
   function chips(act, items, cur, can) {
     return '<div class="netChips">' + items.map(([v, l]) => '<button data-act="' + act + '" data-v="' + v + '"' + (String(v) === String(cur) ? ' class="on"' : '') + (can ? '' : ' disabled') + '>' + l + '</button>').join('') + '</div>';
   }
@@ -182,6 +190,7 @@ TK.netUI = (function () {
     }
     if (act === 'leave') { TK.game.cancelNet(); N.leave(); }
     if (act === 'tankOpen') picking = !picking;
+    if (act === 'tankSort') TK.teamUI.setSort(v);
     if (act === 'tankPick') { TK.game.sel.tank = chosen = v; picking = false; if (S.role === 'host') usePlayer(v); if (S.role) N.pick(loadout(v)); }
     if (act === 'way') form.kind = v;
     if (act === 'turnOpen') turnOpen = true;

@@ -170,7 +170,7 @@ TK.net.session = (function () {
         r.ride = 0;
       }
       if (t.dead) r.fire = false;
-      if (r.fire && t.reload <= 0) { t.input.fire = true; r.fire = false; } else if (t.reload > (t.spec.subs && t.spec.subs.manual ? 0 : 0.2)) r.fire = false;      // 多砲塔は次の砲がすぐ撃てるので、残すと1回の押下で2門出る
+      if (r.fire && (t.reload <= 0 || t.spec.fly && !t.input.he)) { t.input.fire = true; r.fire = false; } else if (t.reload > (t.spec.subs && t.spec.subs.manual ? 0 : 0.2)) r.fire = false;      // 多砲塔は次の砲がすぐ撃てるので、残すと1回の押下で2門出る
       if (B.state === 'fight' && (r.at ? clock - r.at > LOST_SEC : clock > 15)) lost(peer);      // 始めは読み込みを待つ
     }
     step(dt);

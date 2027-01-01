@@ -135,16 +135,26 @@ TK.trainRide = (function () {
     const every = Math.max(2, Math.min(7, reload));
     return { dmg: dps * every, every, pen: Math.max(100, s.pen || 0), cal: Math.max(75, Math.min(152, s.cal || 105)), shell: Math.max(300, s.shell || 300) };
   }
-  // 次に撃つ砲の車両の砲口と向き。aim へ山なりに狙う
+  // 砲塔の向き（車両から見た角度）。k は 0 が後ろ、1 が前の砲の車両
+  const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), carAt = (T, k) => T.s + (k ? 1 : -1) * cfg().gap;
+  const want = (t, k) => { const u = carAt(train(), k), o = at(u), a = t.input.aim; return wrap(Math.atan2(a.x - o.x, a.z - o.z) - dirOf(u)); };
+  function turn(t, dt) {
+    const T = train(), step = cfg().trav * Math.PI / 180 * dt;
+    for (let k = 0; k < 2; k++) T.ty[k] = wrap(T.ty[k] + Math.max(-step, Math.min(step, wrap(want(t, k) - T.ty[k]))));
+  }
+  // 次に撃つ砲が、狙いからどれだけずれているか(rad)
+  const offAim = t => Math.abs(wrap(want(t, train().gun) - train().ty[train().gun]));
+  // 次に撃つ砲の車両の砲口と向き。左右は砲塔の今の向き、上下は aim へ山なりに届く角度
   function muzzle(t, g) {
-    const T = train(), u = T.s + (T.gun ? 1 : -1) * cfg().gap, o = at(u), y = ground(o) + 3.35, a = t.input.aim;
-    const dx = a.x - o.x, dz = a.z - o.z, d = Math.hypot(dx, dz) || 1, h = a.y - y, v2 = g.shell * g.shell, G = 9.8;
+    const T = train(), u = carAt(T, T.gun), o = at(u), y = ground(o) + 3.35, a = t.input.aim;
+    const d = Math.hypot(a.x - o.x, a.z - o.z) || 1, h = a.y - y, v2 = g.shell * g.shell, G = 9.8, yaw = dirOf(u) + T.ty[T.gun];
     const q = v2 * v2 - G * (G * d * d + 2 * h * v2), el = q < 0 ? Math.PI / 4 : Math.atan((v2 - Math.sqrt(q)) / (G * d));
-    const dir = new V3(dx / d * Math.cos(el), Math.sin(el), dz / d * Math.cos(el));
-    return { pos: new V3(o.x + dx / d * 4.95, y, o.z + dz / d * 4.95), dir, yaw: Math.atan2(dx, dz) - dirOf(u) };
+    const dir = new V3(Math.sin(yaw) * Math.cos(el), Math.sin(el), Math.cos(yaw) * Math.cos(el));
+    return { pos: new V3(o.x + Math.sin(yaw) * 4.95, y, o.z + Math.cos(yaw) * 4.95), dir, yaw: T.ty[T.gun] };
   }
   function fire(t) {
     if (t.dead || !t.riding || t.reload > 0) return false;
+    if (t.ai && offAim(t) > 0.04) return false;      // AI は砲塔が向くまで撃たない
     const T = train(), B = TK.trainMode.S.B, api = TK.trainMode.S.api, g = gun(t), m = muzzle(t, g);
     const spread = t.ai ? 0.004 : 0.0015;
     m.dir.x += (api.rand() - 0.5) * spread; m.dir.y += (api.rand() - 0.5) * spread; m.dir.z += (api.rand() - 0.5) * spread; m.dir.normalize();
@@ -159,5 +169,5 @@ TK.trainRide = (function () {
   }
   // 戦車が、いま線路のどちら側にいるか
   const sideNow = t => local(t.pos, train().s).x < 0 ? -1 : 1;
-  return { sideNow, canRide, refuse, board, leave, watch, stick, hit, block, dist, push, fire, gun, reachDist, cars };
+  return { sideNow, canRide, refuse, board, leave, watch, stick, hit, block, dist, push, fire, gun, muzzle, turn, offAim, reachDist, cars };
 })();

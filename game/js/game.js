@@ -702,12 +702,12 @@ TK.game = (function () {
       const d = C.drive();
       p.input.throttle = d.y; p.input.steer = d.x;
       p.input.aim.copy(aimPoint(p));
-      if ((C.state.fire || C.state.mouseFire || C.state.tap) && (p.reload <= 0 || p.spec.rapid || p.spec.flame)) p.input.fire = true;
+      if ((C.state.fire || C.state.mouseFire || C.state.tap) && (p.reload <= 0 || p.spec.rapid || p.spec.flame || p.spec.fly && !C.state.he)) p.input.fire = true;      // ヘリの機銃は、ロケットの装填中も撃てる
       C.state.tap = false;
       if (p.stash && p.mslLeft !== undefined && !(p.mslLeft > 0) && !B.shells.some(s => s.from === p && s.guide)) C.state.he = false;      // ミサイルを撃ち切ったら、最後の1発が当たった後に機関砲に戻る
       if (p.nukeLeft === 0 || p.nukeLeft < nukeSeen) C.state.he = false;      // 1発撃つたびに、ふつうの弾へ戻る
       nukeSeen = p.nukeLeft;
-      p.input.he = C.state.he && (!!p.stash || p.nukeLeft > 0 || TK.HE.canSwitch(p));
+      p.input.he = C.state.he && (!!p.stash || p.nukeLeft > 0 || !!p.spec.fly || TK.HE.canSwitch(p));
     }
     B.update(dt);
     if (TK.playlog) TK.playlog.tick(dt);
@@ -829,7 +829,7 @@ TK.game = (function () {
   function speedHud(p) {
     const el = $('spdText'), T = p.riding && B.mission && B.mission.train;
     el.hidden = !speedOn || p.dead;
-    if (!el.hidden) el.textContent = Math.round(Math.abs(T ? T.v : p.v) * 3.6) + ' km/h';
+    if (!el.hidden) el.innerHTML = '<b>' + Math.round(Math.abs(T ? T.v : p.v) * 3.6) + '</b>km/h';
   }
   function hud(dt) {
     const p = B.player;
@@ -853,7 +853,7 @@ TK.game = (function () {
     // 弾の切り替え（撃ち分けられる車両だけ）
     const am = $('ammo'), can = TK.HE.canSwitch(p);
     const nk = p.nukeLeft > 0;
-    am.hidden = !can && !p.stash && !nk; am.textContent = nk ? (C.state.he ? '核砲弾 ' + p.nukeLeft : '榴弾') : TK.HE.canister[p.id] ? (C.state.he ? '散弾' : TK.HE.table[p.id] ? '榴弾' : '徹甲弾') : p.stash ? (p.mslLeft === undefined ? (C.state.he ? '火炎' : '75mm砲') : C.state.he ? 'ミサイル ' + p.mslLeft : '機関砲') : can && C.state.he ? '榴弾' : TK.HE.mainName(p); am.classList.toggle('on', (can || !!p.stash || nk) && C.state.he);
+    am.hidden = !can && !p.stash && !nk && !p.spec.fly; am.textContent = p.spec.fly ? (C.state.he ? 'ロケット弾' : '機銃') : nk ? (C.state.he ? '核砲弾 ' + p.nukeLeft : '榴弾') : TK.HE.canister[p.id] ? (C.state.he ? '散弾' : TK.HE.table[p.id] ? '榴弾' : '徹甲弾') : p.stash ? (p.mslLeft === undefined ? (C.state.he ? '火炎' : '75mm砲') : C.state.he ? 'ミサイル ' + p.mslLeft : '機関砲') : can && C.state.he ? '榴弾' : TK.HE.mainName(p); am.classList.toggle('on', (can || !!p.stash || nk || !!p.spec.fly) && C.state.he);
     // 多砲塔: 砲ごとの印（撃てる・装填中・その向きには撃てない）
     const guns = !p.dead && !topAiming() && B.guns(p), gd = $('guns');
     gd.hidden = !guns;
@@ -872,26 +872,34 @@ TK.game = (function () {
     if (spx) { gd.hidden = false; gd.innerHTML = '<i class="' + (spx.on ? 'on' : '') + '">' + spx.text + '</i>'; }
     const msl = p.spec.atgm, flying = (msl || p.stash) && B.shells.some(s => s.from === p && s.guide), moving = (msl || flying) && Math.abs(p.v) > 0.5;      // 持ち替えても、誘導中は知らせる
     const act = flying ? 'guide' : p.reload > 0 ? 'load' : moving ? 'stop' : 'shot';      // ボタンは絵で知らせる（装填中だけ残り秒数）
-    $('fire').dataset.s = act; $('fireText').textContent = act === 'load' ? p.reload.toFixed(1) : '';
+    const mg = p.spec.fly && !C.state.he;      // 機銃は装填を待たない
+    if (mg) { $('fire').style.setProperty('--load', '360deg'); $('fire').classList.add('ready'); }
+    $('fire').dataset.s = mg ? 'shot' : act; $('fireText').textContent = !mg && act === 'load' ? p.reload.toFixed(1) : '';
     // 砲が今向いている先
     const g = $('gunmark');
     if (!p.dead && !topAiming()) {
-      const m = B.muzzlePoint(p), d = Math.max(8, m.pos.distanceTo(p.input.aim)), tm = d / p.spec.shell / (p.spec.fixShell ? Math.max(0.5, Math.hypot(m.dir.x, m.dir.z)) : 1);      // 臼砲は山なりなので、水平の距離で数える
-      const end = m.pos.clone().addScaledVector(m.dir, tm * p.spec.shell); if (!msl) end.y -= 4.9 * tm * tm;
+      const ride = p.riding && TK.trainRide.gun(p), v0 = ride ? ride.shell : p.spec.shell;      // 列車に乗っている間は、次に撃つ列車の砲
+      const m = ride ? TK.trainRide.muzzle(p, ride) : B.muzzlePoint(p), d = Math.max(8, m.pos.distanceTo(p.input.aim)), tm = d / v0 / (p.spec.fixShell ? Math.max(0.5, Math.hypot(m.dir.x, m.dir.z)) : 1);      // 臼砲は山なりなので、水平の距離で数える
+      const end = m.pos.clone().addScaledVector(m.dir, tm * v0); if (!msl) end.y -= 4.9 * tm * tm;
       // 途中の地面や建物に当たるなら、当たる所に赤い印を出す（照準の先は見えていても、砲の高さからは届かない）
       let blocked = false;
       if (!p.spec.arty && !msl) for (let k = 1, a = m.pos; k <= 4; k++) {
-        const u = k / 4, b = m.pos.clone().addScaledVector(m.dir, tm * u * p.spec.shell); b.y -= 4.9 * tm * tm * u * u;
+        const u = k / 4, b = m.pos.clone().addScaledVector(m.dir, tm * u * v0); b.y -= 4.9 * tm * tm * u * u;
         const h = W.rayShell(a, b, p.pos);
         if (h < 1) { const at = a.clone().lerp(b, h); if (at.distanceTo(m.pos) < d - 6) { end.copy(at); blocked = true; } break; }
         a = b;
       }
+      // ヘリの印は弾の行き先そのもの: 機銃は狙った所、ロケットは機首の前の範囲（丸い照準になる）
+      if (p.spec.fly) { end.copy(C.state.he ? TK.heli.rocketAt(p) : p.input.aim); blocked = false; }
+      g.classList.toggle('rkt', !!p.spec.fly && C.state.he);
       g.classList.toggle('blocked', blocked);
       end.project(camera);
       g.style.display = end.z < 1 ? 'block' : 'none';
       g.style.left = (end.x * 0.5 + 0.5) * innerWidth + 'px';
       g.style.top = (-end.y * 0.5 + 0.5) * innerHeight + 'px';
-      g.classList.toggle('on', !blocked && p.off < 0.02 && p.reload <= 0 && !flying && !moving);      // 緑は、狙いが定まって装填も済んだとき
+      // 列車の上は砲塔の向き終わり、ヘリは武器ごと（機銃はいつでも、ロケットは装填済み）
+      const aimed2 = p.riding ? TK.trainRide.offAim(p) < 0.03 && p.reload <= 0 : p.spec.fly ? !C.state.he || p.reload <= 0 : p.off < 0.02 && p.reload <= 0;
+      g.classList.toggle('on', !blocked && aimed2 && !flying && !moving);      // 緑は、狙いが定まって装填も済んだとき
     } else g.style.display = 'none';
     $('cross').style.display = p.dead ? 'none' : 'block';
     const tilt = !p.dead && !p.riding && p.pblock;

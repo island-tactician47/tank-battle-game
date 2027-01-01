@@ -16,9 +16,11 @@ TK.controls = (function () {
   }
   function unlock() { if (locked()) { unlocking = true; document.exitPointerLock(); } }
   // 左ボタンの押し離し（右ボタンを押したまま左を押すと pointerdown は来ず pointermove の buttons が変わるだけ）
+  //  Mac のトラックパッドは、指を置いたまま押すと右クリックになるので、右ボタンでも撃てる。
+  //  押し離しの通知を取りこぼしても撃てるように、pointerdown は毎回新しい押下と数える。固定が外れていても、ボタンの上でなければ撃つ
   function mouseButtons(e) {
-    const left = !!(e.buttons & 1);
-    if (left && !leftDown && (locked() || e.target === layer)) { state.tap = true; state.mouseFire = true; TK.audio.unlock(); }
+    const left = !!(e.buttons & 3), onField = () => e.target === layer || hooks.canLock() && !!e.target.closest && !e.target.closest('button, input, select, textarea, a, #stick');
+    if (left && (!leftDown || e.type === 'pointerdown') && (locked() || onField())) { state.tap = true; state.mouseFire = true; TK.audio.unlock(); }
     if (!left) state.mouseFire = false;
     leftDown = left;
   }

@@ -188,6 +188,10 @@ TK.front = (function () {
         for (let e = 0; e < edges.length; e += 2) if (edges[e + 1] - edges[e] > 1) TK.world.addCover({ x: (edges[e] + edges[e + 1]) / 2, z: 0, hx: (edges[e + 1] - edges[e]) / 2, hz: R.half - 2, h: 0.1, moveOnly: true });
         M.river = R; M.riverX = edges;
       }
+      if (map.rivers) for (const z of map.rivers.at) {      // 装甲列車の地図の川（複数）: 橋のほかは通れない。水面と橋は train/view.js が描く
+        const R = map.rivers, edges = [-X].concat(...R.bridges.map(x => [x - R.bw, x + R.bw]), X);
+        for (let e = 0; e < edges.length; e += 2) if (edges[e + 1] - edges[e] > 1) TK.world.addCover({ x: (edges[e] + edges[e + 1]) / 2, z, hx: (edges[e + 1] - edges[e]) / 2, hz: R.half - 2, h: 0.1, moveOnly: true });
+      }
       TK.nav.build(...(map.nav || []));      // 路地のある街は、道を探す格子を細かく
       const bogs = TK.STAGES[map.id] && TK.STAGES[map.id].bogs;
       if (bogs) TK.nav.hazard([].concat(...[1, -1].map(s => bogs.map(([x, z, r]) => ({ x: s * x, z: s * z, r: r - 4, mud: true })))));      // 泥沼は回り道する

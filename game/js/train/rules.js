@@ -12,6 +12,7 @@ TK.trainMode = (function () {
     coolLost: 8,         // 乗り手がやられた側が、次に乗れるまで
     coolOther: 3,        // 相手側
     coolLeave: 8,        // 自分で降りた車両
+    trav: 30,            // 列車の砲塔が回る速さ（度/秒）
     idle: 10,            // 無人がこの秒数続いたら、中央へ戻り始める
     back: 1 / 3,         // 戻る速さ（走る速さとの比）
     power: 1.2,          // 列車の砲の火力（乗り手の戦車を1とする）
@@ -33,6 +34,7 @@ TK.trainMode = (function () {
     const end = path.end;
     M.train = {
       s: 0, v: 0, dir: 0, end, speed: end / (CFG.travel - marks.length * CFG.stop),
+      ty: [Math.PI, 0],    // 砲塔の向き（車両から見て）。0 は後ろの砲の車両、1 は前
       rider: -1, empty: 0, gun: 0, arrived: -1, at: null,
       gates: [0, 1].map(team => marks.map(g => ({ s: g * sideOf(team), prog: 0, open: false }))),
       best: [0, 0], passed: [0, 0], cool: [0, 0]
@@ -45,7 +47,7 @@ TK.trainMode = (function () {
     TK.trainMove.step(dt, M, rider(), api);
     const r = rider();
     if (r) {
-      TK.trainRide.stick(r);
+      TK.trainRide.stick(r); TK.trainRide.turn(r, dt);
       const s = sideOf(r.team);
       T.best[r.team] = Math.max(T.best[r.team], Math.min(T.end, T.s * s));
       if (T.s * s >= T.end - 0.01) T.arrived = r.team;
@@ -79,7 +81,7 @@ TK.trainMode = (function () {
     const T = M.train;
     return [r2(T.s), r2(T.v), T.rider, r2(T.empty), T.gun, T.at ? [r2(T.at.yaw), T.at.gun, r2(T.at.time)] : 0, T.arrived,
       T.gates.map(list => list.map(g => [r2(g.prog), g.open ? 1 : 0])), T.best.map(r2), T.passed.slice(), T.cool.map(r2), r2(M.t),
-      B.tanks.filter(t => t.boardAt > B.time).map(t => [t.nid, r2(t.boardAt)])];
+      B.tanks.filter(t => t.boardAt > B.time).map(t => [t.nid, r2(t.boardAt)]), T.ty.map(r2)];
   }
   // 北のチームの端末: チームの順に並ぶものを入れ替える
   function flip(z) {
@@ -96,6 +98,7 @@ TK.trainMode = (function () {
     T.arrived = Number(z[6]); T.dir = Math.sign(T.v);
     z[7].forEach((list, k) => list.forEach(([prog, open], i) => { const g = T.gates[k][i]; if (g) { g.prog = Number(prog) || 0; g.open = !!open; } }));      // 表示が関門を覚えているので、中身だけ直す
     T.best = z[8].map(Number); T.passed = z[9].map(Number); T.cool = z[10].map(Number); M.t = Number(z[11]) || 0;
+    T.tyNet = z[13].map(Number);
     const wait = new Map(z[12]);
     for (const t of B.tanks) {
       t.boardAt = Number(wait.get(t.nid)) || 0;
@@ -112,6 +115,11 @@ TK.trainMode = (function () {
       T.s = Math.max(-T.end, Math.min(T.end, T.s));
     }
     const r = rider(); if (r && r.riding) TK.trainRide.stick(r);
+    // 砲塔: 自分が乗り手なら手元の狙いで回し、ほかの人なら届いた向きへ寄せる
+    if (r && r.riding && r === B.player) {
+      TK.trainRide.turn(r, dt);
+      if (T.tyNet) for (let k = 0; k < 2; k++) { const d = T.tyNet[k] - T.ty[k]; T.ty[k] += Math.atan2(Math.sin(d), Math.cos(d)) * Math.min(1, dt * 1.5); }      // 部屋主とずれたままにしない
+    } else if (T.tyNet) for (let k = 0; k < 2; k++) { const d = T.tyNet[k] - T.ty[k]; T.ty[k] += Math.atan2(Math.sin(d), Math.cos(d)) * Math.min(1, dt * 10); }
   }
   return { CFG, S, sideOf, pos, yaw, side, start, update, verdict, ahead, status, rider, pct, snap, flip, apply, follow };
 })();

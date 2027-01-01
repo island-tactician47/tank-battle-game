@@ -44,8 +44,8 @@ TK.heli = (function () {
   }
   const MG = { cal: 12, pen: 20, flat: 1 };                                  // flat: 装甲に関係なく、この値だけ削る
   const ROCKET = { cal: 80, pen: 0, flat: 1, rocket: true, blast: { r: 5, dmg: 12 } };
-  // 人が乗るヘリの武器は6倍（耐久80と合わせて、現代の戦車との1対1がおよそ五分になる値）
-  const PMG = Object.assign({}, MG, { flat: 6 }), PROCKET = Object.assign({}, ROCKET, { flat: 6, blast: { r: 5, dmg: 72 } });
+  // 人が乗るヘリの武器は8倍（耐久80と合わせて、現代の戦車との1対1がおよそ五分になる値）
+  const PMG = Object.assign({}, MG, { flat: 8 }), PROCKET = Object.assign({}, ROCKET, { flat: 8, blast: { r: 5, dmg: 96 } });
   function ai(t, dt, B, rand, emit) {
     const a = t.ai, H = TK.world.HALF - 15;
     if (!t.scaled) { t.scaled = true; t.spec = Object.assign({}, t.spec, { hp: Math.round(t.spec.hp / 2), baseHp: Math.round((t.spec.baseHp || t.spec.hp) / 2) }); t.hp = Math.min(t.hp, t.spec.hp); }      // AI のヘリの耐久
@@ -65,7 +65,7 @@ TK.heli = (function () {
       want = to + Math.PI - s.side * 0.5; up = 6;
       if (dist > FAR || s.t > 9) { s.mode = 'in'; s.t = 0; s.hover = rand() < 0.35; }
     }
-    if (Math.abs(t.pos.x) > H - 25 || Math.abs(t.pos.z) > H - 25) if (s.mode === 'out') want = Math.atan2(-t.pos.x, -t.pos.z);      // 端では内側へ回る
+    if (Math.abs(t.pos.x) > sideLimit(H) - 25 || Math.abs(t.pos.z) > H - 25) if (s.mode === 'out') want = Math.atan2(-t.pos.x, -t.pos.z);      // 端では内側へ回る
     // 旋回は少しずつ効き始め、速いほど大きく傾く
     const dh = wrap(want - t.heading), rate = clamp(dh * 1.6, -TURN, TURN);
     s.yaw += clamp(rate - s.yaw, -1.6 * dt, 1.6 * dt);
@@ -74,7 +74,7 @@ TK.heli = (function () {
     const acc = clamp(speed - t.v, -9, 6);              // 加速は機首を下げ、減速は機首を上げる
     t.v += clamp(speed - t.v, -9 * dt, 6 * dt);
     t.nose = (t.nose || 0) + (t.v / SPEED * 0.1 + acc * 0.025 - (t.nose || 0)) * Math.min(1, dt * 2);
-    t.pos.x = clamp(t.pos.x + Math.sin(t.heading) * t.v * dt, -H, H); t.pos.z = clamp(t.pos.z + Math.cos(t.heading) * t.v * dt, -H, H);
+    t.pos.x = clamp(t.pos.x + Math.sin(t.heading) * t.v * dt, -sideLimit(H), sideLimit(H)); t.pos.z = clamp(t.pos.z + Math.cos(t.heading) * t.v * dt, -H, H);
     t.moved = t.v * dt;
     t.climb = (t.climb || 0) + clamp(up - (t.climb || 0), -3 * dt, 3 * dt);
     orient(t);
@@ -93,24 +93,35 @@ TK.heli = (function () {
       if (++s.rkN >= 6) { s.rkN = 0; s.rk = 8 + rand() * 4; } else s.rk = 0.16;
     }
   }
-  // 人が乗るヘリ: 前後で速さ、左右で向き。撃っている間は機関銃、装填が済んでいればロケット弾を6発
+  // 通れる左右の端（8人戦などの外側の壁の内側）
+  const sideLimit = H => Math.min(H, TK.world.WIDE - 3);
+  // ロケット弾は機首の前（左右 ROCKET_ARC まで）にしか撃てない。狙いがその外なら、端の向きへ飛ぶ
+  const ROCKET_ARC = 8 * Math.PI / 180;
+  function rocketAt(t) {
+    const a = t.input.aim, dx = a.x - t.pos.x, dz = a.z - t.pos.z, d = Math.hypot(dx, dz), yaw = t.heading + clamp(wrap(Math.atan2(dx, dz) - t.heading), -ROCKET_ARC, ROCKET_ARC);
+    return new V3(t.pos.x + Math.sin(yaw) * d, a.y, t.pos.z + Math.cos(yaw) * d);
+  }
+  // 人が乗るヘリ: 前後で速さ、左右で向き。弾の切り替え（input.he）で機銃（全方位）とロケット弾6発（前だけ）を使い分ける
   function pilot(t, dt, B, rand, emit) {
     const H = TK.world.HALF - 15, inp = t.input, s = t.fly || (t.fly = { mg: 0, rk: 0, rkN: 0 });
-    const turn = -clamp(inp.steer || 0, -1, 1) * TURN, want = clamp(inp.throttle || 0, -0.35, 1) * SPEED;
+    const rkt = !!inp.he;
+    let turn = -clamp(inp.steer || 0, -1, 1) * TURN;
+    if (rkt && !inp.steer) turn = clamp(wrap(Math.atan2(inp.aim.x - t.pos.x, inp.aim.z - t.pos.z) - t.heading) * 3, -TURN, TURN);      // 駆逐戦車と同じで、舵を切らなければ機首が照準へ回る
+    const want = clamp(inp.throttle || 0, -0.35, 1) * SPEED;
     t.heading = wrap(t.heading + turn * dt);
     t.bank = (t.bank || 0) + (-turn * 0.25 - (t.bank || 0)) * Math.min(1, dt * 3);
     t.v += clamp(want - t.v, -12 * dt, 12 * dt);
     const x = t.pos.x, z = t.pos.z;
-    t.pos.x = clamp(x + Math.sin(t.heading) * t.v * dt, -H, H); t.pos.z = clamp(z + Math.cos(t.heading) * t.v * dt, -H, H);
+    t.pos.x = clamp(x + Math.sin(t.heading) * t.v * dt, -sideLimit(H), sideLimit(H)); t.pos.z = clamp(z + Math.cos(t.heading) * t.v * dt, -H, H);
     t.moved = t.v * dt;
     orient(t);
     t.reload = Math.max(0, t.reload - dt); s.mg -= dt; s.rk -= dt;
     const fire = inp.fire; inp.fire = false;
     if (B.state !== 'fight') return;
     const at = { pos: inp.aim, p: { deck: 0 }, heading: 0, v: 0 };
-    if (t.reload <= 0 && fire) { s.rkN = 6; t.reload = t.spec.reload; t.safeUntil = t.fresh = 0; }
-    if (s.rkN > 0 && s.rk <= 0) { const m = shot(t, at, B, rand, 80, false, 0.05, PROCKET); emit('subFire', t, m.pos, m.dir); s.rkN--; s.rk = 0.14; }
-    if (fire) s.mgOn = 0.25;
+    if (rkt && t.reload <= 0 && fire) { s.rkN = 6; t.reload = t.spec.reload; t.safeUntil = t.fresh = 0; }
+    if (s.rkN > 0 && s.rk <= 0) { const m = shot(t, { pos: rocketAt(t), p: at.p, heading: 0, v: 0 }, B, rand, 80, false, 0.05, PROCKET); emit('subFire', t, m.pos, m.dir); s.rkN--; s.rk = 0.14; }
+    if (fire && !rkt) s.mgOn = 0.25;
     s.mgOn -= dt;
     if (s.mgOn > 0 && s.mg <= 0) { const m = shot(t, at, B, rand, 220, true, 0.025, PMG); emit('subFire', t, m.pos, m.dir); s.mg = 0.1; }
   }
@@ -127,5 +138,5 @@ TK.heli = (function () {
     if (t.pos.y <= ground) { t.pos.y = ground; t.grounded = true; t.v = 0; t.bank = 0.35; }
     t.quat.setFromEuler(_e.set(0.15, t.heading, t.bank));
   }
-  return { ALT, orient, ai, pilot, fall };
+  return { ALT, orient, ai, pilot, fall, rocketAt };
 })();
