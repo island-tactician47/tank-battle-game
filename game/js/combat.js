@@ -1154,7 +1154,7 @@ TK.combat = (function () {
   }
   // ヘリに特攻がある車両（自走対空砲と対空砲）と、その倍率
   // 数字はヘリへのダメージの倍率（固定の ZU-23 は耐久が低いので高め）。対空は、ヘリから受けるダメージも AA_GUARD 倍に減る
-  const AA = { zu23: 8, aa: 5, gepard: 5, type87aa: 5, m163: 5, zsu234: 5, otomatic: 5, s2s38: 5 }, AA_GUARD = 0.3;
+  const AA = { zu23: 10, aa: 5, gepard: 5, type87aa: 5, m163: 5, zsu234: 5, otomatic: 5, s2s38: 5 }, AA_GUARD = 0.3;
   const isAA = t => AA[t.id.replace(/_[vk]$/, '')];
   const aaBonus = t => TK.AA_BONUS || isAA(t);
   // 対空砲の弾幕: 12発まとめて撃って、少し休む。ばらつきが大きく、1発は小さい

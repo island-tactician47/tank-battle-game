@@ -481,8 +481,9 @@ TK.front = (function () {
   function fence(t) {
     const s = (t.rt != null ? t.rt : t.team) ? 1 : -1, edge = TK.world.HALF * BASE, side = TK.world.WIDE - 2;
     if (side + 2 < TK.world.HALF && !t.spec.fly && t.core === undefined && Math.abs(t.pos.x) > side) t.pos.x = Math.sign(t.pos.x) * side;      // 縦長の戦場の横の端
-    if (-t.pos.z * s <= edge || t.spec.fly || t.core !== undefined) return false;
+    if (-t.pos.z * s <= edge || t.core !== undefined) return false;      // ヘリも上空へは入れない
     t.pos.z = -s * edge; t.v *= 0.5;
+    if (t.ai && t.ai.heli) { t.ai.heli.mode = 'out'; t.ai.heli.t = 0; }      // AI のヘリは引き返す（境目で止まったままにしない）
     if (t.isPlayer && !(t.toldAt > B.time - 4)) { t.toldAt = B.time; api.emit('objective', '敵の本拠地には入れない'); }
     return true;
   }
@@ -493,7 +494,8 @@ TK.front = (function () {
       if (t.riding) { t.safeUntil = t.fresh = 0; continue; }      // 列車の乗り手に保護は無い
       if (t.cut) { if (!t.cutAt) t.cutAt = B.time; else if (B.time - t.cutAt > REPAIR) { t.cut = null; t.cutAt = 0; t.trackDmg = 0; } } else t.cutAt = 0;
       if (t.safeUntil <= B.time) t.safeUntil = 0;
-      if (!B.versus || t.spec.fly) continue;
+      if (!B.versus) continue;
+      if (t.spec.fly) { fence(t); continue; }      // ヘリは本拠地の境目だけ
       const s = t.team ? 1 : -1;
       // 復活してから撃っていなければ、本拠地にいる間は保護が続く（待ち構えて撃たれない）
       if (t.fresh) { if (t.pos.z * s > edge) t.safeUntil = B.time + SAFE; else if (t.pos.z * s < H * 0.74) t.fresh = 0; }

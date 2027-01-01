@@ -136,13 +136,16 @@ TK.FOE_ROSTER = (function () {
   }
   // 敵のヘリ（空を飛ぶ。動きと撃ち方は enemy/heli.js）と、対空砲 ZU-23-2（機関砲の弾幕）。形は models/far・near の1両ずつのファイル（stock: true で出撃前に読む）
   const thinSkin = mm => { const f = () => ({ front: [mm, 0], side: [mm, 0], rear: [mm, 0], top: [mm, 90] }); return { hull: f(), turret: f() }; };
+  // reload はロケット弾の斉射の装填。arms は表示用（武器は heli.js の MODELS）。kmh はこのゲームでの実際の速さ（実機の速さではない。heli.js の SPEED × 機体の倍率）
+  const HELI_BODY = { mi24: { hp: 110, reload: 12, kmh: 62, arms: '12.7mm 機関銃・ロケット弾12発' }, ah1: { hp: 60, reload: 6, kmh: 92, arms: '20mm 機関砲・ロケット弾4発' },
+    ah64: { hp: 80, reload: 9, kmh: 76, arms: '30mm 機関砲・ロケット弾6発' }, ka52: { hp: 90, reload: 10, kmh: 83, arms: '30mm 機関砲・大型ロケット弾4発' } };
   for (const [id, name, L, nation, era, year, color] of [
     ['mi24', 'Mi-24 ハインド', 17.5, 'su', 'cold', 1972, 0x6a6a45], ['ah1', 'AH-1 コブラ', 13.6, 'us', 'cold', 1967, 0x4b5238],
     ['ah64', 'AH-64 アパッチ', 15, 'us', 'modern', 1986, 0x454a35], ['ka52', 'Ka-52 アリガートル', 14.2, 'su', 'modern', 2011, 0x4a5248]]) {
-    list.push({ id, foe: 'heli', fly: true, stock: true, noBlow: true, nation, era, year, name, L, W: 3, H: 4, kmh: 250, gunL: 1, trav: 90,
+    list.push({ id, foe: 'heli', fly: true, stock: true, noBlow: true, nation, era, year, name, L, W: 3, H: 4, kmh: HELI_BODY[id].kmh, gunL: 1, trav: 90,
       m: { n: 4, wr: 0.3, rr: 0, tt: 'square', ts: [4, 2, 1], tz: 0, color },
-      spec: { ton: 9, gun: { name: '機関銃とロケット弾', cal: 12, pen: 20, v0: 800, rof: 600 }, move: { off: 200, hp: 2000, trav: 4 }, armor: thinSkin(10), est: [] },
-      fix: { hp: 80, dmg: 1, reload: 9 } });      // 耐久は人が乗るときの値。AI が飛ばすヘリは半分（heli.js）
+      spec: { ton: 9, gun: { name: HELI_BODY[id].arms, cal: 12, pen: 20, v0: 800, rof: 600 }, move: { off: 200, hp: 2000, trav: 4 }, armor: thinSkin(10), est: [] },
+      fix: { dmg: 1, hp: HELI_BODY[id].hp, reload: HELI_BODY[id].reload } });      // 耐久と装填は人が乗るときの値。AI が飛ばすヘリの耐久は半分（heli.js）。速さと武器の差も heli.js
   }
   list.push({ id: 'panjan', foe: 'panjan', boomer: true, stock: true, noBlow: true, unarmed: true, nation: 'uk', era: 'cold', year: 1944, name: 'パンジャンドラム', L: 3.0, W: 2.4, H: 3.0, kmh: 70, gunL: 0.2, trav: 1,
     m: { n: 4, wr: 0.3, rr: 0, tt: 'square', ts: [1.4, 1.6, 0.8], tz: 0, color: 0x6a665c },

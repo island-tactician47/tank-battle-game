@@ -207,7 +207,7 @@ TK.campaignUI = (function () {
     document.querySelector('#camp h1').textContent = z ? '図鑑' : inStore() ? 'ショップ' : 'キャンペーン';
     for (const b of document.querySelectorAll('#camp .cFoot [data-act=xfer], #camp .cFoot [data-act=reset]')) b.hidden = z || inStore();
     TK.netUI.backLabel('camp');
-    if (inStore() && from) for (const b of document.querySelectorAll('#camp [data-act=menu]')) b.textContent = '戻る';
+    if (inStore() && from) for (const b of document.querySelectorAll('#camp [data-act=menu]')) b.textContent = '前の画面へ';
     const on = document.querySelector('#camp .stg.on'); if (on) on.scrollIntoView({ block: 'nearest' });
   }
 

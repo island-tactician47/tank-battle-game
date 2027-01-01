@@ -38,8 +38,9 @@ TK.game = (function () {
     mini = $('mini').getContext('2d');
     FX.init(scene);
     C.init();
-    C.hooks.canLock = () => running && !paused && B.state === 'fight' && B.player && !B.player.dead;
+    C.hooks.canLock = () => running && !paused && B.state === 'fight' && (!!eye || !!B.player && !B.player.dead);
     C.hooks.onLockLost = () => { if (C.hooks.canLock()) pause(true); };
+    for (const b of $('watchBar').querySelectorAll('[data-up]')) { b.addEventListener('pointerdown', () => { eyeUp = +b.dataset.up; }); for (const e of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(e, () => { eyeUp = 0; }); }
     TK.campaignUI.init(); TK.historyUI.init(); TK.siegeUI.init(); TK.transferUI.init(); TK.netUI.init(); TK.sandboxUI.init(); TK.dailyUI.init(); TK.profile.state();
     orders();
     events();
@@ -375,12 +376,39 @@ TK.game = (function () {
     const team = B.tanks.reduce((n, t) => n + (t.team === B.player.team ? t.kills || 0 : 0), 0);
     TK.profile.end(done ? B.state : 'quit', B.kills, B.player.dealt, B.time, team);
   }
+  // ------------------------------------------------ 観戦（サンドボックス）: 自分の車両は出さず、全部を AI に任せて上から見る
+  let eye = null, eyeUp = 0;           // eye: カメラの位置 {x, z, h: 地面からの高さ}。eyeUp: 画面の上昇・下降ボタン
+  function watchCamera(dt) {
+    const sens = 0.0052 * (900 / Math.max(500, innerWidth)), d = C.drive();
+    cam.yaw -= C.state.look.x * sens;
+    cam.pitch = Math.max(-1.5, Math.min(0.4, cam.pitch - C.state.look.y * sens));
+    C.state.look.x = C.state.look.y = 0; C.state.scope = false;      // Shift は下降に使う
+    const s = Math.sin(cam.yaw), c = Math.cos(cam.yaw), v = (45 + eye.h * 0.4) * dt;
+    const up = Math.max(-1, Math.min(1, (C.held(' ') ? 1 : 0) - (C.held('shift') ? 1 : 0) + eyeUp));
+    eye.x = Math.max(-W.WIDE - 40, Math.min(W.WIDE + 40, eye.x + (s * d.y - c * d.x) * v));
+    eye.z = Math.max(-W.HALF - 40, Math.min(W.HALF + 40, eye.z + (c * d.y + s * d.x) * v));
+    eye.h = Math.max(6, Math.min(220, eye.h + up * (25 + eye.h * 0.5) * dt));
+    camera.fov = 62; camera.updateProjectionMatrix();
+    camera.position.set(eye.x, Math.max(0, W.height(eye.x, eye.z)) + eye.h, eye.z);
+    camera.lookAt(eye.x + s * Math.cos(cam.pitch), camera.position.y + Math.sin(cam.pitch), eye.z + c * Math.cos(cam.pitch));
+    // 影と地面の細かい模様は、見ている先に合わせる
+    const far = Math.min(eye.h * 2, eye.h / Math.max(0.25, -Math.sin(cam.pitch))), fx = eye.x + s * far, fz = eye.z + c * far, o = TK.weather.kind.off;
+    sun.position.set(fx + o[0], o[1], fz + o[2]); sun.target.position.set(fx, 0, fz); TK.fieldGround.focus.value.set(fx, fz);
+  }
+  function watchHud(dt) {
+    const alive = B.alive || [1, 1];
+    $('count').innerHTML = '<b class="good">味方 ' + alive[0] + '</b>　<b class="bad">敵 ' + alive[1] + '</b>';
+    msgTimer -= dt; if (msgTimer <= 0) $('msg').className = '';
+    bannerT -= dt; if (bannerT <= 0) $('banner').classList.remove('show');
+    drawMini({ pos: { x: eye.x, z: eye.z } });
+  }
+
   function begin(opt) {
     profileEnd();
     squadShown = null;
     net = opt && opt.net || null;
     if (net) camp = net.reward ? opt : null;              // 通信プレイ: 報酬はホストだけ（net/ui.js が決める）
-    else if (opt && (opt.campaign || opt.history || opt.siege)) camp = opt; else if (opt) { camp = null; sel.allies = sel.foes = sel.weather = null; Object.assign(sel, opt); }
+    else if (opt && (opt.campaign || opt.history || opt.siege)) camp = opt; else if (opt) { camp = null; sel.allies = sel.foes = sel.weather = sel.bots = sel.watch = null; Object.assign(sel, opt); }
     songOpt = net ? opt : camp;
     campDone = false;
     A.unlock(); C.reset(); camera.clearViewOffset(); C.state.scope = false; $('scope').classList.remove('on'); C.state.he = false;
@@ -388,25 +416,30 @@ TK.game = (function () {
     if (net) { B.start(opt); TK.net.session.began(opt); if (camp && camp.siege && !isGuest()) TK.siege.begin(camp.siege); }   // 種は全員で同じ
     else if (camp && camp.siege) { B.start(camp); TK.siege.begin(camp.siege); }
     else if (camp) B.start(Object.assign({}, camp, { seed: Math.floor(Math.random() * 1e9) + 1 }));
-    else B.start({ mode: sel.mode, stage: sel.stage, size: +sel.size, difficulty: sel.difficulty, tank: sel.tank, enemyNation: sel.enemyNation, seed: sel.seed, allies: sel.allies, foes: sel.foes, weather: sel.weather });
+    else B.start({ mode: sel.mode, stage: sel.stage, size: +sel.size, difficulty: sel.difficulty, tank: sel.tank, enemyNation: sel.enemyNation, seed: sel.seed, allies: sel.allies, foes: sel.foes, bots: sel.bots, weather: sel.weather });
     B.alliesOnly = !!(opt && (opt.campaign || opt.siege && !(opt.siege.front && TK.front.duel(opt.siege.front))));      // キャンペーンと迎撃戦の結果表は味方だけ（通信の参加者も同じ）
-    profileStart(opt || { tank: sel.tank });
+    eye = !net && !camp && sel.watch ? { x: 0, z: -110, h: 70 } : null; eyeUp = 0;
+    document.body.classList.toggle('watching', !!eye); $('watchBar').hidden = !eye;
+    document.body.classList.remove('dead', 'scoped'); $('count').classList.remove('roster');      // 前の戦いの表示を残さない
+    if (!eye) profileStart(opt || { tank: sel.tank });
     TK.camo.release();
     for (const t of B.tanks) { const v = views.get(t); if (v && t.camo) TK.models.paint(v, t.camo); }   // 買った迷彩
     cam.yaw = B.map || (net && B.player) ? B.player.heading : 0; cam.pitch = -0.1;   // 固定地図と通信プレイは自分の車両の向きから始める
+    if (eye) { cam.yaw = 0; cam.pitch = -0.6; }
     TK.juice.reset(); killedBy = ''; spectate = null; death = null; watched = null; blend = null; faceAhead = false; shake = 0; top = null; lastTop = null; endTimer = 0; hurtTimer = 0; acc = 0;
-    $('scope').textContent = B.player.spec.arty ? '上から狙う' : '照準鏡';
+    $('scope').textContent = B.player && B.player.spec.arty ? '上から狙う' : '照準鏡';
     battleSong = '';
     running = true; paused = false;
     document.body.classList.add('playing');
     $('menu').hidden = true; $('camp').hidden = true; $('sandbox').hidden = true; $('hist').hidden = true; $('siege').hidden = true; $('daily').hidden = true; $('net').hidden = true; $('result').hidden = true; $('pauseBox').hidden = true; $('volBox').hidden = true;
-    $('myName').textContent = B.player.spec.name;
+    $('myName').textContent = B.player ? B.player.spec.name : '';
     if (net) banner(net.title + (B.mission ? '　' + (TK.front.KINDS[B.mission.kind] ? TK.front.KINDS[B.mission.kind].short : B.mission.goal) : B.vsKind === 'vs-royale' ? '　最後の1両まで生き残れ' : '　敵チームを全滅させろ'), 3.2);
     else if (camp && camp.history && B.map) banner(TK.HISTORY[camp.history.battle].name + '　' + (B.mission && TK.hmap.data.banner || 'まず町を川まで取り返せ'), 3.6);   // 任務の全文は長いので出さない（説明画面にある）
     else if (camp && camp.history) banner(TK.HISTORY[camp.history.battle].name + '　' + B.mission.goal, 3.6);
     else if (camp && camp.siege && camp.siege.front) banner(B.mission.name + '　' + TK.front.KINDS[B.mission.kind].short, 2.6);
     else if (camp && camp.siege) banner((camp.siege.daily ? '日替わり作戦' : '迎撃戦') + '　第1波: ' + camp.waves[0].name, 3.2);
     else if (camp) banner(TK.CAMPAIGN.STAGES[camp.campaign.stage].name + '　' + (B.mission ? B.mission.goal : '敵 ' + camp.roster.foes.length + ' 両を全滅させろ'), 3.2);
+    else if (eye) banner('観戦　移動: スティック（WASD）　上下: ▲▼（スペース・Shift）', 4);
     else if (sel.mode === 'team') banner('敵チームを全滅させろ', 2.4);
     if (camp && camp.campaign) nextTip = TK.CAMPAIGN.STAGES[camp.campaign.stage].tip;   // 新しい敵が出る面は、続けて倒し方を1行
     $('mission').hidden = !B.mission; missionT = 0;
@@ -443,7 +476,7 @@ TK.game = (function () {
   }
   // 履帯の音を鳴らさない車両のうち、諸元に装輪の目印が無いもの（トラック・牽引砲など）
   const NO_TRACK = new Set(['bm13', 'bm21', 'mgtruck', 'zu23', 'at3in', 'm42at', 'pak40', 'm57', 'panjan', 'truck']);
-  function stop() { profileEnd(); if (scene) TK.dora.view(scene, { dora: null }); TK.landship.view(scene, { yamato: null });
+  function stop() { profileEnd(); eye = null; document.body.classList.remove('watching'); $('watchBar').hidden = true; if (scene) TK.dora.view(scene, { dora: null }); TK.landship.view(scene, { yamato: null });
     C.unlock(); TK.foeView.clear();
     running = false; paused = false; B.state = 'idle'; A.engine(-1); TK.missionView.detach(); $('mission').hidden = true; aimRing();
     document.body.classList.remove('playing');
@@ -461,7 +494,8 @@ TK.game = (function () {
     const held = B.mission && B.mission.kind === 'hold';
     $('resTitle').textContent = held ? (win ? '防衛成功　全' + B.mission.wave + '波を守り切った' : '防衛失敗　第' + B.mission.wave + '波') : win ? '勝利' : '敗北';
     $('resTitle').className = win ? 'good' : 'bad';
-    $('resText').textContent = '撃破 ' + B.kills + ' 両　／　' + Math.floor(B.time / 60) + '分' + Math.floor(B.time % 60) + '秒' + (B.mode === 'solo' ? '　／　第' + B.wave + 'ウェーブ' : '');
+    if (eye) $('resTitle').textContent = win ? '味方の勝ち' : '敵の勝ち';
+    $('resText').textContent = (eye ? '決着まで ' : '撃破 ' + B.kills + ' 両　／　') + Math.floor(B.time / 60) + '分' + Math.floor(B.time % 60) + '秒' + (B.mode === 'solo' ? '　／　第' + B.wave + 'ウェーブ' : '');
     if (camp && !campDone && B.reason !== 'net') {                        // キャンペーン: 報酬・昇進・仲間の成長
       campDone = true;
       $('resText').innerHTML = (REASON[B.reason] ? REASON[B.reason] + '<br>' : '') + (camp.history ? TK.historyUI.result(TK.history.finish(B, camp.history.battle, isGuest()))
@@ -607,6 +641,7 @@ TK.game = (function () {
     if (shake > 0) { camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake; shake = Math.max(0, shake - dt * 2); }
   }
   function placeCamera(dt) {
+    if (eye) { watchCamera(dt); return; }
     const p = B.player;
     let t = p;
     if (p && p.dead) {
@@ -831,9 +866,20 @@ TK.game = (function () {
     el.hidden = !speedOn || p.dead;
     if (!el.hidden) el.innerHTML = '<b>' + Math.round(Math.abs(T ? T.v : p.v) * 3.6) + '</b>km/h';
   }
+  // ヘリの弾のボタン。機銃のときは、ロケット弾の装填の進み具合も出す
+  function heliAmmo(am, p) {
+    const left = Math.ceil(p.reload), done = p.reload <= 0, key = C.state.he ? 'rk' : 'mg' + left;
+    if (am.dataset.k !== key) {
+      am.dataset.k = key;
+      am.innerHTML = C.state.he ? '<span>ロケット弾</span>' : '<span>機銃</span><small class="rkLoad' + (done ? ' ok' : '') + '"><span>ロケット</span> <b>' + (done ? 'OK' : left) + '</b><i></i></small>';
+    }
+    const bar = am.querySelector('i');
+    if (bar) bar.style.width = Math.round(100 * (1 - Math.max(0, p.reload) / Math.max(0.1, p.spec.reload))) + '%';
+  }
+
   function hud(dt) {
     const p = B.player;
-    if (!p) return;
+    if (!p) { if (eye) watchHud(dt); return; }
     const r = p.hp / p.spec.hp;
     $('hpBar').style.width = r * 100 + '%';
     $('hpBar').style.background = r > 0.5 ? '#6fd25a' : r > 0.25 ? '#e8b53a' : '#e5483a';
@@ -853,7 +899,7 @@ TK.game = (function () {
     // 弾の切り替え（撃ち分けられる車両だけ）
     const am = $('ammo'), can = TK.HE.canSwitch(p);
     const nk = p.nukeLeft > 0;
-    am.hidden = !can && !p.stash && !nk && !p.spec.fly; am.textContent = p.spec.fly ? (C.state.he ? 'ロケット弾' : '機銃') : nk ? (C.state.he ? '核砲弾 ' + p.nukeLeft : '榴弾') : TK.HE.canister[p.id] ? (C.state.he ? '散弾' : TK.HE.table[p.id] ? '榴弾' : '徹甲弾') : p.stash ? (p.mslLeft === undefined ? (C.state.he ? '火炎' : '75mm砲') : C.state.he ? 'ミサイル ' + p.mslLeft : '機関砲') : can && C.state.he ? '榴弾' : TK.HE.mainName(p); am.classList.toggle('on', (can || !!p.stash || nk || !!p.spec.fly) && C.state.he);
+    am.hidden = !can && !p.stash && !nk && !p.spec.fly; if (p.spec.fly) heliAmmo(am, p); else am.dataset.k = '', am.textContent = nk ? (C.state.he ? '核砲弾 ' + p.nukeLeft : '榴弾') : TK.HE.canister[p.id] ? (C.state.he ? '散弾' : TK.HE.table[p.id] ? '榴弾' : '徹甲弾') : p.stash ? (p.mslLeft === undefined ? (C.state.he ? '火炎' : '75mm砲') : C.state.he ? 'ミサイル ' + p.mslLeft : '機関砲') : can && C.state.he ? '榴弾' : TK.HE.mainName(p); am.classList.toggle('on', (can || !!p.stash || nk || !!p.spec.fly) && C.state.he);
     // 多砲塔: 砲ごとの印（撃てる・装填中・その向きには撃てない）
     const guns = !p.dead && !topAiming() && B.guns(p), gd = $('guns');
     gd.hidden = !guns;
@@ -1137,6 +1183,7 @@ TK.game = (function () {
       const label = A.toggle() ? '音 ON' : '音 OFF';
       for (const b of document.querySelectorAll('.soundBtn')) b.textContent = label;
     },
+    watchUp: v => { eyeUp = v; },
     cam, get camera() { return camera; }, get renderer() { return renderer; }
   };
 })();

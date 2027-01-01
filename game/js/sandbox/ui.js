@@ -8,7 +8,9 @@ TK.sandboxUI = (function () {
   let set = null;
 
   const stages = () => Object.entries(TK.STAGES).filter(([, v]) => !v.hidden).map(([k, v]) => [k, v.name]);
-  const owned = () => Array.from(new Set(K.state().garage.map(g => g.id)));
+  // 車庫の車種と、勲章で交換する車両の全部（ここでは持っていなくても使える）
+  const owned = () => Array.from(new Set(K.state().garage.map(g => g.id).concat(TK.siege.medalShop().map(t => t.id))));
+  let kind = 'all', nat = 'all';                       // 一覧の絞り込み（兵種と国）
   const total = m => Object.values(m).reduce((n, v) => n + v, 0);
   const list = m => [].concat(...Object.entries(m).map(([id, n]) => Array(n).fill(id)));
 
@@ -45,11 +47,15 @@ TK.sandboxUI = (function () {
   const weathers = () => [['auto', 'おまかせ']].concat(TK.weather.allowed(set.stage).map(k => [k, TK.weather.KINDS[k].name]));
   function body() {
     const a = total(set.allies) + 1, f = total(set.foes);
-    let h = '<p class="dim">車庫にある車種を、何両でも並べられます（片側' + MAX + '両まで）。報酬はありません。改造は反映しません。</p>' +
+    let h = '<p class="dim">車庫にある車種と勲章ショップの車両を、何両でも並べられます（片側' + MAX + '両まで。勲章は要りません）。報酬はありません。改造は反映しません。</p>' +
       chips('stage', stages(), set.stage) + chips('weather', weathers(), set.weather) + chips('diff', DIFF, set.difficulty) +
       '<div class="sbGo"><span><b class="good">味方 ' + a + '</b>（自分を含む）　<b class="bad">敵 ' + f + '</b>　自分: ' + TK.byId[set.tank].name + '</span>' +
-      '<button data-act="clear">両数を消す</button><button class="cGo" data-act="go"' + (f ? '>出撃' : ' disabled>敵を1両以上入れてください') + '</button></div>';
-    for (const [tier, row] of TK.SHOP.byTier(owned().map(id => ({ id })))) {
+      '<button data-act="clear">両数を消す</button>' + (TK.netUI.inRoom() ? '' : '<button data-act="watch"' + (f && a > 1 ? '>観戦する' : ' disabled>観戦は味方と敵を1両以上') + '</button>') + '<button class="cGo" data-act="go"' + (f ? '>出撃' : ' disabled>敵を1両以上入れてください') + '</button></div>';
+    const SH = TK.SHOP, all = owned(), ofKind = all.filter(id => kind === 'all' || SH.kindOf(id) === kind);
+    const kinds = SH.KINDS.filter(([k]) => all.some(id => SH.kindOf(id) === k)), nats = SH.TABS.filter(([k]) => ofKind.some(id => SH.natOf(id) === k));
+    if (nat !== 'all' && !nats.some(x => x[0] === nat)) nat = 'all';
+    h += chips('kind', [['all', '全兵種']].concat(kinds.map(x => [x[0], x[1]])), kind) + chips('nat', [['all', '全ての国']].concat(nats.map(x => [x[0], x[1]])), nat);
+    for (const [tier, row] of SH.byTier(ofKind.filter(id => nat === 'all' || SH.natOf(id) === nat).map(id => ({ id })))) {
       h += '<div class="sRow"><em>' + tier + '</em><div class="mList">' + row.map(({ id }) =>
         '<div class="sCard mCard' + (set.tank === id ? ' on' : '') + '">' + (TK.siegeUI.parts.image(id, '') || '<div class="noImg">画像なし</div>') + '<b>' + TK.byId[id].name + '</b>' +
         '<button data-act="me" data-v="' + id + '"' + (set.tank === id ? ' disabled>自分の車両' : '>自分が乗る') + '</button>' +
@@ -69,7 +75,15 @@ TK.sandboxUI = (function () {
       TK.game.start({ mode: 'team', stage: set.stage, difficulty: set.difficulty, tank: set.tank, allies: list(set.allies), foes: list(set.foes), weather: set.weather });
       return;
     }
-    if (a === 'stage') set.stage = v;
+    if (a === 'watch') {      // 自分は乗らず、全部の車両を AI に任せて上から見る
+      const allies = list(set.allies);
+      close();
+      TK.game.start({ mode: 'team', stage: set.stage, difficulty: set.difficulty, tank: allies[0], allies: allies.slice(1), foes: list(set.foes), weather: set.weather, bots: true, watch: true });
+      return;
+    }
+    if (a === 'kind') kind = v;
+    else if (a === 'nat') nat = v;
+    else if (a === 'stage') set.stage = v;
     else if (a === 'weather') set.weather = v;
     else if (a === 'diff') set.difficulty = v;
     else if (a === 'me') set.tank = v;

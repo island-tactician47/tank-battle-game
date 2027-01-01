@@ -37,6 +37,7 @@
   <div id="msg"></div>
   <div id="banner"></div>
   <div id="mission" hidden></div>
+  <div id="watchBar" hidden><button data-up="1">▲ 上へ</button><button data-up="-1">▼ 下へ</button><button onclick="TK.game.quit()">観戦をやめる</button></div>
   <div id="spectate" hidden>撃破された。味方の戦いを観戦中<button onclick="TK.game.quit()">メニューへ</button></div>
   <div id="stick"><span class="u">前進</span><span class="d">後退</span><span class="l">左</span><span class="r">右</span><i id="knob"></i></div>
   <div id="orders" hidden><button data-o="auto" hidden>おまかせ</button><button data-o="follow" class="on">続け<small>1</small></button><button data-o="hold">待て<small>2</small></button><button data-o="charge">突撃<small>3</small></button></div>
@@ -52,6 +53,7 @@
     <p class="how">左下のスティックで移動、画面をなぞって照準、右下の発射ボタンか画面の2回たたきで発射。照準の印は、狙いが定まって装填が済むと緑になる。PCは WASDで移動、マウスを動かして照準、左クリックかスペースで発射、Shiftかマウスホイールで照準鏡、Qで徹甲弾と榴弾の切り替え（撃ち分けられる車両だけ）、Escでカーソルを戻して一時停止。</p>
   </div>
   <button id="profBtn" onclick="TK.game.profile(true)">戦歴</button>
+  <button id="xferBtn" onclick="TK.transferUI.open(() => TK.game.toMenu())">引き継ぎコード</button>
   <button id="go" onclick="TK.game.go()">キャンペーンへ</button>
   <p id="ver"></p>
 </div>

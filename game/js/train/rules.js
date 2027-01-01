@@ -7,6 +7,7 @@ TK.trainMode = (function () {
     limit: 300,          // 試合の時間（ほかの8対8と同じ）
     travel: 120,         // 中央から終点まで、関門の停車を含めた秒数
     stop: 8,             // 関門で止まる秒数
+    turn: 4,             // 折り返し（スイッチバック）で止まる秒数
     gates: [60, 120, 170],   // 関門の位置（中央からの道のり m。両陣営に同じ。戦場ごとに変えられる）
     radius: 12,          // 乗れる距離
     coolLost: 8,         // 乗り手がやられた側が、次に乗れるまで
@@ -26,14 +27,16 @@ TK.trainMode = (function () {
   let path = null;
   const pos = s => path.pos(s), yaw = s => path.yaw(s);
   // 線路の s の所から、横へ off だけ離れた点（+ は s の向きに対して左右の片側）
-  const side = (s, off) => { const p = pos(s), a = yaw(s); return { x: p.x + Math.cos(a) * off, z: p.z - Math.sin(a) * off }; };
+  const car = (s, d) => path.car(s, d), point = (s, d) => path.point(s, d);      // 車両の位置と機首の向き（path.js）
+  const side = (s, off) => { const p = pos(s), a = car(s, 0).yaw; return { x: p.x + Math.cos(a) * off, z: p.z - Math.sin(a) * off }; };
   function start(b, a, mission) {
     B = b; api = a; M = mission;
     const map = TK.world.stage.trainMap, marks = map.gates || CFG.gates;
     path = map.path();
     const end = path.end;
     M.train = {
-      s: 0, v: 0, dir: 0, end, speed: end / (CFG.travel - marks.length * CFG.stop),
+      s: 0, v: 0, dir: 0, end, speed: end / (CFG.travel - marks.length * CFG.stop - path.turns.filter(s => s > 0).length * CFG.turn),
+      turns: path.turns, turnDone: null, turnWait: 0,
       ty: [Math.PI, 0],    // 砲塔の向き（車両から見て）。0 は後ろの砲の車両、1 は前
       rider: -1, empty: 0, gun: 0, arrived: -1, at: null,
       gates: [0, 1].map(team => marks.map(g => ({ s: g * sideOf(team), prog: 0, open: false }))),
@@ -72,6 +75,7 @@ TK.trainMode = (function () {
     if (r) {
       const g = TK.trainMove.gateAt(T, r.team);
       now = (r.team ? '　【敵】が乗っている' : '　【味方】が乗っている') + (g ? '　関門で停車中 あと' + Math.ceil(CFG.stop - g.prog) + '秒' : '');
+      if (TK.trainMove.turnAt(T) !== undefined && Math.abs(T.v) < 0.1) now += '　折り返し中';
     } else now = T.empty > CFG.idle && T.s ? '　無人（中央へ戻る）' : '　無人';
     return '装甲列車戦　残り ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') + now;
   }
@@ -121,5 +125,5 @@ TK.trainMode = (function () {
       if (T.tyNet) for (let k = 0; k < 2; k++) { const d = T.tyNet[k] - T.ty[k]; T.ty[k] += Math.atan2(Math.sin(d), Math.cos(d)) * Math.min(1, dt * 1.5); }      // 部屋主とずれたままにしない
     } else if (T.tyNet) for (let k = 0; k < 2; k++) { const d = T.tyNet[k] - T.ty[k]; T.ty[k] += Math.atan2(Math.sin(d), Math.cos(d)) * Math.min(1, dt * 10); }
   }
-  return { CFG, S, sideOf, pos, yaw, side, start, update, verdict, ahead, status, rider, pct, snap, flip, apply, follow };
+  return { CFG, S, sideOf, pos, yaw, side, car, point, get path() { return path; }, start, update, verdict, ahead, status, rider, pct, snap, flip, apply, follow };
 })();

@@ -29,7 +29,6 @@ TK.historyUI = (function () {
   function close() { $('hist').hidden = true; TK.teamUI.reset(); }
 
   function draw() {
-    TK.netUI.backLabel('hist');
     const s = H.state(), rec = s.rec, gift = TK.byId[H.GIFT].name;
     let h = '<div class="cCols"><div class="cList">', era = '';
     const main = H.main().length, got = TK.campaign.state().garage.some(g => g.id === H.GIFT2);      // 後半の報酬は、もらうまで名前を伏せる
@@ -62,6 +61,7 @@ TK.historyUI = (function () {
       (r ? '<p class="dim">記録: 挑戦 ' + (+r.tries || 0) + '回・勝ち ' + (+r.wins || 0) + '回' + (r.best ? '・最短 ' + clock(r.best) : '') + '</p>' : '') +
       '</div></div>';
     TK.campaignUI.keep($('hist'), () => { $('histBody').innerHTML = TK.teamUI.on() ? TK.teamUI.screen(pick) : h; });
+    TK.netUI.backLabel('hist');      // 描いた後に呼ぶ（下の帯の「戻る」を出すか決める）
     TK.stock.loadImages(draw);
     if (TK.teamUI.on()) return;
     const on = document.querySelector('#hist .stg.on'); if (on) on.scrollIntoView({ block: 'nearest' });

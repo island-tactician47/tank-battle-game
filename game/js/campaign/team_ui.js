@@ -122,5 +122,5 @@ TK.teamUI = (function () {
     return { r: true, top: -1 };
   }
   const ACTS = ['tSort', 'tStar', 'tFav', 'team', 'teamBack', 'ride', 'tPaint', 'tCamoSee', 'tCamoSet', 'tCamoBuy'];   // 車庫の塗装（camoSee など）とは別の名前にする
-  return { on, reset, slots, summary, screen, act, ACTS, arrange, sortChips, setSort, sortKey, value };
+  return { on, favs, starring: () => starring, reset, slots, summary, screen, act, ACTS, arrange, sortChips, setSort, sortKey, value };
 })();

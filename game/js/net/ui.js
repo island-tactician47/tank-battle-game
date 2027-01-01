@@ -46,7 +46,16 @@ TK.netUI = (function () {
   function close() { $('net').hidden = true; }
   // 部屋にいる間（ホストも参加者も）、各モードの「メニューへ」は部屋の画面に戻る
   const inRoom = () => !!S.role;
-  const backLabel = id => { for (const b of document.querySelectorAll('#' + id + ' [data-act="menu"]')) b.textContent = inRoom() ? '部屋へ戻る' : 'メニューへ'; };
+  const backLabel = id => { for (const b of document.querySelectorAll('#' + id + ' [data-act="menu"]')) b.textContent = inRoom() ? '部屋へ戻る' : 'メニューへ'; footBack(id); };
+  // 一覧や車両選びを開いている間は、下の帯にも「戻る」を出す（画面の中の戻るボタンを押すのと同じ）
+  function footBack(id) {
+    const foot = document.querySelector('#' + id + ' .cFoot');
+    if (!foot) return;
+    const target = () => document.querySelector('#' + id + ' [data-act="teamBack"], #' + id + ' [data-act="back"], #' + id + ' .netTank.picking');
+    let b = foot.querySelector('.footBack');
+    if (!b) { b = document.createElement('button'); b.className = 'footBack'; b.textContent = '← 戻る'; b.onclick = () => { const t = target(); if (t) t.click(); }; foot.prepend(b); }
+    b.hidden = !target();
+  }
 
   const garage = () => Array.from(new Set(TK.campaign.state().garage.map(g => g.id)), id => TK.byId[id]).filter(Boolean);
   //  部屋主の戦車は、キャンペーン・迎撃戦の「自分の戦車」と同じもの（出撃はそちらを使うので、別に持つと部屋で選んだ車両にならない）
@@ -84,13 +93,12 @@ TK.netUI = (function () {
     if (key !== sent) { sent = key; N.pick(mine); }
   }
   const pic = (id, camo) => TK.camo.img(id, '', camo) || '<div class="noImg">画像なし</div>';
-  const tankButton = id => '<button class="netTank" data-act="tankOpen">' + pic(id, camoOf(id)) + '<b>' + esc(TK.byId[id].name) + '</b><small>' + (picking ? '閉じる' : '戦車を変える') + '</small></button>';
+  const tankButton = id => '<button class="netTank' + (picking ? ' picking' : '') + '" data-act="tankOpen">' + pic(id, camoOf(id)) + '<b>' + esc(TK.byId[id].name) + '</b><small>' + (picking ? '閉じる' : '戦車を変える') + '</small></button>';
   function tankCards(cur) {
     if (!picking) return '';
     const U = TK.teamUI, key = U.sortKey(), rows = U.arrange(garage().map(t => best(t.id)));
-    // 性能の順のときは、その数字をカードに添える
-    const LABEL = { dmg: '威力', pen: '貫徹', hp: '耐久', reload: '装填(秒)', speed: '速度km/h', armor: '正面装甲' };
-    const note = id => { if (!LABEL[key]) return ''; const v = U.value(key, Object.assign({ id }, best(id))); return '<small>' + LABEL[key] + ' ' + (key === 'reload' ? v.toFixed(1) : Math.round(v)) + '</small>'; };
+    // 編成のカードと同じく、性能と強化の段数をすべて出す
+    const note = id => '<small>' + TK.siegeUI.parts.tunedStats(best(id)) + '</small><span>' + TK.siegeUI.parts.levels(best(id)) + '</span>';
     const card = g => { const t = TK.byId[g.id]; return '<div class="sCard' + (t.id === cur ? ' on' : '') + '"><button class="sPick" data-act="tankPick" data-v="' + t.id + '">' + pic(t.id, camoOf(t.id)) + '<b>' + esc(t.name) + '</b>' + note(t.id) + '</button></div>'; };
     return U.sortChips('tankSort') + rows.map(([label, list]) => '<div class="sRow">' + (label ? '<em>' + label + '</em>' : '') + '<div class="sCards netTanks">' + list.map(card).join('') + '</div></div>').join('');
   }
@@ -102,6 +110,7 @@ TK.netUI = (function () {
     const b = $('netBody');
     if (TK.stock) TK.stock.loadImages(() => { if (!$('net').hidden) draw(); });   // 絵は読めてから描き直す（読めた後は呼ばれない）
     for (const e of document.querySelectorAll('#net [data-act="menu"]')) e.textContent = S.role ? '部屋を出てメニューへ' : 'メニューへ';
+    setTimeout(() => footBack('net'), 0);      // 中身を描いた後に
     if (!S.role) {
       b.innerHTML = '<h4>つなぎ方</h4>' + chips('way', WAYS, form.kind, true) +
         (form.kind === 'peer' ? '<p class="dim">ホストが部屋を作り、部屋番号を友達に伝えて入ってもらいます。ホストの端末が戦いを計算します。会社や学校のネットワークなど、回線によってはつながらないことがあります。</p>'

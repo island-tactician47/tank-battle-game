@@ -6,6 +6,8 @@ TK.trainMove = (function () {
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
   // そのチームがいま停車している関門（無ければ null）
   const gateAt = (T, team) => T.gates[team].find(g => !g.open && Math.abs(T.s - g.s) < 0.01) || null;
+  // いま止まっている折り返し（無ければ undefined）
+  const turnAt = T => T.turns.find(s => Math.abs(T.s - s) < 0.01);
   function step(dt, M, rider, api) {
     const T = M.train, C = TK.trainMode.CFG;
     let want = 0, stopAt = null;
@@ -25,6 +27,15 @@ TK.trainMove = (function () {
       T.empty += dt;
       if (T.empty > C.idle && T.s) { want = -Math.sign(T.s) * T.speed * C.back; stopAt = 0; }
     }
+    // 折り返し: 着いたら数秒止まってから進む。手前では次の折り返しを行き先にする
+    const here = turnAt(T);
+    if (T.turnDone !== null && Math.abs(T.s - T.turnDone) > 1) T.turnDone = null;
+    if (here !== undefined && here !== T.turnDone) {
+      T.turnWait += dt; T.v = 0;
+      if (T.turnWait >= C.turn) { T.turnDone = here; T.turnWait = 0; }
+      return;
+    }
+    if (want) for (const s of T.turns) { const d = (s - T.s) * Math.sign(want); if (d > 0.01 && (stopAt === null || d < (stopAt - T.s) * Math.sign(want))) stopAt = s; }
     T.v += clamp(want - T.v, -1.5 * dt, 1.5 * dt);
     const before = T.s;
     T.s += T.v * dt;
@@ -32,5 +43,5 @@ TK.trainMove = (function () {
     T.s = clamp(T.s, -T.end, T.end);
     T.dir = Math.sign(T.v);
   }
-  return { step, gateAt };
+  return { step, gateAt, turnAt };
 })();

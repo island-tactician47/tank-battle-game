@@ -160,5 +160,5 @@ TK.controls = (function () {
     if (keys.d || keys.arrowright) x = 1;
     return { x, y };
   }
-  return { init, state, drive, reset, lock, unlock, hooks };
+  return { init, state, drive, reset, lock, unlock, hooks, held: k => !!keys[k] };
 })();

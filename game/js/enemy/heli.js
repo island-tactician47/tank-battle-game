@@ -11,9 +11,9 @@ TK.heli = (function () {
   // 地面をなだらかにならした高さの上を飛ぶ
   function orient(t) {
     const W = TK.world, x = t.pos.x, z = t.pos.z;
-    let h = W.height(x, z) * 2;
-    for (const [dx, dz] of [[14, 0], [-14, 0], [0, 14], [0, -14]]) h += W.height(x + dx, z + dz);
-    t.pos.y = Math.max(h / 6, W.height(x, z)) + ALT;
+    let h = W.surface(x, z) * 2;
+    for (const [dx, dz] of [[14, 0], [-14, 0], [0, 14], [0, -14]]) h += W.surface(x + dx, z + dz);
+    t.pos.y = Math.max(h / 6, W.surface(x, z)) + ALT;
     // 建物の近くでは、屋根を越える高さまで少しずつ上がる
     let need = 0;
     for (const o of W.obstacles) if (o.h > 12 && Math.abs(o.x - x) < o.hx + 24 && Math.abs(o.z - z) < o.hz + 24) need = Math.max(need, (o.y !== undefined ? o.y : W.height(o.x, o.z)) + o.h + 6 - t.pos.y);
@@ -25,8 +25,8 @@ TK.heli = (function () {
   const target = (t, B) => {
     let best = null, near = 1e9;
     for (const o of B.tanks) {
-      if (o.dead || o.hidden || o.gone || o.team === t.team || o.spec.fly) continue;
-      const d = Math.hypot(o.pos.x - t.pos.x, o.pos.z - t.pos.z) * (o === t.ai.target ? 0.7 : 1);
+      if (o.dead || o.hidden || o.gone || o.team === t.team) continue;
+      const d = Math.hypot(o.pos.x - t.pos.x, o.pos.z - t.pos.z) * (o === t.ai.target ? 0.7 : 1) * (o.spec.fly ? 100 : 1);      // 地上の敵が先。いなければ敵のヘリを狙う
       if (d < near) { near = d; best = o; }
     }
     return best;
@@ -44,8 +44,16 @@ TK.heli = (function () {
   }
   const MG = { cal: 12, pen: 20, flat: 1 };                                  // flat: 装甲に関係なく、この値だけ削る
   const ROCKET = { cal: 80, pen: 0, flat: 1, rocket: true, blast: { r: 5, dmg: 12 } };
-  // 人が乗るヘリの武器は8倍（耐久80と合わせて、現代の戦車との1対1がおよそ五分になる値）
-  const PMG = Object.assign({}, MG, { flat: 8 }), PROCKET = Object.assign({}, ROCKET, { flat: 8, blast: { r: 5, dmg: 96 } });
+  // 人が乗るヘリは機体ごとに違う（耐久と装填は roster.js）。speed・turn は速さと旋回の倍率。
+  //  機銃: every 秒ごとに1発、dmg だけ削る。ロケット弾: n 発の斉射、直撃 8 と爆風 blast。値は、どの機体も現代の戦車との1対1がおよそ五分になるように合わせた
+  const model = (speed, turn, every, dmg, spread, n, blast) => ({ speed, turn, every, n,
+    mg: Object.assign({}, MG, { flat: dmg }), rocket: Object.assign({}, ROCKET, { flat: 8, blast: { r: 5, dmg: blast } }), spread });
+  const MODELS = {
+    mi24: model(0.82, 0.85, 0.07, 2, 0.035, 12, 45),      // 重くて硬い。12.7mm を撒き、長い斉射
+    ah1: model(1.22, 1.2, 0.1, 7, 0.025, 4, 96),          // 速くてもろい。20mm、短い斉射をすぐ撃ち直す
+    ah64: model(1, 1, 0.2, 15, 0.022, 6, 96),             // 万能。30mm
+    ka52: model(1.1, 1.05, 0.2, 16, 0.022, 4, 140)        // 30mm と大型のロケット弾4発
+  };
   function ai(t, dt, B, rand, emit) {
     const a = t.ai, H = TK.world.HALF - 15;
     if (!t.scaled) { t.scaled = true; t.spec = Object.assign({}, t.spec, { hp: Math.round(t.spec.hp / 2), baseHp: Math.round((t.spec.baseHp || t.spec.hp) / 2) }); t.hp = Math.min(t.hp, t.spec.hp); }      // AI のヘリの耐久
@@ -101,13 +109,14 @@ TK.heli = (function () {
     const a = t.input.aim, dx = a.x - t.pos.x, dz = a.z - t.pos.z, d = Math.hypot(dx, dz), yaw = t.heading + clamp(wrap(Math.atan2(dx, dz) - t.heading), -ROCKET_ARC, ROCKET_ARC);
     return new V3(t.pos.x + Math.sin(yaw) * d, a.y, t.pos.z + Math.cos(yaw) * d);
   }
-  // 人が乗るヘリ: 前後で速さ、左右で向き。弾の切り替え（input.he）で機銃（全方位）とロケット弾6発（前だけ）を使い分ける
+  // 人が乗るヘリ: 前後で速さ、左右で向き。弾の切り替え（input.he）で機銃（全方位）とロケット弾の斉射（前だけ。発数は機体ごと）を使い分ける
   function pilot(t, dt, B, rand, emit) {
     const H = TK.world.HALF - 15, inp = t.input, s = t.fly || (t.fly = { mg: 0, rk: 0, rkN: 0 });
-    const rkt = !!inp.he;
-    let turn = -clamp(inp.steer || 0, -1, 1) * TURN;
-    if (rkt && !inp.steer) turn = clamp(wrap(Math.atan2(inp.aim.x - t.pos.x, inp.aim.z - t.pos.z) - t.heading) * 3, -TURN, TURN);      // 駆逐戦車と同じで、舵を切らなければ機首が照準へ回る
-    const want = clamp(inp.throttle || 0, -0.35, 1) * SPEED;
+    const rkt = !!inp.he, H1 = MODELS[t.id.replace(/_[vk]$/, '')] || MODELS.ah64, agile = TURN * H1.turn;
+    let turn = -clamp(inp.steer || 0, -1, 1) * agile;
+    if (rkt && !inp.steer) turn = clamp(wrap(Math.atan2(inp.aim.x - t.pos.x, inp.aim.z - t.pos.z) - t.heading) * 3, -agile, agile);      // 駆逐戦車と同じで、舵を切らなければ機首が照準へ回る
+    const up = t.spec.speedRoad / TK.byId[t.id].speedRoad || 1;      // 勲章の「機動」と「防御」の強化ぶん
+    const want = clamp(inp.throttle || 0, -0.35, 1) * SPEED * H1.speed * up;
     t.heading = wrap(t.heading + turn * dt);
     t.bank = (t.bank || 0) + (-turn * 0.25 - (t.bank || 0)) * Math.min(1, dt * 3);
     t.v += clamp(want - t.v, -12 * dt, 12 * dt);
@@ -119,11 +128,11 @@ TK.heli = (function () {
     const fire = inp.fire; inp.fire = false;
     if (B.state !== 'fight') return;
     const at = { pos: inp.aim, p: { deck: 0 }, heading: 0, v: 0 };
-    if (rkt && t.reload <= 0 && fire) { s.rkN = 6; t.reload = t.spec.reload; t.safeUntil = t.fresh = 0; }
-    if (s.rkN > 0 && s.rk <= 0) { const m = shot(t, { pos: rocketAt(t), p: at.p, heading: 0, v: 0 }, B, rand, 80, false, 0.05, PROCKET); emit('subFire', t, m.pos, m.dir); s.rkN--; s.rk = 0.14; }
+    if (rkt && t.reload <= 0 && fire) { s.rkN = H1.n; t.reload = t.spec.reload; t.safeUntil = t.fresh = 0; }
+    if (s.rkN > 0 && s.rk <= 0) { const m = shot(t, { pos: rocketAt(t), p: at.p, heading: 0, v: 0 }, B, rand, 80, false, 0.05, H1.rocket); emit('subFire', t, m.pos, m.dir); s.rkN--; s.rk = 0.14; }
     if (fire && !rkt) s.mgOn = 0.25;
     s.mgOn -= dt;
-    if (s.mgOn > 0 && s.mg <= 0) { const m = shot(t, at, B, rand, 220, true, 0.025, PMG); emit('subFire', t, m.pos, m.dir); s.mg = 0.1; }
+    if (s.mgOn > 0 && s.mg <= 0) { const m = shot(t, at, B, rand, 220, true, H1.spread, H1.mg); emit('subFire', t, m.pos, m.dir); s.mg = H1.every; }
   }
   // やられたヘリは回りながら落ちて、地面に残る
   function fall(t, dt) {

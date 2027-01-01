@@ -186,7 +186,7 @@ body.playing #rotate.show{display:block;bottom:auto;top:96px}
 .cRow button,.cHire{font-size:12.5px;padding:5px 10px}
 .cHire{margin-top:10px}
 .topBack{float:right;font-size:13px;padding:5px 12px;white-space:nowrap}
-#spdText{position:fixed;right:calc(34px + min(104px,26vh) + env(safe-area-inset-right));bottom:calc(84px + min(108px,27vh) + env(safe-area-inset-bottom));width:min(104px,26vh);box-sizing:border-box;padding:4px 0;border-radius:6px;background:rgba(12,14,10,.72);border:1px solid #55563f;text-align:center;font:700 12px Bahnschrift,'Roboto Condensed',sans-serif;color:#c9c4b0;pointer-events:none}
+#spdText{position:fixed;right:calc(34px + min(104px,26vh) + env(safe-area-inset-right));bottom:calc(92px + min(108px,27vh) + env(safe-area-inset-bottom));width:min(104px,26vh);box-sizing:border-box;padding:4px 0;border-radius:6px;background:rgba(12,14,10,.72);border:1px solid #55563f;text-align:center;font:700 12px Bahnschrift,'Roboto Condensed',sans-serif;color:#c9c4b0;pointer-events:none}
 #spdText b{font-size:28px;color:#fff;margin-right:3px}#spdText[hidden]{display:none}
 body.dead #spdText{display:none}
 .cFoot{margin-top:16px;display:flex;flex-wrap:wrap;gap:8px}.cFoot button{white-space:nowrap}
@@ -259,6 +259,7 @@ html.lang-en .sRow>em{width:44px;font-size:11px}
 /* 戦歴 */
 #profBox{z-index:30}
 #profBtn{position:absolute;right:calc(14px + env(safe-area-inset-right));top:calc(56px + env(safe-area-inset-top));pointer-events:auto}
+#xferBtn{position:absolute;right:calc(14px + env(safe-area-inset-right));top:calc(98px + env(safe-area-inset-top));pointer-events:auto}
 #profBox .pfSum{display:flex;flex-wrap:wrap;gap:6px}#profBox .pfSum div{background:rgba(255,255,255,.07);border-radius:8px;padding:4px 10px}#profBox .pfSum small{display:block;font-size:11px;opacity:.75}
 #profBox h4{margin:12px 0 4px}#profBox table{width:100%;border-collapse:collapse;font-size:12px}#profBox th,#profBox td{text-align:left;padding:2px 6px;border-bottom:1px solid rgba(255,255,255,.12)}#profBox .pfNote{font-size:11px;opacity:.7;margin-top:8px}
 #guns{position:fixed;left:50%;top:calc(50% + 26px);transform:translateX(-50%);display:flex;gap:4px;pointer-events:none}#guns[hidden]{display:none}
@@ -339,3 +340,12 @@ body.dead #boardBtn{display:none}
 #trainWay{position:fixed;left:50%;top:24%;transform:translateX(-50%);pointer-events:none;text-align:center;text-shadow:0 1px 3px #000;font-size:13px;font-weight:bold}
 #trainWay[hidden]{display:none}
 #trainWay b{display:block;font-size:30px;line-height:1}
+/* ヘリ: 機銃のボタンの下に、ロケット弾の装填 */
+#ammo .rkLoad{display:block;position:relative;font-size:11px;line-height:14px;padding-bottom:4px;color:#ffb46b;white-space:nowrap}
+#ammo .rkLoad.ok{color:#8dff8d}
+#ammo .rkLoad i{position:absolute;left:0;bottom:0;height:3px;background:currentColor;border-radius:2px}
+/* 観戦: 自分の車両の表示は出さない */
+body.watching #status,body.watching #fire,body.watching #scope,body.watching #ammo,body.watching #cross,body.watching #gunmark,body.watching #spdText,body.watching #guns,body.watching #hurt,body.watching #boardBtn{display:none!important}
+#watchBar{position:fixed;right:14px;bottom:18px;display:flex;flex-direction:column;gap:8px;z-index:6;touch-action:none;pointer-events:auto}
+#watchBar[hidden]{display:none}
+#watchBar button{padding:12px 18px;font-size:15px}

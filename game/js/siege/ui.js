@@ -145,7 +145,7 @@ TK.siegeUI = (function () {
   // 改造を反映した性能
   function tunedStats(g) {
     const t = TK.byId[g.id], m = TK.combat.modSpec(t, S.totalMod(g) || {}), kmh = Math.round(t.kmh * (t.speedRoad ? m.speedRoad / t.speedRoad : 1));
-    const hit = m.arty ? (TK.NUKE.ids[t.id] ? '核砲弾つき・' : '') + '威力 ' + TK.ARTY_HIST.dmg(m.arty) + (m.arty.n ? '×' + m.arty.n : '') : '威力 ' + Math.round(m.dmg) + '・貫徹 ' + Math.round(m.pen) + '・正面 ' + Math.round(t.armor[3]);
+    const hit = m.arty ? (TK.NUKE.ids[t.id] ? '核砲弾つき・' : '') + '威力 ' + TK.ARTY_HIST.dmg(m.arty) + (m.arty.n ? '×' + m.arty.n : '') + '・貫徹 ' + Math.round(m.pen) + '・正面 ' + Math.round(t.armor[3]) : '威力 ' + Math.round(m.dmg) + '・貫徹 ' + Math.round(m.pen) + '・正面 ' + Math.round(t.armor[3]);
     return hit + '・耐久 ' + m.hp + '・' + kmh + 'km/h・装填 ' + m.reload.toFixed(1) + '秒';
   }
   const levels = g => Object.entries(S.UPGRADES).filter(([k]) => k !== 'ammo' || S.ammoMax(g.id)).map(([k, u]) => u.name + ' ' + S.level(g, k)).join('・');
@@ -158,12 +158,14 @@ TK.siegeUI = (function () {
     const open = tuned && K.tankOf(tuned);
     if (open) return tune(open);
     let h = source() + '<p class="dim">車両を選ぶと改造できます。性能は改造を反映した値です。</p>';
-    // tier の低い順の段に分ける（車庫と同じ並び）
-    for (const [label, list] of TK.SHOP.byTier(K.state().garage)) {
-      h += '<h4>' + (label === '特別' ? label : 'tier ' + label) + '</h4><div class="mList">';
+    // お気に入りと並べ方は、編成の画面と共通
+    const U = TK.teamUI, garage = K.state().garage, fav = U.favs(), star = U.starring(), starred = garage.filter(g => fav.includes(g.id));
+    h += '<button class="tEdit" data-act="tStar">' + (star ? '★ 選び終わる' : '☆ お気に入りを選ぶ') + '</button>' + (star ? '<p class="cNote">車両を押すと、お気に入りに出し入れできます。</p>' : '') + U.sortChips('tSort');
+    for (const [label, list] of (starred.length ? [['★ お気に入り', [].concat(...U.arrange(starred).map(x => x[1]))]] : []).concat(U.arrange(garage))) {
+      h += '<div class="sRow">' + (label ? '<em>' + label + '</em>' : '') + '<div class="mList">';
       for (const g of list)
-        h += '<button class="sCard mCard" data-act="open" data-v="' + g.uid + '">' + image(g.id, '', g.camo) + '<b>' + TK.byId[g.id].name + '</b><small>' + tunedStats(g) + '</small><span>' + levels(g) + '</span></button>';
-      h += '</div>';
+        h += '<button class="sCard mCard" data-act="' + (star ? 'tFav" data-v="' + g.id : 'open" data-v="' + g.uid) + '">' + image(g.id, '', g.camo) + '<b>' + (fav.includes(g.id) ? '★ ' : '') + TK.byId[g.id].name + '</b><small>' + tunedStats(g) + '</small><span>' + levels(g) + '</span></button>';
+      h += '</div></div>';
     }
     return h;
   }
