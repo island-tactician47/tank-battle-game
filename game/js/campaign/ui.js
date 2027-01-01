@@ -7,9 +7,14 @@ TK.campaignUI = (function () {
   const yen = n => n.toLocaleString('ja-JP') + ' G';
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-  function open(t) {
+  // 店（現金の店と勲章ショップ）は1つの画面。from はもどる先（一番上のメニューから開いたときは null）
+  let from = null;
+  const inStore = () => tab === 'shop' || tab === 'medal';
+  function open(t, back) {
     K.state();                                         // 保存できない環境で読み直すと進みが消えるので、読むのは最初の1回だけ
-    if (t) tab = t; else if (tab === 'zukan') tab = 'sortie';      // 図鑑は一番上のメニューから開く
+    if (t) tab = t; else if (tab === 'zukan' || inStore()) tab = 'sortie';      // 図鑑と店は、指定されたときだけ開く
+    from = back || null;
+    if (inStore()) TK.siegeUI.claim();
     K.claim();                                         // 前に全部クリアした保存にも、ここで報酬を渡す
     pick = Math.min(K.state().cleared, D.STAGES.length - 1);
     $('menu').hidden = true; $('result').hidden = true; $('camp').hidden = false;
@@ -36,9 +41,12 @@ TK.campaignUI = (function () {
     const s = K.state(), r = K.rank(), n = K.nextRank();
     const bar = n ? '<em><i style="width:' + Math.min(100, (s.merit - r.merit) / (n.merit - r.merit) * 100) + '%"></i></em><small>次の ' + n.name + ' まで 戦功 ' + (n.merit - s.merit) + '</small>' : '<small>最高の階級</small>';
     if (tab === 'zukan') return '<div class="cHead"><div><b class="rank">図鑑</b></div></div>' + (note ? '<p class="cNote">' + esc(note) + '</p>' : '');
+    if (inStore()) return '<div class="cHead"><div></div><div class="money">' + yen(s.money) + '　勲章 ' + TK.siege.medals() + '</div></div>' +
+      '<div class="cTabs">' + [['shop', '現金の店'], ['medal', '勲章ショップ']].filter(t => t[0] !== 'medal' || medalOpen()).map(([k, l]) => '<button data-act="tab" data-v="' + k + '"' + (tab === k ? ' class="on"' : '') + '>' + l + '</button>').join('') + '</div>' +
+      (note ? '<p class="cNote">' + esc(note) + '</p>' : '');
     return '<div class="cHead"><div><b class="rank">' + r.name + '</b> 戦車長<div class="merit">' + bar + '</div></div>' +
       '<div class="money">' + yen(s.money) + '</div></div>' +
-      '<div class="cTabs">' + [['sortie', '出撃'], ['garage', '車庫'], ['shop', '購入'], ['mod', '改造'], ['crew', '仲間']].filter(t => !guest() || GUEST_TABS.includes(t[0])).map(([k, l]) => '<button data-act="tab" data-v="' + k + '"' + (tab === k ? ' class="on"' : '') + '>' + l + '</button>').join('') + '</div>' +
+      '<div class="cTabs">' + [['sortie', '出撃'], ['garage', '車庫'], ['shop', 'ショップ'], ['mod', '改造'], ['crew', '仲間']].filter(t => !guest() || GUEST_TABS.includes(t[0])).map(([k, l]) => '<button data-act="' + (k === 'shop' ? 'store' : 'tab') + '" data-v="' + k + '"' + (tab === k ? ' class="on"' : '') + '>' + l + '</button>').join('') + '</div>' +
       (note ? '<p class="cNote">' + esc(note) + '</p>' : '');
   }
   const tname = id => TK.byId[id].name;
@@ -67,7 +75,7 @@ TK.campaignUI = (function () {
 
   // ---- 出撃する隊: 4両のカード。車両を変えるのは編成の画面（team_ui.js）
   function who(uid) { const h = K.holder(uid); return h === 'player' ? '自分' : h && h[0] === 'x' ? '8人戦の' + TK.scoreboard.call(+h.slice(1) + 3) : h ? (K.state().crew.find(c => c.uid === h) || {}).name : ''; }
-  function seats() { return TK.teamUI.summary(null) + '<p class="dim">戦車は「購入」で買えます。</p>'; }
+  function seats() { return TK.teamUI.summary(null) + '<p class="dim">戦車は「ショップ」で買えます。</p>'; }
 
   // ---- 車庫: 持っている戦車を tier の段のカードで見て、選んで売る（部品は店と同じ）。車両は uid で区別する
   let gsel = '';
@@ -184,19 +192,22 @@ TK.campaignUI = (function () {
 
   // 通信の部屋の参加者には、店（購入・車庫・改造）だけを出す。出撃するのは部屋主
   const guest = () => !!TK.net && TK.net.session.state.role === 'guest';
-  const GUEST_TABS = ['shop', 'garage', 'mod'];
+  const GUEST_TABS = ['shop', 'medal', 'garage', 'mod'];
+  // 勲章ショップは、迎撃戦が開いてから（通信の部屋では、開いていなくても使える）
+  const medalOpen = () => K.state().cleared >= D.UNLOCK.siege || TK.netUI.inRoom();
   function draw() {
     if (guest() && !GUEST_TABS.includes(tab)) tab = 'shop';
-    const body = tab === 'garage' ? garage() : tab === 'shop' ? TK.siegeUI.exchange() + shop() : tab === 'mod' ? TK.siegeUI.modView() : tab === 'crew' ? crew() : tab === 'zukan' ? TK.zukan.view() : TK.teamUI.on() ? TK.teamUI.screen(null) : sortie();
-    $('camp').classList.toggle('inShop', tab === 'shop' || tab === 'garage' || tab === 'zukan');
+    const body = tab === 'garage' ? garage() : tab === 'shop' ? TK.siegeUI.exchange() + shop() : tab === 'medal' ? TK.siegeUI.exchange() + TK.siegeUI.tradeView() : tab === 'mod' ? TK.siegeUI.modView() : tab === 'crew' ? crew() : tab === 'zukan' ? TK.zukan.view() : TK.teamUI.on() ? TK.teamUI.screen(null) : sortie();
+    $('camp').classList.toggle('inShop', tab === 'shop' || tab === 'medal' || tab === 'garage' || tab === 'zukan');
     if (tab !== 'crew') TK.stock.loadImages(draw);
     keep($('camp'), () => { $('campBody').innerHTML = head() + body; });
     note = '';
     // 図鑑だけを開いている時は、見出しを図鑑にして、下は「メニューへ」だけ
     const z = tab === 'zukan';
-    document.querySelector('#camp h1').textContent = z ? '図鑑' : 'キャンペーン';
-    for (const b of document.querySelectorAll('#camp .cFoot [data-act=xfer], #camp .cFoot [data-act=reset]')) b.hidden = z;
+    document.querySelector('#camp h1').textContent = z ? '図鑑' : inStore() ? 'ショップ' : 'キャンペーン';
+    for (const b of document.querySelectorAll('#camp .cFoot [data-act=xfer], #camp .cFoot [data-act=reset]')) b.hidden = z || inStore();
     TK.netUI.backLabel('camp');
+    if (inStore() && from) for (const b of document.querySelectorAll('#camp [data-act=menu]')) b.textContent = '戻る';
     const on = document.querySelector('#camp .stg.on'); if (on) on.scrollIntoView({ block: 'nearest' });
   }
 
@@ -218,6 +229,8 @@ TK.campaignUI = (function () {
     let r = true;
     let top = -1;
     if (a === 'tab') { tab = v; TK.siegeUI.tuneReset(); TK.teamUI.reset(); }
+    else if (a === 'store') { const last = tab; from = () => open(last); tab = 'shop'; TK.siegeUI.tuneReset(); TK.teamUI.reset(); }
+    else if (tab === 'medal' && ['nat', 'kind', 'pick', 'trade'].includes(a)) r = TK.siegeUI.tradeAct(a, v);
     else if (TK.teamUI.ACTS.includes(a)) { const x = TK.teamUI.act(a, v, $('camp')); r = x.r; top = x.top; }
     else if (a === 'nat') nat = v;
     else if (a === 'xchg') r = TK.siege.exchange(+v);
@@ -234,7 +247,7 @@ TK.campaignUI = (function () {
     else if (a === 'sell') r = sell(v);
     else if (a === 'reset') TK.ask('キャンペーンを最初からやり直しますか？ 資金・戦車・仲間はすべて消えます（ほかのモードもまた閉じます）', 'やり直す', () => { K.reset(); TK.siegeUI.tuneReset(); pick = 0; draw(); });
     else if (a === 'xfer') TK.transferUI.open(() => { TK.siegeUI.tuneReset(); pick = Math.min(K.state().cleared, D.STAGES.length - 1); draw(); });
-    else if (a === 'menu') { close(); if (TK.netUI.inRoom()) TK.netUI.open(); else TK.game.toMenu(); return; }
+    else if (a === 'menu') { const back = inStore() && from; close(); if (back) back(); else if (TK.netUI.inRoom()) TK.netUI.open(); else TK.game.toMenu(); return; }
     if (typeof r === 'string') note = r;
     draw();
     if (top >= 0) $('camp').scrollTop = top;

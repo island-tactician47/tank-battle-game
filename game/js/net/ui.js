@@ -16,7 +16,7 @@ TK.netUI = (function () {
   function init() {
     const box = document.createElement('div');
     box.id = 'net'; box.hidden = true;
-    box.innerHTML = '<div class="campSheet"><h1>通信プレイ</h1><div id="netBody"></div><div class="cFoot"><button data-act="menu" id="netMenu">メニューへ</button><button onclick="TK.game.volume(true)">設定</button></div></div>';
+    box.innerHTML = '<div class="campSheet"><button class="topBack" data-act="menu">メニューへ</button><h1>通信プレイ</h1><div id="netBody"></div><div class="cFoot"><button data-act="menu" id="netMenu">メニューへ</button><button onclick="TK.game.volume(true)">設定</button></div></div>';
     document.body.appendChild(box);
     box.addEventListener('click', click);
     box.addEventListener('change', change);
@@ -46,7 +46,7 @@ TK.netUI = (function () {
   function close() { $('net').hidden = true; }
   // 部屋にいる間（ホストも参加者も）、各モードの「メニューへ」は部屋の画面に戻る
   const inRoom = () => !!S.role;
-  const backLabel = id => { const b = document.querySelector('#' + id + ' .cFoot [data-act="menu"]'); if (b) b.textContent = inRoom() ? '部屋へ戻る' : 'メニューへ'; };
+  const backLabel = id => { for (const b of document.querySelectorAll('#' + id + ' [data-act="menu"]')) b.textContent = inRoom() ? '部屋へ戻る' : 'メニューへ'; };
 
   const garage = () => Array.from(new Set(TK.campaign.state().garage.map(g => g.id)), id => TK.byId[id]).filter(Boolean);
   //  部屋主の戦車は、キャンペーン・迎撃戦の「自分の戦車」と同じもの（出撃はそちらを使うので、別に持つと部屋で選んだ車両にならない）
@@ -93,7 +93,7 @@ TK.netUI = (function () {
   function draw() {
     const b = $('netBody');
     if (TK.stock) TK.stock.loadImages(() => { if (!$('net').hidden) draw(); });   // 絵は読めてから描き直す（読めた後は呼ばれない）
-    $('netMenu').textContent = S.role ? '部屋を出てメニューへ' : 'メニューへ';
+    for (const e of document.querySelectorAll('#net [data-act="menu"]')) e.textContent = S.role ? '部屋を出てメニューへ' : 'メニューへ';
     if (!S.role) {
       b.innerHTML = '<h4>つなぎ方</h4>' + chips('way', WAYS, form.kind, true) +
         (form.kind === 'peer' ? '<p class="dim">ホストが部屋を作り、部屋番号を友達に伝えて入ってもらいます。ホストの端末が戦いを計算します。会社や学校のネットワークなど、回線によってはつながらないことがあります。</p>'
@@ -112,7 +112,7 @@ TK.netUI = (function () {
     if (!st) { b.innerHTML = h + (S.busy ? '' : '<p class="dim">部屋を探しています…（同じ部屋番号でホストが部屋を作っているか確かめてください）</p>') + '<div class="cRow"><button data-act="leave">部屋を出る</button></div>'; return; }
     const vs = !!st.kind;
     // お店は部屋の全員が使える（自分の資金と勲章で、自分の車庫に買う）
-    h += '<h4>お店（買った戦車は、下の「戦車を変える」で選べる）</h4><div class="netChips"><button data-act="shop">現金の店</button><button data-act="medals">勲章ショップ</button></div>';
+    h += '<h4>お店（買った戦車は、下の「戦車を変える」で選べる）</h4><div class="netChips"><button data-act="shop">現金の店</button><button data-act="medals">勲章ショップ</button><button data-act="garage">車庫・改造</button></div>';
     if (host) {
       h += '<h4>みんなで遊ぶ（押すといつもの画面が開く。そこで出撃すると全員で始まる）</h4><div class="netChips">' + COOP.map(([m, l]) => {
         const need = TK.CAMPAIGN.UNLOCK[m === 'front' ? 'siege' : m], short = m === 'front' && TK.campaign.eightOwned() < 8;
@@ -162,11 +162,16 @@ TK.netUI = (function () {
     note = '';
     if (act === 'seen') { seen = seen === v ? '' : v; draw(); return; }
     if (act === 'open') { N.setSetup({ kind: '', picked: v }); close(); COOP.find(c => c[0] === v)[2]().open(); return; }
-    if ((act === 'shop' || act === 'medals') && S.role === 'guest') N.pick({ ready: false });      // 店にいる間に出撃されないように
+    if (['shop', 'medals', 'garage'].includes(act) && S.role === 'guest') N.pick({ ready: false });      // 店にいる間に出撃されないように
     if (act === 'ready') { const p = S.players.find(x => x.peer === S.me); if (p) N.pick({ ready: !p.ready }); }
-    if (act === 'shop') { close(); TK.campaignUI.open('shop'); return; }
-    if (act === 'medals') { close(); TK.siegeUI.open('trade'); return; }
-    if (act === 'menu') { TK.game.cancelNet(); N.leave(); close(); TK.game.toMenu(true); return; }
+    if (act === 'shop') { close(); TK.campaignUI.open('shop', open); return; }
+    if (act === 'medals') { close(); TK.campaignUI.open('medal', open); return; }
+    if (act === 'garage') { close(); TK.campaignUI.open('garage'); return; }
+    if (act === 'menu') {
+      const out = () => { TK.game.cancelNet(); N.leave(); close(); TK.game.toMenu(true); };
+      if (S.role && el.classList.contains('topBack')) TK.ask('部屋を出ますか？', '出る', out); else out();
+      return;
+    }
     if (act === 'host' || act === 'join') {
       const me = Object.assign({ name: form.name.trim() || TK.i18n.tr('プレイヤー') }, loadout(myTank()));
       // 既定の名前は覚えない（言語を変えたら、その言語の既定になる）

@@ -160,7 +160,7 @@ body.playing #rotate.show{display:block;bottom:auto;top:96px}
 /* 横にした電話では見出しを詰めて、店の一覧と詳細が1画面に入るようにする */
 @media (max-height:520px){:is(#camp,#siege).inShop h1,:is(#camp,#siege).inShop .cHead>div:first-child{display:none}:is(#camp,#siege).inShop .cHead{justify-content:flex-end;margin:0 0 -28px;height:28px;pointer-events:none}:is(#camp,#siege).inShop .money{font-size:17px}
   :is(#camp,#siege).inShop .cTabs,:is(#camp,#siege).inShop .sNat{margin-bottom:4px}:is(#camp,#siege).inShop .cTabs button,:is(#camp,#siege).inShop .sNat button{padding:4px 11px;font-size:12.5px}
-  :is(#camp,#siege).inShop .sSide img{max-height:22vh}:is(#camp,#siege).inShop .sSide{max-height:calc(100vh - 125px);max-height:calc(100dvh - 125px)}#siege.inShop .dim{margin:0 0 3px;font-size:11px}#siege.inShop .long{display:none}.mTune .mImg{max-height:24vh}:is(#camp,#siege).inShop .sSide th,:is(#camp,#siege).inShop .sSide td{line-height:1.25}}
+  :is(#camp,#siege).inShop .sSide img{max-height:22vh}:is(#camp,#siege).inShop .sSide{max-height:calc(100vh - 125px);max-height:calc(100dvh - 125px)}#camp.inShop .dim{margin:0 0 3px;font-size:11px}#camp.inShop .long{display:none}.mTune .mImg{max-height:24vh}:is(#camp,#siege).inShop .sSide th,:is(#camp,#siege).inShop .sSide td{line-height:1.25}}
 /* 縦は一覧の下に詳細を貼り付ける */
 @media (orientation:portrait){.shop{flex-direction:column}.sList{width:100%}.sSide{width:100%;order:1;top:auto;bottom:0;max-height:46vh;max-height:46dvh}.sSide img{display:none}}
 .mList{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
@@ -177,6 +177,8 @@ body.playing #rotate.show{display:block;bottom:auto;top:96px}
 .cRow select{flex:1;font-size:13px;padding:5px;background:#1d221b;color:#eee;border:1px solid rgba(255,255,255,.3);border-radius:6px}
 .cRow button,.cHire{font-size:12.5px;padding:5px 10px}
 .cHire{margin-top:10px}
+.topBack{float:right;font-size:13px;padding:5px 12px;white-space:nowrap}
+#spdText{font-size:15px;font-weight:700;text-shadow:0 1px 3px #000}
 .cFoot{margin-top:16px;display:flex;flex-wrap:wrap;gap:8px}.cFoot button{white-space:nowrap}
 @media (orientation:portrait){.cCols{flex-direction:column}.cList{width:100%}}
 .card small.warn{color:#f2b36b;opacity:1}

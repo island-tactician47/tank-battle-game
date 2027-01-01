@@ -5,9 +5,16 @@ window.TK = window.TK || {};
 TK.trainAI = (function () {
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
   let next = 0;
-  function spot(x, z, r) {
-    const W = TK.world;
-    z = clamp(z, 20 - W.HALF, W.HALF - 20); x = clamp(TK.trainMode.railX(z) + x, 10 - W.WIDE, W.WIDE - 10);      // x は線路からの横の離れ
+  function spot(off, s, r) {
+    const W = TK.world, p = TK.trainMode.side(s, off);      // s は線路の道のり、off は線路からの横の離れ
+    let x = clamp(p.x, 10 - W.WIDE, W.WIDE - 10), z = clamp(p.z, 20 - W.HALF, W.HALF - 20);
+    if (W.blocked(x, z, r)) [x, z] = W.freeSpot(x, z, r);
+    return { x, z };
+  }
+  // 戦場の向きで決める行き先（dx は横、dz は前後）。列車が止まっている間は、線路が横向きでも自分の陣地の側に並ぶ
+  function around(s, dx, dz, r) {
+    const W = TK.world, p = TK.trainMode.pos(s);
+    let x = clamp(p.x + dx, 10 - W.WIDE, W.WIDE - 10), z = clamp(p.z + dz, 20 - W.HALF, W.HALF - 20);
     if (W.blocked(x, z, r)) [x, z] = W.freeSpot(x, z, r);
     return { x, z };
   }
@@ -25,12 +32,11 @@ TK.trainAI = (function () {
       if (!rider && T.cool[team] - B.time < 5) {
         // 人が近くにいるときは、乗るのを人に任せる
         const human = B.tanks.some(t => t.team === team && (t.human || t.isPlayer) && !t.bot && R.canRide(t) && R.reachDist(t) < C.radius * 2);
-        const go = bots.filter(t => R.canRide(t) && !t.spec.arty && (t.boardAt || 0) <= B.time).sort((a, b) => R.reachDist(a) - a.hp * 0.15 - (R.reachDist(b) - b.hp * 0.15)).slice(0, human ? 0 : 2);      // 近くて耐久の残っている2両
+        const go = bots.filter(t => R.canRide(t) && !t.spec.arty && t.hp >= t.spec.hp * 0.4 && (t.boardAt || 0) <= B.time).sort((a, b) => R.reachDist(a) - a.hp * 0.15 - (R.reachDist(b) - b.hp * 0.15)).slice(0, human ? 0 : 2);      // 近くて耐久の残っている2両
         for (const t of go) {
           if (TK.trainMode.rider()) break;
           if (!R.refuse(t)) { R.board(t); continue; }
-          const x = TK.trainMode.railX(T.s), side = t.pos.x < x ? -1 : 1;
-          t.tac = { x: x + side * (C.width / 2 + t.radius + 2), z: T.s }; t.haul = true;
+          t.tac = TK.trainMode.side(T.s, R.sideNow(t) * (C.width / 2 + t.radius + 2)); t.haul = true;
         }
         rest = bots.filter(t => !go.includes(t) && !t.riding);
       }
@@ -40,15 +46,15 @@ TK.trainAI = (function () {
       rest.forEach((t, i) => {
         if (t.riding) return;
         const side = i % 2 ? 1 : -1, row = Math.floor(i / 2);
-        if (t.spec.arty) { t.tac = spot(side * (40 + row * 12), T.s - s * 110, t.radius); return; }
+        if (t.spec.arty) { t.tac = around(T.s, side * (40 + row * 12), -s * 110, t.radius); return; }
         if (now && now.team !== team) {                          // 敵の列車: 進む先の左右で待ち受ける
           const es = -s;
           t.focus = now;
           const k = near.indexOf(t);
-          t.tac = k >= 0 ? spot((t.pos.x < TK.trainMode.railX(t.pos.z) ? -1 : 1) * 18, T.s + es * (6 + k * 8), t.radius) : spot(side * (26 + row * 16), T.s + es * (35 + (i % 3) * 18), t.radius);
+          t.tac = k >= 0 ? spot(R.sideNow(t) * 18, T.s + es * (6 + k * 8), t.radius) : spot(side * (26 + row * 16), T.s + es * (35 + (i % 3) * 18), t.radius);
         } else if (now) {                                        // 味方の列車: 進む先と横を固める
           t.tac = spot(side * (20 + row * 18), T.s + s * (45 - row * 14), t.radius);
-        } else t.tac = spot(side * (22 + row * 18), T.s - s * (10 + row * 8), t.radius);
+        } else t.tac = around(T.s, side * (22 + row * 18), -s * (10 + row * 8), t.radius);
       });
     }
   }

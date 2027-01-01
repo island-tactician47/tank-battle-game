@@ -105,6 +105,7 @@ TK.world = (function () {
       // 種類: 0 針葉樹、1 広葉樹（森・市街の公園）、2 枯れ木（湿地）
       const type = stage.dead && rnd() < 0.6 ? 2 : (stage.leaf2 || stage.town) && rnd() < 0.45 ? 1 : 0;
       if (stage.river && (stage.river.at || [0]).some(a => Math.abs(z - a) < stage.river.half + 2)) continue;      // 川の中と橋には木を生やさない
+      if (stage.trainMap && TK.trainPath.near(stage.trainMap.path(), x, z) < 6) continue;      // 装甲列車戦: 線路には生やさない
       // 8対8の森: 戦場の幅の外（横の壁の向こう）と、司令部の場所には植えない
       if (stage.treeX && (Math.abs(x) > stage.treeX || Math.abs(z) > HALF || Math.hypot(x, Math.abs(z) - 110) < 22)) continue;
       if ((stage.bogs && height(x, z) < WATER + 0.2) || (stage.water && height(x, z) < level() + 0.4)) continue;

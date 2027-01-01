@@ -23,7 +23,7 @@ TK.trainUI = (function () {
     if (!way) { way = document.createElement('div'); way.id = 'trainWay'; way.innerHTML = '<b>▲</b><span></span>'; button().parentNode.appendChild(way); }
     let on = !!(M && p && !p.dead && !p.riding && TK.combat.state === 'fight'), turn = 0, d = 0;
     if (on) {
-      const T = M.train, a = p.input.aim, dx = TK.trainMode.railX(T.s) - p.pos.x, dz = T.s - p.pos.z;
+      const o = TK.trainMode.pos(M.train.s), a = p.input.aim, dx = o.x - p.pos.x, dz = o.z - p.pos.z;
       turn = Math.atan2(a.x - p.pos.x, a.z - p.pos.z) - Math.atan2(dx, dz); turn = Math.atan2(Math.sin(turn), Math.cos(turn)); d = Math.hypot(dx, dz);
       on = d > 30 && Math.abs(turn) > Math.PI / 4;
     }

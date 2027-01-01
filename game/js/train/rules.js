@@ -5,39 +5,36 @@ window.TK = window.TK || {};
 TK.trainMode = (function () {
   const CFG = {
     limit: 300,          // 試合の時間（ほかの8対8と同じ）
-    goal: 0.7,           // 終点（戦場の半分の長さを1）
     travel: 120,         // 中央から終点まで、関門の停車を含めた秒数
     stop: 8,             // 関門で止まる秒数
-    gates: [60, 120, 170],   // 関門の位置（中央からの m。両陣営に同じ）
+    gates: [60, 120, 170],   // 関門の位置（中央からの道のり m。両陣営に同じ。戦場ごとに変えられる）
     radius: 12,          // 乗れる距離
     coolLost: 8,         // 乗り手がやられた側が、次に乗れるまで
     coolOther: 3,        // 相手側
     coolLeave: 8,        // 自分で降りた車両
     idle: 10,            // 無人がこの秒数続いたら、中央へ戻り始める
     back: 1 / 3,         // 戻る速さ（走る速さとの比）
-    curve: 9,            // 線路の蛇行の幅(m)
-    wave: 180,           // 蛇行の1周期(m)。鉄橋の手前（100〜175m）でゆっくり直線に戻す
     power: 1.2,          // 列車の砲の火力（乗り手の戦車を1とする）
-    armor: 0.3,          // 乗り手が受けるダメージの割合（列車の装甲。1 なら戦車のときと同じ）
+    armor: 0.18,          // 乗り手が受けるダメージの割合（列車の装甲。1 なら戦車のときと同じ）
     gap: 11.6, half: 5.5, width: 3.1, height: 4.0     // 車両の並びと大きさ
   };
   let M = null, B = null, api = null;
   const S = { get M() { return M; }, get B() { return B; }, get api() { return api; } };
-  const sideOf = team => team ? -1 : 1;                   // そのチームが列車を走らせる向き（z）
-  // 線路の横位置と向き。南北で点対称（どちらのチームにも同じ形）
-  const railX = z => {
-    const k = Math.min(1, Math.max(0, (175 - Math.abs(z)) / 75));
-    return CFG.curve * Math.sin(z / CFG.wave * Math.PI * 2) * k * k * k * (k * (k * 6 - 15) + 10);      // 曲がり具合も途切れなくつながる形
-  };
-  const railYaw = z => Math.atan2(railX(z + 1) - railX(z - 1), 2);
-
+  const sideOf = team => team ? -1 : 1;                   // そのチームが列車を走らせる向き（道のり s の符号）
+  // 線路（path.js）。戦いごとに戦場の形を使う
+  let path = null;
+  const pos = s => path.pos(s), yaw = s => path.yaw(s);
+  // 線路の s の所から、横へ off だけ離れた点（+ は s の向きに対して左右の片側）
+  const side = (s, off) => { const p = pos(s), a = yaw(s); return { x: p.x + Math.cos(a) * off, z: p.z - Math.sin(a) * off }; };
   function start(b, a, mission) {
     B = b; api = a; M = mission;
-    const end = TK.world.HALF * CFG.goal;
+    const map = TK.world.stage.trainMap, marks = map.gates || CFG.gates;
+    path = map.path();
+    const end = path.end;
     M.train = {
-      s: 0, v: 0, dir: 0, end, speed: end / (CFG.travel - CFG.gates.length * CFG.stop),
+      s: 0, v: 0, dir: 0, end, speed: end / (CFG.travel - marks.length * CFG.stop),
       rider: -1, empty: 0, gun: 0, arrived: -1, at: null,
-      gates: [0, 1].map(team => CFG.gates.map(g => ({ z: g * sideOf(team), prog: 0, open: false }))),
+      gates: [0, 1].map(team => marks.map(g => ({ s: g * sideOf(team), prog: 0, open: false }))),
       best: [0, 0], passed: [0, 0], cool: [0, 0]
     };
   }
@@ -76,5 +73,5 @@ TK.trainMode = (function () {
     } else now = T.empty > CFG.idle && T.s ? '　無人（中央へ戻る）' : '　無人';
     return '装甲列車戦　残り ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') + now;
   }
-  return { CFG, S, sideOf, railX, railYaw, start, update, verdict, ahead, status, rider, pct };
+  return { CFG, S, sideOf, pos, yaw, side, start, update, verdict, ahead, status, rider, pct };
 })();

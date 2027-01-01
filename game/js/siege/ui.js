@@ -31,7 +31,7 @@ TK.siegeUI = (function () {
     // 8人戦のゲージはモードごとに下に出す
     return '<div class="cHead">' + (home === 'front' ? '<div></div>' : '<div><b class="rank">' + S.TIER_NAME[S.tier(g)] + '</b> 達人ゲージ ' + g + '／' + S.GAUGE.max + '<div class="merit"><em><i style="width:' + g / S.GAUGE.max * 100 + '%"></i></em></div></div>') +
       '<div class="money">勲章 ' + S.medals() + '</div></div>' +
-      '<div class="cTabs">' + [[home, '出撃'], ['trade', '勲章ショップ'], ['mod', '改造']].filter(t => t[0] !== home || !noSortie()).map(([k, l]) => '<button data-act="tab" data-v="' + k + '"' + (tab === k ? ' class="on"' : '') + '>' + l + '</button>').join('') + '</div>' +
+      '<div class="cTabs">' + [[home, '出撃'], ['shop', 'ショップ'], ['mod', '改造']].filter(t => t[0] !== home || !noSortie()).map(([k, l]) => '<button data-act="' + (k === 'shop' ? 'store' : 'tab') + '" data-v="' + k + '"' + (tab === k ? ' class="on"' : '') + '>' + l + '</button>').join('') + '</div>' +
       (note ? '<p class="cNote">' + esc(note) + '</p>' : '');
   }
   // 交換所（資金 → 勲章）。勲章ショップと、キャンペーンの購入の画面に出す
@@ -132,6 +132,12 @@ TK.siegeUI = (function () {
     return '<p class="dim"><span class="long">資金の店に無い車両を勲章と交換します。</span>交換できるのは持っている車両の tier まで（今は tier ' + SH.ROMAN[cap] + ' まで）。tier は兵種の中での目安・交換した車両は売れません。</p>' +
       U.bar('kind', [['all', 'すべて']].concat(kinds), kind) + U.bar('nat', [['all', 'すべて']].concat(nats), nat) +
       '<div class="shop"><div class="sList">' + cards + '</div>' + U.detail(t, mine, foot, { shadow: locked(t.id) }) + '</div>';
+  }
+  // 勲章ショップの操作（画面は campaign/ui.js の店の中）
+  function tradeAct(a, v) {
+    if (a === 'kind') kind = v; else if (a === 'pick') msel = v; else if (a === 'nat') nat = v;
+    else { const r = S.trade(v); return typeof r === 'string' ? r : TK.byId[v].name + ' を車庫に入れました。出撃の画面で乗る人を選べます。'; }
+    return true;
   }
   // 改造: カードの一覧 → カードを押すと、その車両の改造の操作画面。キャンペーンの画面の「改造」でも同じものを使う
   let tuned = '', listTop = 0, asking = false;                        // tuned: 開いている車両の uid、listTop: 一覧の縦の位置
@@ -237,10 +243,10 @@ TK.siegeUI = (function () {
       b.disabled = !!wait.length || (b.dataset.act === 'fixed' && S.won() < +b.dataset.v) || (b.dataset.act === 'front' && (short || (b.dataset.l !== undefined && S.frontWon(b.dataset.v) < +b.dataset.l)));
   }
   function draw() {
-    if (noSortie() && (tab === 'sortie' || tab === 'front')) tab = 'trade';
+    if (noSortie() && (tab === 'sortie' || tab === 'front')) tab = 'mod';
     if (tab === 'sortie' || tab === 'front') tab = home;
-    $('siege').classList.toggle('inShop', tab === 'trade');
-    TK.campaignUI.keep($('siege'), () => { $('siegeBody').innerHTML = head() + (tab === 'trade' ? exchange() + trade() : tab === 'mod' ? mod() : TK.teamUI.on() ? TK.teamUI.screen(null) : tab === 'front' ? frontTab() : sortie()); });
+    $('siege').classList.toggle('inShop', false);
+    TK.campaignUI.keep($('siege'), () => { $('siegeBody').innerHTML = head() + (tab === 'mod' ? mod() : TK.teamUI.on() ? TK.teamUI.screen(null) : tab === 'front' ? frontTab() : sortie()); });
     note = '';
     refresh();
     TK.netUI.backLabel('siege');
@@ -257,14 +263,11 @@ TK.siegeUI = (function () {
     else if (a === 'down') { top = $('siege').scrollTop; if (v === 'ask') lowering = true; else if (v === 'yes' && was) r = S.lower(); }
     else if (a === 'fdown') { top = $('siege').scrollTop; if (v === 'ask') fLowering = true; else if (v === 'yes' && fWas) r = S.lowerFront(); }
     else if (a === 'pure') { top = $('siege').scrollTop; pure = !pure; }
-    else if (a === 'kind') kind = v;
-    else if (a === 'pick') msel = v;
-    else if (a === 'nat') nat = v;
+    else if (a === 'store') { const back = home; close(); TK.campaignUI.open('medal', () => open(back)); return; }
     else if (a === 'go') { if (guest()) return; close(); TK.game.start(S.battleOpt()); return; }
     else if (a === 'front') { if (guest() || vacant() || v === 'train' && TK.netUI.inRoom()) return; close(); TK.game.start(S.frontOpt(v, el.dataset.l === undefined ? undefined : +el.dataset.l, pure && TK.front.duel(v))); return; }
     else if (a === 'fill8') K.fillEight();
     else if (a === 'fixed') { if (guest()) return; close(); TK.game.start(S.battleOpt({ level: +v })); return; }
-    else if (a === 'trade') { r = S.trade(v); if (typeof r !== 'string') note = TK.byId[v].name + ' を車庫に入れました。出撃の画面で乗る人を選べます。'; }
     else if (a === 'seat') {
       if (el.value) r = K.assign(v, el.value);
       else { const c = K.state().crew.find(c => c.uid === v); if (c) { c.tank = null; K.save(); } }
@@ -284,6 +287,7 @@ TK.siegeUI = (function () {
     if (r.front) {
       const F = [r.front === 'hold' ? '耐えた波 ' + r.waves : r.front === 'train' ? '突破した関門 味方 ' + r.score[0] + '　敵 ' + r.score[2] + '　進んだ距離 味方 ' + r.score[1] + '%　敵 ' + r.score[3] + '%' : r.front === 'dm' ? '撃破数 味方 ' + r.score[0] + '　敵 ' + r.score[1] : r.front === 'core' ? '司令部へのダメージ 味方 ' + r.score[0] + '　敵 ' + r.score[1] : r.front === 'beacon' ? '運んだ深さ 味方 ' + r.score[0] + '%　敵 ' + r.score[1] + '%' : r.front === 'zone' ? '得点 ' + r.score[0] + ' 対 ' + r.score[1] : '落とした司令部 ' + r.done + '/4', '自分: 撃破 ' + r.myKills + '両　与ダメージ 敵' + r.myDealt.toFixed(1) + '両分　／　味方全体の撃破 ' + r.kills + '両', '勲章 +' + r.gain + '（持っている数 ' + r.medals + '）', r.fixed ? '難易度 ' + r.level + '（達人ゲージは変わりません）' : { hold: '防衛線', assault: '侵攻戦', zone: '8対8', beacon: '8対8', core: '8対8', dm: '8対8', train: '8対8' }[r.front] + 'の達人ゲージ ' + r.before + ' → ' + r.gauge];
       if (r.bonus) F.push('功績値 ' + r.merit + '（占領・防衛・運搬などの働き。勲章に +' + r.bonus + '）');
+      if (r.prize) F.push('表彰 ' + r.awards + 'つ（勲章に +' + r.prize + '）');
       if (r.lower !== undefined) F.push('部屋の難易度 ' + r.lower + ' が自分より低いので、上がり幅が小さくなりました');
       if (r.special) F.unshift('★ 報酬: ' + TK.byId[r.special].name + ' を手に入れました（車庫に入っています）');
       if (!r.fixed && Math.abs(r.streak) >= 2) F.push(r.streak > 0 ? r.streak + '連勝中　次は、難易度より手強い敵が出る' : -r.streak + '連敗中　次は、敵が少し弱くなる');
@@ -299,5 +303,5 @@ TK.siegeUI = (function () {
     L.push(...TK.mastery.lines(r.mastery));
     return L.map(esc).join('<br>');
   }
-  return { open, close, init, result, draw, refresh, modView: mod, exchange, tuneAct, tuneReset, parts: { image, tunedStats, levels } };
+  return { open, close, init, result, draw, refresh, tradeView: trade, tradeAct, claim: () => { S.claim(); }, modView: mod, exchange, tuneAct, tuneReset, parts: { image, tunedStats, levels } };
 })();

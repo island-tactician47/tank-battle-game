@@ -22,6 +22,7 @@
     <div id="myName"></div>
     <div class="hp"><i id="hpBar"></i></div>
     <div id="hpText"></div>
+      <div id="spdText" hidden></div>
     <div id="squad"></div>
   </div>
   <div id="count"></div>
@@ -57,6 +58,7 @@
 
 <div id="camp" hidden>
   <div class="campSheet">
+    <button class="topBack" data-act="menu">メニューへ</button>
     <h1>キャンペーン</h1>
     <div id="campBody"></div>
     <div class="cFoot"><button data-act="menu">メニューへ</button><button data-act="xfer">引き継ぎコード</button><button data-act="reset">最初からやり直す</button></div>
@@ -65,6 +67,7 @@
 
 <div id="daily" hidden>
   <div class="campSheet">
+    <button class="topBack" data-act="menu">メニューへ</button>
     <h1>日替わり作戦</h1>
     <div id="dailyBody"></div>
     <div class="cFoot"><button data-act="menu">メニューへ</button></div>
@@ -73,6 +76,7 @@
 
 <div id="sandbox" hidden>
   <div class="campSheet">
+    <button class="topBack" data-act="menu">メニューへ</button>
     <h1>サンドボックス</h1>
     <div id="sandboxBody"></div>
     <div class="cFoot"><button data-act="menu">メニューへ</button></div>
@@ -81,6 +85,7 @@
 
 <div id="hist" hidden>
   <div class="campSheet">
+    <button class="topBack" data-act="menu">メニューへ</button>
     <h1>史実モード</h1>
     <p class="dim">有名な戦車戦を1面ずつ進めます。時代の前半は有利な側、後半は同じ戦いを不利な側で。車両・地形・任務は史実に近づけています（いない車両は近い車両で代用）。</p>
     <div id="histBody"></div>
@@ -90,6 +95,7 @@
 
 <div id="siege" hidden>
   <div class="campSheet">
+    <button class="topBack" data-act="menu">メニューへ</button>
     <h1>迎撃戦</h1>
     <div id="siegeBody"></div>
     <div class="cFoot"><button data-act="menu">メニューへ</button></div>
@@ -112,6 +118,7 @@
     <label>曲 <input type="range" min="0" max="100" step="5" data-vol="bgm"><output></output></label>
     <label>効果音 <input type="range" min="0" max="100" step="5" data-vol="se"><output></output></label>
     <button class="soundBtn" onclick="TK.game.sound()">音 ON</button>
+    <button id="spdBtn" onclick="TK.game.speed()">速度表示 OFF</button>
     <div id="langBlock" translate="no"><h3>言語 / Language</h3><div id="langRow"><button data-v="ja">日本語</button><button data-v="en">English</button><button data-v="zh">中文</button></div></div>
     <button onclick="TK.game.volume(false)">閉じる</button>
   </div>
@@ -362,6 +369,7 @@
 <script src="js/enemy/tuned.js"></script>
 <script src="js/enemy/tactics.js"></script>
 <script src="js/mission/front.js"></script>
+<script src="js/train/path.js"></script>
 <script src="js/train/rules.js"></script>
 <script src="js/train/move.js"></script>
 <script src="js/train/board.js"></script>

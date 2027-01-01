@@ -8,9 +8,9 @@ TK.trainRide = (function () {
   const cfg = () => TK.trainMode.CFG;
   const train = () => TK.trainMode.S.M && TK.trainMode.S.M.train;
   const cars = T => [-1, 0, 1].map(k => T.s + k * cfg().gap);
-  const railX = z => TK.trainMode.railX(z);
-  // 点を z にある車両の座標（横, 前後）にする
-  const local = (p, z) => { const yaw = TK.trainMode.railYaw(z), c = Math.cos(yaw), s = Math.sin(yaw), dx = p.x - railX(z), dz = p.z - z; return new V3(dx * c - dz * s, p.y, dx * s + dz * c); };
+  const at = s => TK.trainMode.pos(s), dirOf = s => TK.trainMode.yaw(s), ground = p => TK.world.height(p.x, p.z);
+  // 点を、道のり u にある車両の座標（横, 前後）にする
+  const local = (p, u) => { const o = at(u), yaw = dirOf(u), c = Math.cos(yaw), s = Math.sin(yaw), dx = p.x - o.x, dz = p.z - o.z; return new V3(dx * c - dz * s, p.y, dx * s + dz * c); };
   // 機関車（の車体）からの距離
   const reachDist = t => { const p = local(t.pos, train().s); return Math.hypot(p.x, Math.max(0, Math.abs(p.z) - cfg().half)); };
   const canRide = t => !t.dead && !t.gone && !t.riding && !t.hq && t.core === undefined && !t.spec.fly && !t.spec.fixed && !t.spec.boomer && !t.spec.rail;
@@ -35,16 +35,17 @@ TK.trainRide = (function () {
     return true;
   }
   function stick(t) {
-    const T = train();
-    t.pos.set(railX(T.s), TK.world.height(railX(T.s), T.s), T.s); t.heading = TK.trainMode.railYaw(T.s) + (TK.trainMode.sideOf(t.team) > 0 ? 0 : Math.PI); t.v = 0; t.moved = Math.abs(T.v) / 60;
+    const T = train(), o = at(T.s);
+    t.pos.set(o.x, ground(o), o.z); t.heading = dirOf(T.s) + (TK.trainMode.sideOf(t.team) > 0 ? 0 : Math.PI); t.v = 0; t.moved = Math.abs(T.v) / 60;
     t.quat.identity();
   }
   // 列車の横の、乗った側の空いた所
   function beside(t) {
-    const T = train(), W = TK.world, B = TK.trainMode.S.B, r = Math.max(3, t.radius), side = t.boardSide || 1, x = side * (cfg().width / 2 + r + 1.5);
+    const T = train(), W = TK.world, B = TK.trainMode.S.B, r = Math.max(3, t.radius), side = t.boardSide || 1, x = side * (cfg().width / 2 + r + 1.5), off = TK.trainMode.side;
     const free = (px, pz) => !W.blocked(px, pz, r) && !B.tanks.some(o => o !== t && !o.dead && !o.riding && Math.hypot(o.pos.x - px, o.pos.z - pz) < r + o.radius);
-    for (let d = 0; d <= 30; d += 3) for (const dz of d ? [-d, d] : [0]) for (const k of [1, 1.6]) if (free(railX(T.s + dz) + x * k, T.s + dz)) return [railX(T.s + dz) + x * k, T.s + dz];
-    return W.freeSpot(railX(T.s) + x, T.s, r, (a, b) => (a - railX(b)) * side > 0);
+    for (let d = 0; d <= 30; d += 3) for (const dz of d ? [-d, d] : [0]) for (const k of [1, 1.6]) { const p = off(T.s + dz, x * k); if (free(p.x, p.z)) return [p.x, p.z]; }
+    const p = off(T.s, x);
+    return W.freeSpot(p.x, p.z, r, (a, b) => local({ x: a, y: 0, z: b }, T.s).x * side > 0);
   }
   // 降りる。down は撃破
   function leave(t, down) {
@@ -67,9 +68,9 @@ TK.trainRide = (function () {
 
   // ---- 当たり
   // 線分 a→b が列車の箱に入る所（0〜1）と面
-  function carHit(a, b, z, pad) {
-    const C = cfg(), y = TK.world.height(railX(z), z);
-    a = local(a, z); b = local(b, z);
+  function carHit(a, b, u, pad) {
+    const C = cfg(), y = ground(at(u));
+    a = local(a, u); b = local(b, u);
     const min = [-C.width / 2 - pad, y + 0.1 - pad, -C.half - pad], max = [C.width / 2 + pad, y + C.height + pad, C.half + pad];
     let t0 = 0, t1 = 1, axis = -1, sign = 0;
     for (let i = 0; i < 3; i++) {
@@ -87,7 +88,7 @@ TK.trainRide = (function () {
     const T = train();
     if (!T) return null;
     let best = null;
-    for (const z of cars(T)) { const h = carHit(a, b, z, pad || 0); if (h && (!best || h.t < best.t)) best = h; }
+    for (const u of cars(T)) { const h = carHit(a, b, u, pad || 0); if (h && (!best || h.t < best.t)) best = h; }
     return best;
   }
   // 乗り手への当たり（combat.js の hitTank の代わり）
@@ -109,15 +110,19 @@ TK.trainRide = (function () {
   // 爆風の中心から列車までの距離
   function dist(p) {
     const T = train(), C = cfg();
-    return Math.min(...cars(T).map(z => { const y = TK.world.height(railX(z), z), q = local(p, z); return Math.hypot(Math.max(0, Math.abs(q.x) - C.width / 2), Math.max(0, q.y - y - C.height, y - q.y), Math.max(0, Math.abs(q.z) - C.half)); }));
+    return Math.min(...cars(T).map(u => { const y = ground(at(u)), q = local(p, u); return Math.hypot(Math.max(0, Math.abs(q.x) - C.width / 2), Math.max(0, q.y - y - C.height, y - q.y), Math.max(0, Math.abs(q.z) - C.half)); }));
   }
   // ほかの戦車は列車に入れない（列車は押されず、止まらない。横へ押し出す）
   function push(t) {
     const T = train(), C = cfg();
     if (!T || t.riding || t.spec.fly) return;
     const r = t.spec.W * 0.5 + 0.3, x = C.width / 2 + r;
-    const off = t.pos.x - railX(t.pos.z);
-    if (Math.abs(off) < x && Math.abs(t.pos.z - T.s) < C.gap + C.half + r * 0.6) { t.pos.x = railX(t.pos.z) + (off < 0 ? -1 : 1) * x; t.v *= 0.9; }
+    for (const u of cars(T)) {
+      const q = local(t.pos, u);
+      if (Math.abs(q.x) >= x || Math.abs(q.z) >= C.half + r * 0.6) continue;
+      const yaw = dirOf(u), d = (q.x < 0 ? -1 : 1) * x - q.x;
+      t.pos.x += Math.cos(yaw) * d; t.pos.z -= Math.sin(yaw) * d; t.v *= 0.9;
+    }
   }
 
   // ---- 射撃
@@ -132,11 +137,11 @@ TK.trainRide = (function () {
   }
   // 次に撃つ砲の車両の砲口と向き。aim へ山なりに狙う
   function muzzle(t, g) {
-    const T = train(), z = T.s + (T.gun ? 1 : -1) * cfg().gap, cx = railX(z), y = TK.world.height(cx, z) + 3.35, a = t.input.aim;
-    const dx = a.x - cx, dz = a.z - z, d = Math.hypot(dx, dz) || 1, h = a.y - y, v2 = g.shell * g.shell, G = 9.8;
+    const T = train(), u = T.s + (T.gun ? 1 : -1) * cfg().gap, o = at(u), y = ground(o) + 3.35, a = t.input.aim;
+    const dx = a.x - o.x, dz = a.z - o.z, d = Math.hypot(dx, dz) || 1, h = a.y - y, v2 = g.shell * g.shell, G = 9.8;
     const q = v2 * v2 - G * (G * d * d + 2 * h * v2), el = q < 0 ? Math.PI / 4 : Math.atan((v2 - Math.sqrt(q)) / (G * d));
     const dir = new V3(dx / d * Math.cos(el), Math.sin(el), dz / d * Math.cos(el));
-    return { pos: new V3(cx + dx / d * 4.95, y, z + dz / d * 4.95), dir, yaw: Math.atan2(dx, dz) - TK.trainMode.railYaw(z) };
+    return { pos: new V3(o.x + dx / d * 4.95, y, o.z + dz / d * 4.95), dir, yaw: Math.atan2(dx, dz) - dirOf(u) };
   }
   function fire(t) {
     if (t.dead || !t.riding || t.reload > 0) return false;
@@ -152,5 +157,7 @@ TK.trainRide = (function () {
     api.emit('fire', t, m.pos, m.dir);
     return true;
   }
-  return { canRide, refuse, board, leave, watch, stick, hit, block, dist, push, fire, gun, reachDist, cars };
+  // 戦車が、いま線路のどちら側にいるか
+  const sideNow = t => local(t.pos, train().s).x < 0 ? -1 : 1;
+  return { sideNow, canRide, refuse, board, leave, watch, stick, hit, block, dist, push, fire, gun, reachDist, cars };
 })();

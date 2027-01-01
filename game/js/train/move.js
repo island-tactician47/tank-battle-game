@@ -1,11 +1,11 @@
-// 戦車戦 - 装甲列車戦: 列車の動き。線路は x=0 の南北の1本。列車は撃たれても止まらない
+// 戦車戦 - 装甲列車戦: 列車の動き。位置は線路の道のり T.s（path.js）。列車は撃たれても止まらない
 //  乗り手がいる間だけ相手陣地へ進む。相手陣地の側の関門では止まり、決まった秒数を待つと開く（一度開けた関門は、同じチームは止まらない）
 window.TK = window.TK || {};
 
 TK.trainMove = (function () {
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
   // そのチームがいま停車している関門（無ければ null）
-  const gateAt = (T, team) => T.gates[team].find(g => !g.open && Math.abs(T.s - g.z) < 0.01) || null;
+  const gateAt = (T, team) => T.gates[team].find(g => !g.open && Math.abs(T.s - g.s) < 0.01) || null;
   function step(dt, M, rider, api) {
     const T = M.train, C = TK.trainMode.CFG;
     let want = 0, stopAt = null;
@@ -19,8 +19,8 @@ TK.trainMove = (function () {
       }
       want = s * T.speed;
       // 行き先: 次の閉じた関門か終点
-      const next = T.gates[rider.team].find(g => !g.open && g.z * s > T.s * s);
-      stopAt = next ? next.z : s * T.end;
+      const next = T.gates[rider.team].find(g => !g.open && g.s * s > T.s * s);
+      stopAt = next ? next.s : s * T.end;
     } else {
       T.empty += dt;
       if (T.empty > C.idle && T.s) { want = -Math.sign(T.s) * T.speed * C.back; stopAt = 0; }

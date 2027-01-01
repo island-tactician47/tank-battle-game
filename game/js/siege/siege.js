@@ -298,6 +298,7 @@ TK.siege = (function () {
     };
   }
   // 防衛線はどこまで耐えたか、侵攻戦は勝ち負けと落とした司令部の数で決める
+  const AWARD_MEDALS = 2, AWARD_MAX = 5;           // 8人戦: 自分が取った表彰1つにつき勲章（5つまで数える）
   const HOLD_PAR = 5;                              // この値を耐えるとゲージは変わらない。超えた分だけ上がる（1波を2として数える。全5波＝10）
   function frontFinish(B, info, guest) {
     const st = K.state(), M = B.mission, hold = info.front === 'hold', before = front(info.front), level = info.gauge, win = B.state === 'win';
@@ -307,7 +308,9 @@ TK.siege = (function () {
     const share = (dealt + mine.reduce((n, t) => n + (t.merit || 0), 0)) / Math.max(1, mine.length / 4);
     const me = B.player, fought = !!me && ((me.kills || 0) > 0 || (me.dealt || 0) > 0.2 || info.front !== 'hold' && (me.merit || 0) >= 1);      // 防衛線は拠点にいるだけで功績が付くので数えない      // 自分が戦っていなければ、勲章は出ない
     const feat = me && me.merit || 0, bonus = Math.min(20, feat * 2);
-    const gain = !fought ? 0 : Math.round((hold ? worth * (6 + level / 50) + share / 3 : win ? 30 + level / 10 + share / 4 : (zone ? 10 : done * 8) + share / 4) * MEDAL_RATE + bonus * MEDAL_RATE);
+    // 表彰は結果の画面に出るものと同じ（scoreboard.js）
+    const awards = fought ? TK.scoreboard.awards(B, [].concat(...TK.scoreboard.sides(B).map(x => x.rows))).length : 0, prize = Math.min(AWARD_MAX, awards) * AWARD_MEDALS;
+    const gain = !fought ? 0 : Math.round((hold ? worth * (6 + level / 50) + share / 3 : win ? 30 + level / 10 + share / 4 : (zone ? 10 : done * 8) + share / 4) * MEDAL_RATE + (bonus + prize) * MEDAL_RATE);
     const fixed = !!info.fixed, beat = hold ? worth > HOLD_PAR : win;
     if (fought && beat) st.frontWon = Object.assign({}, st.frontWon, { [gaugeKey(info.front)]: Math.max((st.frontWon || {})[gaugeKey(info.front)] || 0, level) });
     let up = fixed ? 0 : hold ? Math.max(-GAUGE.lose, Math.min(24, (worth - HOLD_PAR) * 4)) : win ? GAUGE.win : -GAUGE.lose, lower;
@@ -339,7 +342,7 @@ TK.siege = (function () {
       crew.push({ name: '追加のAI（4両共通）', gain: xp, lv0, lv: fillLevel(), vet });
     }
     K.save();
-    return { fixed, pure: !!info.pure, level, myKills: me && me.kills || 0, myDealt: me && me.dealt || 0, merit: Math.round(feat * 10) / 10, bonus: fought ? Math.round(bonus * MEDAL_RATE) : 0, front: info.front, score: !zone ? null : info.front === 'beacon' ? [TK.front.pct(0), TK.front.pct(1)] : info.front === 'core' ? [Math.floor(M.core[1].hurt), Math.floor(M.core[0].hurt)] : info.front === 'dm' ? M.kills.slice() : info.front === 'train' ? [M.train.passed[0], TK.trainMode.pct(0), M.train.passed[1], TK.trainMode.pct(1)] : M.score.map(Math.floor), waves, done, win, kills, dealt, gain, medals: st.medals, before, gauge: front(info.front), streak: run, lower, crew, special };
+    return { fixed, pure: !!info.pure, level, myKills: me && me.kills || 0, myDealt: me && me.dealt || 0, merit: Math.round(feat * 10) / 10, bonus: fought ? Math.round(bonus * MEDAL_RATE) : 0, awards: Math.min(AWARD_MAX, awards), prize: Math.round(prize * MEDAL_RATE), front: info.front, score: !zone ? null : info.front === 'beacon' ? [TK.front.pct(0), TK.front.pct(1)] : info.front === 'core' ? [Math.floor(M.core[1].hurt), Math.floor(M.core[0].hurt)] : info.front === 'dm' ? M.kills.slice() : info.front === 'train' ? [M.train.passed[0], TK.trainMode.pct(0), M.train.passed[1], TK.trainMode.pct(1)] : M.score.map(Math.floor), waves, done, win, kills, dealt, gain, medals: st.medals, before, gauge: front(info.front), streak: run, lower, crew, special };
   }
   const FIXED_BOSS = { 200: 'giant' };                   // 固定の難易度で、3波目が決まっているもの
   function makeWaves(g, stage, rand, fixed) {

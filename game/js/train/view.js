@@ -13,20 +13,21 @@ TK.trainView = (function () {
   function track(group, T) {
     const W = TK.world, end = T.end + 24, o = new THREE.Object3D(), unit = new THREE.BoxGeometry(1, 1, 1);
     const ties = new THREE.InstancedMesh(unit, solid(0x4a3626), Math.ceil(end * 2 / 1.2)), rails = new THREE.InstancedMesh(unit, solid(0x77726c), Math.ceil(end * 2) * 2);      // レールは1mずつ（曲がりがなめらかに見える）
-    const X = TK.trainMode.railX, Yaw = TK.trainMode.railYaw;
+    const at = s => TK.trainMode.pos(s), ground = p => W.height(p.x, p.z);
     o.rotation.order = 'YXZ';
     for (let i = 0; i < ties.count; i++) {
-      const z = -end + i * 1.2;
-      o.position.set(X(z), W.height(X(z), z) + 0.08, z); o.rotation.set(0, Yaw(z), 0); o.scale.set(2.6, 0.14, 0.34); o.updateMatrix(); ties.setMatrixAt(i, o.matrix);
+      const s = -end + i * 1.2, p = at(s);
+      o.position.set(p.x, ground(p) + 0.08, p.z); o.rotation.set(0, TK.trainMode.yaw(s), 0); o.scale.set(2.6, 0.14, 0.34); o.updateMatrix(); ties.setMatrixAt(i, o.matrix);
     }
     for (let i = 0; i < rails.count; i++) {
-      const z0 = -end + (i >> 1), side = i % 2 ? 0.72 : -0.72, dx = X(z0 + 1) - X(z0), yaw = Math.atan2(dx, 1), x = (X(z0) + X(z0 + 1)) / 2 + side * Math.cos(yaw), zz = z0 + 0.5 - side * Math.sin(yaw), a = W.height(X(z0), z0), b = W.height(X(z0 + 1), z0 + 1);
-      o.position.set(x, (a + b) / 2 + 0.2, zz); o.rotation.set(-Math.atan2(b - a, 1), yaw, 0); o.scale.set(0.09, 0.12, Math.hypot(1, b - a, dx) + 0.04); o.updateMatrix(); rails.setMatrixAt(i, o.matrix);
+      const s = -end + (i >> 1), side = i % 2 ? 0.72 : -0.72, p = at(s), q = at(s + 1), dx = q.x - p.x, dz = q.z - p.z, yaw = Math.atan2(dx, dz), a = ground(p), b = ground(q), flat = Math.hypot(dx, dz);
+      o.position.set((p.x + q.x) / 2 + side * Math.cos(yaw), (a + b) / 2 + 0.2, (p.z + q.z) / 2 - side * Math.sin(yaw));
+      o.rotation.set(-Math.atan2(b - a, flat), yaw, 0); o.scale.set(0.09, 0.12, Math.hypot(flat, b - a) + 0.04); o.updateMatrix(); rails.setMatrixAt(i, o.matrix);
     }
     ties.frustumCulled = rails.frustumCulled = false;
     group.add(ties, rails);
     // 両端の車止め
-    for (const z of [-end, end]) group.add(box(2.8, 1.2, 0.6, solid(0x6a2a20), 0, W.height(0, z) + 0.6, z));
+    for (const s of [-end, end]) { const p = at(s), stop = box(2.8, 1.2, 0.6, solid(0x6a2a20), p.x, ground(p) + 0.6, p.z); stop.rotation.y = TK.trainMode.yaw(s); group.add(stop); }
   }
   // 川の水面と、鉄橋（線路）・戦車用の橋
   function rivers(group, R) {
@@ -57,11 +58,11 @@ TK.trainView = (function () {
   // 関門: 踏切のような軽い遮断機と信号灯。開くと棒がはね上がり、灯りが赤から緑になる。棒と踏切の板の色は通る側（攻める側）
   const OPEN = 1.42;                                           // 棒がはね上がる角度
   function gate(group, g, team) {
-    // 列車は中心が g.z に来て止まるので、遮断機は停車した列車の先頭より少し先に置く
-    const C = TK.trainMode.CFG, z = g.z + TK.trainMode.sideOf(team) * (C.gap + C.half + 1.2), x = TK.trainMode.railX(z);
+    // 列車は中心が g.s に来て止まるので、遮断機は停車した列車の先頭より少し先に置く
+    const C = TK.trainMode.CFG, u = g.s + TK.trainMode.sideOf(team) * (C.gap + C.half + 1.2), { x, z } = TK.trainMode.pos(u);
     const y = TK.world.height(x, z), mat = new THREE.MeshStandardMaterial({ color: lin(tone(team)), roughness: 0.6 });
     const post = solid(0x55534c), white = solid(0xe8e6dc), dark = solid(0x2a2a28), root = new THREE.Group();
-    root.position.set(x, y, z); root.rotation.y = TK.trainMode.railYaw(z);
+    root.position.set(x, y, z); root.rotation.y = TK.trainMode.yaw(u);
     // 支柱と、棒（根元を軸に回る。反対側に重り）
     root.add(box(0.34, 1.5, 0.34, post, 2.35, 0.75, 0), box(0.6, 0.18, 0.6, dark, 2.35, 0.09, 0));
     const arm = new THREE.Group(); arm.position.set(2.35, 1.4, -0.24);
@@ -111,12 +112,12 @@ TK.trainView = (function () {
     return { list: Array.from({ length: 36 }, () => {
       const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0 }));
       s.visible = false; group.add(s);
-      return { s, t: 9, life: 1, size: 1, drift: 0 };
+      return { s, t: 9, life: 1, size: 1, dx: 0, dz: 0 };
     }), i: 0, wait: 0, side: 1 };
   }
-  function puff(P, x, y, z, color, size, life, drift) {
+  function puff(P, x, y, z, color, size, life, dx, dz) {
     const p = P.list[P.i++ % P.list.length];
-    p.t = 0; p.life = life; p.size = size; p.drift = drift; p.s.position.set(x, y, z); p.s.material.color.copy(lin(color)); p.s.visible = true;
+    p.t = 0; p.life = life; p.size = size; p.dx = dx; p.dz = dz; p.s.position.set(x, y, z); p.s.material.color.copy(lin(color)); p.s.visible = true;
   }
   // 列車の上の札: 持っている側・乗り手の耐久・次に乗れるまで
   function tag(group) {
@@ -143,19 +144,19 @@ TK.trainView = (function () {
   }
 
   function attach(group, M) {
-    const T = M.train, map = TK.TRAIN_MAPS.find(m => m.id === TK.world.stage.id) || TK.TRAIN_MAPS.find(m => m.name === TK.world.stage.name) || TK.TRAIN_MAPS[0];
-    track(group, T); rivers(group, map.rivers);
+    const T = M.train, map = TK.world.stage.trainMap;
+    track(group, T); if (map.rivers) rivers(group, map.rivers);
     V = { gates: [0, 1].flatMap(team => T.gates[team].map(g => gate(group, g, team))), train: cars(group), puffs: puffs(group), tag: tag(group), at: performance.now(), s: T.s };
     update(M);
   }
   function update(M) {
     if (!V) return;
     const T = M.train, W = TK.world, now = performance.now(), dt = Math.min(0.1, (now - V.at) / 1000); V.at = now;
-    const r = TK.trainMode.rider(), team = r ? r.team : -1, y = W.height(TK.trainMode.railX(T.s), T.s), moved = T.s - V.s; V.s = T.s;
+    const r = TK.trainMode.rider(), team = r ? r.team : -1, here = TK.trainMode.pos(T.s), y = W.height(here.x, here.z), moved = T.s - V.s; V.s = T.s;
     const Tr = V.train;
     for (const v of Tr.list) {
-      const cz = T.s + v.k * TK.trainMode.CFG.gap, cx = TK.trainMode.railX(cz);
-      v.root.position.set(cx, W.height(cx, cz), cz); v.root.rotation.y = TK.trainMode.railYaw(cz);
+      const u = T.s + v.k * TK.trainMode.CFG.gap, { x: cx, z: cz } = TK.trainMode.pos(u);
+      v.root.position.set(cx, W.height(cx, cz), cz); v.root.rotation.y = TK.trainMode.yaw(u);
       const P = TK.combat.player;
       TK.models.detail(v, !P || Math.hypot(P.pos.x - cx, P.pos.z - cz) < 90);      // 遠い車両は軽い形
       if (v.k) {                                                // 砲の車両: 直近に撃った砲だけ向ける。撃った直後は砲身が下がる
@@ -171,16 +172,16 @@ TK.trainView = (function () {
     Tr.roll += moved / 0.43;
     for (const w of Tr.wheels) w.rotation.x = Tr.roll;
     // 排気は走る速さで濃く・多くなる。止まっている間は薄い煙がときどき出る
-    const P = V.puffs, speed = Math.abs(T.v) / T.speed, yaw = TK.trainMode.railYaw(T.s);
+    const P = V.puffs, speed = Math.abs(T.v) / T.speed, yaw = TK.trainMode.yaw(T.s);
     if ((P.wait -= dt) <= 0) {
       P.wait = speed > 0.05 ? 0.3 - 0.16 * speed : 0.8; P.side = -P.side;
-      puff(P, TK.trainMode.railX(T.s) + (Math.cos(yaw) * 0.52 + Math.sin(yaw) * 1.75) * P.side, y + 3.55, T.s + (Math.cos(yaw) * 1.75 - Math.sin(yaw) * 0.52) * P.side, speed > 0.05 ? 0x3e3c38 : 0x8a8880, speed > 0.05 ? 0.9 : 0.6, speed > 0.05 ? 1.8 : 1.3, -T.v);
+      puff(P, here.x + (Math.cos(yaw) * 0.52 + Math.sin(yaw) * 1.75) * P.side, y + 3.55, here.z + (Math.cos(yaw) * 1.75 - Math.sin(yaw) * 0.52) * P.side, speed > 0.05 ? 0x3e3c38 : 0x8a8880, speed > 0.05 ? 0.9 : 0.6, speed > 0.05 ? 1.8 : 1.3, -T.v * Math.sin(yaw), -T.v * Math.cos(yaw));
     }
     for (const p of P.list) {
       if (!p.s.visible) continue;
       p.t += dt; const k = p.t / p.life;
       if (k >= 1) { p.s.visible = false; continue; }
-      p.s.position.y += dt * 1.6 * (1 - k); p.s.position.x += 0.4 * dt; p.s.position.z += p.drift * 0.5 * dt;
+      p.s.position.y += dt * 1.6 * (1 - k); p.s.position.x += (0.4 + p.dx * 0.5) * dt; p.s.position.z += p.dz * 0.5 * dt;
       p.s.scale.setScalar(p.size * (1 + k * 2.2)); p.s.material.opacity = 0.6 * (1 - k);
     }
     for (const gv of V.gates) {
@@ -189,7 +190,7 @@ TK.trainView = (function () {
       gv.light.visible = gv.g.open || !(gv.g.prog > 0) || Math.sin(now / 120) > 0;      // 突破している間は赤が点滅
     }
     // 音: 近いほど大きい。エンジンのうなりとレールの継ぎ目の音、乗り込み・関門の突破の警笛
-    const p = TK.combat.player, near = p ? Math.max(0, 1 - Math.hypot(p.pos.x, p.pos.z - T.s) / 220) : 0;
+    const p = TK.combat.player, near = p ? Math.max(0, 1 - Math.hypot(p.pos.x - here.x, p.pos.z - here.z) / 220) : 0;
     if (TK.combat.state === 'fight') {
       V.hum = (V.hum || 0) - dt; V.clack = (V.clack || 0) - dt * speed;
       if (T.rider >= 0 && V.hum <= 0) { V.hum = 0.11 - 0.03 * speed; TK.audio.diesel(near * (0.45 + 0.55 * speed)); }
@@ -200,20 +201,24 @@ TK.trainView = (function () {
     }
     paintTag(V.tag, T);
     V.tag.s.visible = !(p && p.riding);                  // 自分が乗っている間は、照準の邪魔になるので出さない
-    V.tag.s.position.set(TK.trainMode.railX(T.s), y + 8.4, T.s);
+    V.tag.s.position.set(here.x, y + 8.4, here.z);
   }
   const detach = () => { V = null; };
 
   // 小地図: 線路・列車・関門・それぞれが進んだ所
-  function mini(g, X, Y, s, M) {
+  function mini(g, X, Y, scale, M) {
     const T = M.train, css = team => '#' + tone(team).toString(16).padStart(6, '0'), r = TK.trainMode.rider();
-    g.strokeStyle = 'rgba(40,28,20,.95)'; g.lineWidth = 3; g.beginPath(); for (let i = 0; i <= 100; i++) { const z = -T.end + i / 50 * T.end; g[i ? 'lineTo' : 'moveTo'](X(TK.trainMode.railX(z)), Y(z)); } g.stroke();
+    const line = (from, to, step) => { g.beginPath(); for (let i = 0, n = Math.ceil((to - from) / step); i <= n; i++) { const p = TK.trainMode.pos(from + (to - from) * i / n); g[i ? 'lineTo' : 'moveTo'](X(p.x), Y(p.z)); } g.stroke(); };
+    // 線路を横切る短い線（関門）
+    const mark = (u, off) => { const a = TK.trainMode.side(u, off), b = TK.trainMode.side(u, -off); g.beginPath(); g.moveTo(X(a.x), Y(a.z)); g.lineTo(X(b.x), Y(b.z)); g.stroke(); };
+    g.strokeStyle = 'rgba(40,28,20,.95)'; g.lineWidth = 3; line(-T.end, T.end, 5);
     for (const team of [0, 1]) {
-      for (const gt of T.gates[team]) { g.strokeStyle = gt.open ? 'rgba(200,200,190,.5)' : css(team); g.lineWidth = 2; g.beginPath(); g.moveTo(X(TK.trainMode.railX(gt.z)) - 5, Y(gt.z)); g.lineTo(X(TK.trainMode.railX(gt.z)) + 5, Y(gt.z)); g.stroke(); }
-      if (T.best[team] > 1) { const z = T.best[team] * TK.trainMode.sideOf(team); g.fillStyle = css(team); g.beginPath(); const x = X(TK.trainMode.railX(z)); g.moveTo(x + 5, Y(z)); g.lineTo(x + 11, Y(z) - 4); g.lineTo(x + 11, Y(z) + 4); g.fill(); }
+      g.lineWidth = 2;
+      for (const gt of T.gates[team]) { g.strokeStyle = gt.open ? 'rgba(200,200,190,.5)' : css(team); mark(gt.s, 5 / scale); }
+      if (T.best[team] > 1) { const p = TK.trainMode.pos(T.best[team] * TK.trainMode.sideOf(team)); g.fillStyle = css(team); g.beginPath(); g.arc(X(p.x), Y(p.z), 3, 0, 7); g.fill(); }
     }
-    const len = (TK.trainMode.CFG.gap + TK.trainMode.CFG.half) * s;
-    g.fillStyle = r ? css(r.team) : '#' + YELLOW.toString(16); g.fillRect(X(TK.trainMode.railX(T.s)) - 3, Y(T.s) - len, 6, len * 2);
+    const len = TK.trainMode.CFG.gap + TK.trainMode.CFG.half;
+    g.strokeStyle = r ? css(r.team) : '#' + YELLOW.toString(16); g.lineWidth = 6; line(T.s - len, T.s + len, 4);
   }
   return { attach, update, detach, mini, tone };
 })();

@@ -58,10 +58,10 @@ TK.game = (function () {
   // ------------------------------------------------ メニュー
   // キャンペーン以外は、決まった面数をクリアすると開く
   // 8人戦は、迎撃戦と同じ面数に加えて、車両を8両持っていると開く
-  const open = mode => mode === 'daily' || mode === 'zukan' || mode === 'settings' || (mode === 'campaign' || mode === 'front' ? mode === 'campaign' || TK.campaign.state().cleared >= TK.CAMPAIGN.UNLOCK.siege && TK.campaign.eightOwned() >= 8 : TK.campaign.state().cleared >= TK.CAMPAIGN.UNLOCK[mode]);      // 日替わりは貸し出しなので、最初から遊べる
+  const open = mode => mode === 'daily' || mode === 'shop' || mode === 'zukan' || mode === 'settings' || (mode === 'campaign' || mode === 'front' ? mode === 'campaign' || TK.campaign.state().cleared >= TK.CAMPAIGN.UNLOCK.siege && TK.campaign.eightOwned() >= 8 : TK.campaign.state().cleared >= TK.CAMPAIGN.UNLOCK[mode]);      // 日替わりは貸し出しなので、最初から遊べる
   // 各モードは別の画面（キャンペーン・迎撃戦・史実・サンドボックス・通信プレイ）。ここは選ぶだけ
   const MODES = [['campaign', 'キャンペーン', () => TK.campaignUI], ['siege', '迎撃戦', () => ({ open: () => TK.siegeUI.open('sortie') })], ['front', '8人戦', () => ({ open: () => TK.siegeUI.open('front') })], ['daily', '日替わり作戦', () => TK.dailyUI], ['history', '史実モード', () => TK.historyUI],
-    ['sandbox', 'サンドボックス', () => TK.sandboxUI], ['net', '通信プレイ', () => TK.netUI], ['zukan', '図鑑', () => ({ open: () => TK.campaignUI.open('zukan') })], ['settings', '設定', () => ({ open: () => TK.game.volume(true) })]];
+    ['sandbox', 'サンドボックス', () => TK.sandboxUI], ['net', '通信プレイ', () => TK.netUI], ['shop', 'ショップ', () => ({ open: () => TK.campaignUI.open('shop') })], ['zukan', '図鑑', () => ({ open: () => TK.campaignUI.open('zukan') })], ['settings', '設定', () => ({ open: () => TK.game.volume(true) })]];
   function menu() {
     const el = $('mMode'); el.innerHTML = '';
     for (const [mode, label, ui] of MODES) {
@@ -822,6 +822,14 @@ TK.game = (function () {
     }).join('');
     $('feed').style.top = ($('status').offsetTop + $('status').offsetHeight + 6) + 'px';   // 撃破の知らせは一覧の下へ
   }
+  // 速さ（時速）。設定でオンにしたときだけ。装甲列車に乗っている間は列車の速さ
+  let speedOn = false;
+  try { speedOn = localStorage.getItem('tk-speed') === '1'; } catch (e) {}
+  function speedHud(p) {
+    const el = $('spdText'), T = p.riding && B.mission && B.mission.train;
+    el.hidden = !speedOn || p.dead;
+    if (!el.hidden) el.textContent = Math.round(Math.abs(T ? T.v : p.v) * 3.6) + ' km/h';
+  }
   function hud(dt) {
     const p = B.player;
     if (!p) return;
@@ -832,6 +840,7 @@ TK.game = (function () {
     if (safe) $('hpBar').style.background = '#3fd4ff';
     $('hpText').textContent = p.hp + ' / ' + p.spec.hp + (safe ? '　無敵' : '');
     squadHud(p);
+    speedHud(p);
     const alive = B.alive || [1, 1];
     if (!roster()) {
     $('count').innerHTML = B.rules ? B.rules.hud(B) : B.mode === 'team' ? '<b class="good">味方 ' + alive[0] + '</b>　<b class="bad">敵 ' + alive[1] + '</b>' : 'ウェーブ ' + B.wave + '/' + B.waves + '　<b class="bad">敵 ' + alive[1] + '</b>　撃破 ' + B.kills;
@@ -1106,7 +1115,14 @@ TK.game = (function () {
       }
       // 言語を変えると読み直すので、戦いの最中と通信の部屋では出さない
       $('langBlock').hidden = running || !!(TK.netUI && TK.netUI.inRoom());
+      $('spdBtn').textContent = speedOn ? '速度表示 ON' : '速度表示 OFF';
       $('volBox').hidden = !open;
+    },
+    speed() {
+      speedOn = !speedOn;
+      try { localStorage.setItem('tk-speed', speedOn ? '1' : '0'); } catch (e) {}
+      $('spdBtn').textContent = speedOn ? '速度表示 ON' : '速度表示 OFF';
+      if (B.player) speedHud(B.player);
     },
     sound() {
       const label = A.toggle() ? '音 ON' : '音 OFF';
