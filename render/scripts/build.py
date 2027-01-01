@@ -8,6 +8,8 @@ import sys, json, pathlib, time, importlib
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+sys.path.append(str(HERE.parent.parent / "game" / "tools"))
+from near_pack import pack as near_pack      # 近景モデルは詰めて置く（在庫の写しは詰めない）
 
 args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
 
@@ -35,7 +37,7 @@ def promote(ids):
     build = lambda: nl.join(l.encode("utf-8") for l in far_lines())
     assert build() == old, "far.js と render/out/ が食い違っています。先に通常の書き出しで合わせてください"
     for i in ids:
-        (game / "near" / f"{i}.js").write_bytes((stock / i / "near.js").read_bytes())
+        (game / "near" / f"{i}.js").write_text(near_pack((stock / i / "near.js").read_text(encoding="utf-8")), encoding="utf-8", newline="\n")
         (out / f"{i}.json").write_bytes((stock / i / "data.json").read_bytes())
     far.write_bytes(build())
     # 前後の比較: 増えたのは対象の行だけで、既存の行は1バイトも変わらない
@@ -94,7 +96,7 @@ for tid in ids:
         (d / "data.json").write_text(json.dumps({"meta": meta, "far": entry["far"][0], "tris": [entry["near"][1], entry["far"][1]]}, separators=(",", ":")), encoding="utf-8")
         continue
     if not getattr(mod, "FAR_ONLY", False):      # 敵専用の車両は遠景だけ
-        (OUT / "near" / f"{tid}.js").write_text(f'(TK.NEAR=TK.NEAR||{{}})["{tid}"]={json.dumps(entry["near"][0], separators=(",", ":"))};\n', encoding="utf-8")
+        (OUT / "near" / f"{tid}.js").write_text(near_pack(f'(TK.NEAR=TK.NEAR||{{}})["{tid}"]={json.dumps(entry["near"][0], separators=(",", ":"))};\n'), encoding="utf-8", newline="\n")
     (FARDIR / f"{tid}.json").write_text(json.dumps({"meta": meta, "far": entry["far"][0], "tris": [entry["near"][1], entry["far"][1]]}, separators=(",", ":")), encoding="utf-8")
 
 if STOCK:

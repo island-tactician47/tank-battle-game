@@ -112,7 +112,7 @@ TK.missions = (function () {
     if (!w.trucks) return;
     const H = TK.world.HALF, dir = B.lead.pos.z > 0 ? 1 : -1, crew = B.tanks.filter(t => t.team === 0);
     // 耐久: 隊の砲で5発ほど（出た直後の一斉射撃で終わらないように。共通の諸元は書き換えず、写しを持たせる）
-    const hp = Math.round(crew.reduce((n, t) => n + t.spec.dmg, 0) / crew.length * CONVOY.hits);
+    const hp = Math.round(crew.reduce((n, t) => n + t.spec.dmg * (t.spec.oldK || 1), 0) / crew.length * CONVOY.hits);
     M.convoy = []; M.fled = 0;
     for (let i = 0; i < w.trucks; i++) {
       const z = -dir * (H - 24 - i * 16), t = api.spawnAt('truck', 1, TK.world.pathX(z), z, dir > 0 ? 0 : Math.PI);

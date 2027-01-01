@@ -189,12 +189,14 @@ TK.campaign = (function () {
   const eightOwned = () => Math.min(state().garage.length, state().garage.filter(g => extraCanRide(g.id)).length + 1);
   function team() { return state().crew.filter(c => c.tank && tankOf(c.tank) && aiCanRide(tankOf(c.tank).id)); }
   const HELIS = ['mi24', 'ah1', 'ah64', 'ka52'];
+  // 面ごとの配置の種。天気と時刻もこの種から決まるので、同じ面はいつも同じ戦場になる（面の間ではでたらめに割り振る。1面目は晴れ）
+  const mapSeed = i => { let r = 20272070; for (let k = 0; k < i + 3; k++) r = r * 48271 % 2147483647; return r % 1000000000 + 1; };
   function battleOpt(i) {
     const st = state(), stg = D.STAGES[i];
     return {
       mode: 'team', stage: stg.stage, difficulty: 'easy', tank: tankOf(st.player).id, size: 1 + team().length,
       roster: { playerMod: TK.siege.totalMod(tankOf(st.player)), playerCamo: tankOf(st.player).camo, allies: team().map(c => ({ id: tankOf(c.tank).id, mod: TK.siege.totalMod(tankOf(c.tank)), camo: tankOf(c.tank).camo, crew: c.uid, level: level(c), skill: D.skill(level(c)) })), foes: stg.foes.map(id => TK.byId[id].fly ? HELIS[Math.floor(Math.random() * HELIS.length)] : id) },
-      mission: stg.mission, campaign: { stage: i }, seed: Math.floor(Math.random() * 1e9) + 1
+      mission: stg.mission, campaign: { stage: i }, mapSeed: mapSeed(i), seed: Math.floor(Math.random() * 1e9) + 1
     };
   }
   const unlocked = i => i <= state().cleared;

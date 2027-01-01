@@ -1,4 +1,4 @@
-// BGM を鳴らす係。音声ファイルは使わず、その場で音を作る（曲は js/music_songs.js）
+// BGM を鳴らす係。戦闘の曲は music/ の録音をくり返し、ほかはその場で音を作る（曲は js/music_songs.js）
 //  TK.audio の中から mix(ctx, 出力先) で作る。1歩 = 16分音符、1小節 = 16歩
 window.TK = window.TK || {};
 TK.music = (function () {
@@ -86,6 +86,7 @@ TK.music = (function () {
     return bars;
   }
 
+  const MP3_GAIN = 0.85;                                 // 合成の戦闘曲と音量をそろえる
   // 出力先 out に、曲を鳴らす係を作る。play(曲名) で切り替え、fill(時刻) でその時刻まで音を並べる
   function mix(ctx, out) {
     // 砲弾の落ちる音などを聞き分けられるように、duck で一時的に下げる（消音の bus とは別）
@@ -204,17 +205,52 @@ TK.music = (function () {
       if (d.h && level(d.h[s])) hit(t, 'highpass', 7500, 0.04 * level(d.h[s]), 0.05);
       if (d.t && level(d.t[s])) drum(t, hz(root + 12) * 1.2, hz(root + 12), 0.2 * level(d.t[s]), 0.6);
     }
+    // 戦闘の曲（'mp3:名前'）は music/名前.js の録音をくり返す。読み込みは最初に鳴らすときだけで、展開した音は鳴っている1曲ぶんだけ持つ
+    let source = null;
+    const shade = ctx.createGain(); shade.connect(bus);                // 裏に回っている間は黙る（下の合成の曲は fill が止まって静かになる）
+    document.addEventListener('visibilitychange', () => { shade.gain.value = document.hidden ? 0 : 1; });
+    function load(key, done) {
+      if (TK.MP3 && TK.MP3[key]) return done(TK.MP3[key]);
+      const s = document.createElement('script');
+      s.src = 'music/' + key + '.js';
+      s.onload = () => done(TK.MP3 && TK.MP3[key]); s.onerror = () => { s.remove(); done(null); };
+      document.head.appendChild(s);
+    }
+    function recorded(key, out) {
+      // 読めないとき（1ファイル版だけを渡されたなど）は、今までの合成の曲で代える
+      const fail = () => { if (part === out) start(TK.SONGS[key] ? key : 'modern'); };
+      load(key, d => {
+        if (part !== out) return;                                      // 読んでいる間に曲が替わった
+        if (!d) return fail();
+        ctx.decodeAudioData(Uint8Array.from(atob(d.b64), c => c.charCodeAt(0)).buffer, buf => {
+          if (part !== out) return;
+          source = ctx.createBufferSource(); source.buffer = buf; source.loop = true;
+          source.loopStart = 0.1; source.loopEnd = 0.1 + d.len;
+          source.connect(out); source.start(0, 0.1);
+        }, fail)?.catch(() => {});
+      });
+    }
+    function start(n) {
+      const key = n.startsWith('mp3:') ? n.slice(4) : '';
+      song = key ? null : TK.SONGS[n] || null; step = 0; next = ctx.currentTime + 0.1;
+      bars = song ? score(song) : [];
+      intro = bars.filter(b => b.sec < 0).length;
+      part.disconnect();
+      if (key) { part.connect(shade); recorded(key, part); }
+      else { part.connect(bus); part.connect(verb); }
+      part.gain.value = key ? MP3_GAIN : song && song.level || 1;
+    }
     return {
       // 曲を切り替える。前の曲はすぐ小さくして消す
       play(n) {
         if (n === name) return;
         const t = ctx.currentTime;
-        if (part) { const old = part; old.gain.setTargetAtTime(0, t, 0.15); setTimeout(() => old.disconnect(), 2500); }
-        name = n; song = TK.SONGS[n] || null; step = 0; next = t + 0.1;
-        bars = song ? score(song) : [];
-        intro = bars.filter(b => b.sec < 0).length;
-        part = ctx.createGain(); part.connect(bus); part.connect(verb);
-        if (song && song.level) part.gain.value = song.level;
+        if (part) {
+          const old = part, src = source; old.gain.setTargetAtTime(0, t, 0.15);
+          setTimeout(() => { if (src) src.stop(); old.disconnect(); }, 1200);
+        }
+        source = null; name = n; part = ctx.createGain();
+        start(n);
       },
       fill(until) {
         if (!song) return;

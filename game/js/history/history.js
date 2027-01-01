@@ -43,6 +43,14 @@ TK.history = (function () {
   const nextStage = () => { const i = TK.HISTORY.findIndex((h, k) => unlocked(k) && !won(h.id)); return i < 0 ? TK.HISTORY.length - 1 : i; };
 
   // 腕前は戦い×勢力の練度で、敵味方とも同じ条件
+  // 戦いごとの時刻と天気（でたらめに割り振って固定。毎回同じ）。砂嵐や夜の場面がある地図・途中で日が暮れる橋の戦いは、地図のまま（晴れの指定）
+  function skyOf(i) {
+    const h = TK.HISTORY[i], map = TK.HMAPS[h.map], st = TK.STAGES[h.stage];
+    if (h.stage === 'gulf' || h.mission === 'bridge' || map && (map.sight || (map.phases || []).some(p => p.night))) return 'clear';
+    const list = ['clear', 'dusk', 'night'].concat(st.snowy || st.ground === 'sand' ? [] : ['rain']);      // 吹雪と砂嵐は視界が変わるので入れない
+    let r = 20270101; for (let k = 0; k < i + 3; k++) r = r * 48271 % 2147483647;
+    return list[r % list.length];
+  }
   //  閉じている面は null。o.force は確認スクリプト用（閉じていても作り、自分の戦車はその面の史実の車両）。o.tank で車種を指定できる
   function battleOpt(i, o) {
     const h = TK.HISTORY[i];
@@ -55,6 +63,7 @@ TK.history = (function () {
       mode: 'team', stage: h.stage, difficulty: 'normal', tank, size: 1 + h.allies.length, mission: h.mission, map: h.map,
       
       roster: { playerMod: TK.siege.totalMod(g), playerCamo: g ? g.camo : undefined, allies: h.allies.map((id, k) => { const c = line && line[k + 1].g && TK.campaign.aiCanRide(line[k + 1].g.id) ? line[k + 1].g : null; return { id: c ? c.id : id, mod: TK.siege.totalMod(c), camo: c ? c.camo : undefined, crew: 'h' + k, level: 3, skill: sk }; }), foes: h.foes.slice() },
+      weather: skyOf(i), mapSeed: 7001 + i,
       history: { battle: i, chip: !!h.sequel, skill: [sk, skillOf(h.crewSkill[1])] }, seed: Math.floor(Math.random() * 1e9) + 1
     };
   }

@@ -500,7 +500,7 @@ TK.front = (function () {
   function dps(t) {
     const s = t.spec, r = (t.human || t.isPlayer) && s.rapid;
     if (s.arty) return (s.arty.dmg || s.dmg) * (s.arty.n || 1) * CORE.arty / Math.max(1, t.reloadMax || s.reload);
-    return r ? r.dmg / r.reload : s.dmg / Math.max(0.2, t.reloadMax || s.reload);
+    return r ? r.dmg / r.reload : s.dmg * (s.oldK || 1) / Math.max(0.2, t.reloadMax || s.reload);
   }
   // 司令部に当たった分。シールドがある間はシールドだけ削る（割った1発の余りは捨てる）
   function coreHit(t, from, dmg) {

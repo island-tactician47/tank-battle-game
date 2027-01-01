@@ -1,32 +1,12 @@
 # claude.ai のページに載せる版を組み立てる。出力: dist/art/（index.html と models/）
 #   1) bundle.py で1ファイルにまとめる  2) 近景モデルを詰め直して小さくする（見た目は1バイトも変わらない）  3) 在庫の車両の遠景は1ファイルにまとめる
-# 詰め方: 配列ごとに、成分のバイトを分けて並べ、前との差にしてから gzip → base64。読む側は js/models.js の unpack
-import base64, gzip, json, pathlib, runpy, shutil
+# 近景は普段から tools/near_pack.py で詰めてある。ここでは詰め忘れがあれば詰める
+import pathlib, runpy, shutil, sys
+sys.path.append(str(pathlib.Path(__file__).resolve().parent))
+from near_pack import pack
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "dist" / "art"
-
-
-def planes(b, stride):
-    out = bytearray()
-    for o in range(stride):
-        col = b[o::stride]
-        out += bytes((x - y) & 255 for x, y in zip(col, b"\0" + col[:-1]))
-    return out
-
-
-def pack(text):
-    head, body = text.split("]=", 1)
-    data = json.loads(body.strip().rstrip(";"))
-    blob, parts = bytearray(), {}
-    for name, d in data.items():
-        raw = {k: base64.b64decode(d[k]) for k in "pnci"}
-        parts[name] = dict({k: len(v) for k, v in raw.items()}, w=d["w"])
-        for k, stride in (("p", 6), ("n", 3), ("c", 5), ("i", d["w"])):
-            assert set(d) == {"p", "n", "c", "i", "w"}, "知らない項目があります"
-            blob += planes(raw[k], stride)
-    z = base64.b64encode(gzip.compress(bytes(blob), 9, mtime=0)).decode()
-    return f'{head}]={json.dumps({"z": z, "parts": parts}, separators=(",", ":"))};\n'
 
 
 def main():
@@ -36,6 +16,7 @@ def main():
     (OUT / "models" / "near").mkdir(parents=True)
     for p in sorted((ROOT / "models" / "near").glob("*.js")):
         (OUT / "models" / "near" / p.name).write_text(pack(p.read_text(encoding="utf-8")), encoding="utf-8", newline="\n")
+    shutil.copytree(ROOT / "music", OUT / "music", dirs_exist_ok=True)
     # 在庫の車両の遠景: 1両ずつだとファイルが多すぎるので、まとめて1つにして起動時に読む
     far = "".join(p.read_text(encoding="utf-8").rstrip("\n") + "\n" for p in sorted((ROOT / "models" / "far").glob("*.js")))
     (OUT / "models" / "far_stock.js").write_text(far, encoding="utf-8", newline="\n")

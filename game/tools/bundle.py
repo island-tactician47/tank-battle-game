@@ -29,5 +29,12 @@ files = sorted((ROOT / "models" / "far").glob("*.js"))
 for p in files:
     (far / p.name).write_bytes(p.read_bytes())
 print("別ファイル", len(files), "個", sum(p.stat().st_size for p in files), "bytes")
+# 戦闘の曲も別ファイルのまま、同じ場所の下に置く（無いときは合成の曲が鳴る）
+music = out.parent / "music"
+music.mkdir(exist_ok=True)
+for p in music.glob("*.js"):
+    p.unlink()
+for p in (ROOT / "music").glob("*.js"):
+    (music / p.name).write_bytes(p.read_bytes())
 out.write_text(html, encoding="utf-8", newline="\n")
 print(out, out.stat().st_size, "bytes")

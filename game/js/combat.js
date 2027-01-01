@@ -156,6 +156,8 @@ TK.combat = (function () {
   // 司令部戦の司令部: 耐久は減らさず、任務の側でシールドと与えたダメージを数える
   function coreHit(t, from, dmg, info) {
     if (t.safeUntil > B.time) return true;                  // 復活直後の保護
+    // 史実換算の主砲（oldK）は、司令部には元の威力で当てる（1〜2発で壊れる）
+    if (from && from.spec.oldK && dmg > from.spec.dmg * 0.3) dmg *= from.spec.oldK;
     if (t.core === undefined) {
       if (!t.hq) return false;
       if (from && TK.front.hqHit(t, from)) return true;
@@ -861,6 +863,7 @@ TK.combat = (function () {
     if (he && kind !== 'pen') { kind = 'partial'; dmg = Math.max(dmg, s.dmg * he.k); }
     if (shell.he && kind === 'pen') dmg *= 0.7;      // 切り替えた榴弾は、相手が1両なら徹甲弾より弱い。周りへの爆風で稼ぐ
     if (aiK(from)) dmg *= diff.dmg;
+    if (t.spec.weak && from.spec.oldK && !shell.sec) dmg *= from.spec.oldK;      // ドーラにも史実換算の威力は使わない（1発で壊れる）
     if (t.spec.weak && hit.part === 'turret' && hit.face === 'front') {       // 砲の基部に正面から当てると大ダメージ
       const lp = point.clone().sub(t.pos).applyQuaternion(t.quat.clone().invert()), k = TK.dora.BASE;
       if (Math.abs(lp.x) < k.x && lp.y < t.p.deck + k.h) dmg *= 2;
@@ -1234,9 +1237,9 @@ TK.combat = (function () {
     B.smartFoes = opt.smartFoes != null ? opt.smartFoes : !opt.map && TK.smartAI.foesSmart(opt);   // 史実の固定地図は部隊の動きが決まっているので、いつものAI
     TK.smartAI.init({ expect });
     B.nextId = 1; B.rules = null; B.fairAI = false; B.sight = null; B.winner = null; B.netStatus = null;
-    const mapSeed = Math.floor(rand() * 1e9) + 1;
+    const drawn = Math.floor(rand() * 1e9) + 1, mapSeed = opt.mapSeed || drawn;      // キャンペーンと史実は面ごとに固定の種（乱数は同じだけ使う）
     W.generate(opt.stage, mapSeed, opt.mission && opt.roster ? TK.missions.halfFor(opt.mission, opt) : 200, opt.map);
-    B.weather = opt.map || opt.history ? 'clear' : TK.weather.pick(opt.stage, mapSeed, opt.weather);      // 史実の固定地図は晴れ（地図が決めた空のまま）
+    B.weather = opt.history ? (TK.weather.KINDS[opt.weather] ? opt.weather : 'clear') : opt.map ? 'clear' : TK.weather.pick(opt.stage, mapSeed, opt.weather);      // 史実は戦いごとの指定（history.js）
     B.sight = TK.weather.KINDS[B.weather].sight ? [0, 1].map(() => TK.weather.KINDS[B.weather].sight) : null;
     if (opt.roster && opt.roster.foes.some(id => TK.byId[id].foe === 'train')) W.clearBand(TK.foes.railZ(), 5);
     if (TK.nav && W.stage.nav && !opt.map) TK.nav.build(...W.stage.nav);      // 長い壁や水面のある戦場は道を探す（任務の側で作り直すこともある）

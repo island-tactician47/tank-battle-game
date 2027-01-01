@@ -7,6 +7,8 @@ import numpy as np
 from scipy.spatial import cKDTree
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
+sys.path.append(str(Path(__file__).resolve().parents[2] / 'game' / 'tools'))
+from near_pack import pack, unpack      # 近景モデルは詰めて置いてある
 
 TOL, SINK, LONG = 0.03, 0.008, 2.6      # これより近ければ付いているとみなす・めり込ませる量・動かさない長さ（m）
 GROUPS = [('hull',), ('turret', 'gun', 'barrel')]
@@ -100,7 +102,7 @@ def run(i, dry):
         head, f = None, json.loads(own.read_text(encoding='utf-8'))
     else:
         head, f = split(stock_far.read_text(encoding='utf-8'))
-    nh, n = split(near.read_text(encoding='utf-8'))
+    nh, n = split(unpack(near.read_text(encoding='utf-8')))
     STAT.clear(); a = seat(i, n, f['meta']); am = max(STAT, default=0)
     STAT.clear(); b = 0 if i in FAR_KEEP else seat(i, f['far'], f['meta']); bm = max(STAT, default=0)
     print(f'{i:<12} near {a:>4} max {am:.2f}m   far {b:>4} max {bm:.2f}m', flush=True)
@@ -109,7 +111,7 @@ def run(i, dry):
     nl = lambda p: '\r\n' if b'\r\n' in p.read_bytes() else '\n'
     put = lambda p, s: p.write_bytes((s.rstrip('\n') + '\n').replace('\n', nl(p)).encode('utf-8'))
     if a:
-        put(near, nh + J(n) + ';')
+        put(near, pack(nh + J(n) + ';'))
     if b:
         if own.exists():
             own.write_text(J(f), encoding='utf-8')

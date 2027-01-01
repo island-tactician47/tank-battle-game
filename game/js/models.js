@@ -442,7 +442,7 @@ TK.models = (function () {
   }
   // 部品の原点の高さ: 車体 0、砲塔 deck、砲と砲身 deck+gunY
   const decodeAll = (data, m) => Object.fromEntries(PARTS.map((k, i) => [k, decode(data[k], [m.base || 0, m.deck, m.deck + m.gunY, m.deck + m.gunY][i])]));
-  // 詰め直して小さくした近景（tools/artifact.py）を、元の配列に戻す
+  // 詰め直して小さくした近景（tools/near_pack.py）を、元の配列に戻す
   async function unpack(o) {
     if (!o.z) return o;
     const stream = new Blob([bytes(o.z)]).stream().pipeThrough(new DecompressionStream('gzip'));

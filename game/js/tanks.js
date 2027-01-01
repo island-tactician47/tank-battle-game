@@ -54,7 +54,7 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
   const SUBS = { model: 'musashi_sec', mounts: [[2.9, 2.25, 3.6, 1], [-2.9, 2.25, 3.6, -1]], range: 130, shell: 260, gun: 0.42, muzzle: 2.2 };
   T('musashi', 'jp', 'modern', 2036, '試製超重戦車（架空）', 14.8, 7.6, 5.7, 28, 9.0, 20,
     { n: 4, wr: 0.45, rr: 2, tt: 'wedge', ts: [6, 4.9, 2.1], tz: 0.5, color: 0x4a505a });
-  Object.assign(list[list.length - 1], { proto: true, crusher: true, down: [6, 3, 1.5], baseHp: 500, fixDmg: 260, fixReload: 30,
+  Object.assign(list[list.length - 1], { proto: true, crusher: true, down: [6, 3, 1.5], baseHp: 500, fixDmg: 1860, oldK: 260 / 1860, fixReload: 14.7,
     subs: Object.assign({ dmg: 45, pen: 260, cal: 155, reload: 4, rico: 80 }, SUBS) });
   // 自分で乗るラーテ: 史実モードの続編を全部クリアした報酬だけ（proto）。形と諸元は敵のラーテ（31面）と同じで、耐久などは報酬用の値
   if (TK.SPECS) TK.SPECS.ratte_p = TK.SPECS.ratte;

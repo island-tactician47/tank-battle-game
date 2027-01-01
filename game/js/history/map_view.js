@@ -333,12 +333,12 @@ TK.hmapView = (function () {
     // 夕暮れ: 爆破の段になったら空と光を落とす
     const want = M && M.night ? 1 : 0;
     dusk += (want - dusk) * Math.min(1, dt * 0.25);
-    const sky = lin(TK.world.stage.sky).lerp(lin(0x2b3142), dusk * 0.8);
+    const sky = lin(TK.weather.look(TK.world.stage).sky).lerp(lin(0x2b3142), dusk * 0.8);
     scene.background = sky; if (scene.fog) scene.fog.color.copy(sky);
     for (const l of scene.children) if (l.isLight) { if (l.userData.base === undefined) l.userData.base = l.intensity; l.intensity = l.userData.base * (1 - dusk * 0.42); }
   }
   // 固定地図を離れたら光を戻す
-  function restore(scene) { for (const l of scene.children) if (l.isLight && l.userData.base !== undefined) l.intensity = l.userData.base; }
+  function restore(scene) { for (const l of scene.children) if (l.isLight && l.userData.base !== undefined) { l.intensity = l.userData.base; delete l.userData.base; } }      // 次の戦いは天気が違うので、覚え直す
 
   // ミニマップ: 川・道・橋
   function mini(g, X, Y, s) {

@@ -381,6 +381,7 @@ TK.game = (function () {
     net = opt && opt.net || null;
     if (net) camp = net.reward ? opt : null;              // 通信プレイ: 報酬はホストだけ（net/ui.js が決める）
     else if (opt && (opt.campaign || opt.history || opt.siege)) camp = opt; else if (opt) { camp = null; sel.allies = sel.foes = sel.weather = null; Object.assign(sel, opt); }
+    songOpt = net ? opt : camp;
     campDone = false;
     A.unlock(); C.reset(); camera.clearViewOffset(); C.state.scope = false; $('scope').classList.remove('on'); C.state.he = false;
     $('feed').innerHTML = ''; $('msg').className = ''; $('banner').classList.remove('show'); nextTip = '';
@@ -1006,26 +1007,38 @@ TK.game = (function () {
   let show = null, showId = '', showStage = '', spin = 0;
   function dropShow() { scene.remove(show.root); if (show.hullMat) show.hullMat.dispose(); }
   // いまの場面の曲。毎コマ呼ぶ（同じ曲なら何もしない）
-  // 戦闘の曲は1戦につき1曲（途中で切り替えない）。キャンペーンは面ごとに、史実モードは戦いごとに決まった曲。ほかは前の戦いと違う曲を選ぶ
-  //  選ぶ乱数は戦いの乱数と別（通信がずれるため）
-  let battleSong = '', lastSong = '';
+  // 戦闘の曲は1戦につき1曲（途中で切り替えない）。録音の11曲（music/）から、場面で決める
+  //  キャンペーンは面ごとに大戦・冷戦・現代のどれか、史実モードは戦いごとに史実の曲かその3曲のどれか（どちらも決まっていて、毎回同じ）
+  let battleSong = '', songOpt = null;       // songOpt: 曲を選ぶための出撃の設定（同じ PC の窓のゲストは camp が無いので別に持つ）
+  const ERA_SONGS = ['ww2', 'cold', 'modern'];
+  // 面ごとの曲の並び。でたらめに見えて、隣の面とは重ならない（戦いの乱数は使わない。通信がずれるため）
+  const stageSong = stage => {
+    let k = 0, r = 20270101;
+    for (let i = 0; i <= stage; i++) { r = r * 48271 % 2147483647; k = (k + 1 + (r >> 8) % 2) % 3; }
+    return ERA_SONGS[k];
+  };
+  const bossHere = () => B.tanks.some(t => !t.dead && t.spec.foe === 'boss');
+  // 迎撃戦・8対8の曲は地形で選ぶ（雪原・砂漠・市街）。どれでもなければ null
+  const landSong = () => {
+    const w = TK.world.stage;
+    return !w ? null : w.snowy || w.ground === 'snow' ? 'snow' : w.ground === 'sand' ? 'desert' : w.town || w.longTown || /市街|街区|旧市街|下町|路地/.test(w.name) || /_city$/.test(w.fieldMap || '') ? 'town' : null;
+  };
+  const COMMON = ['siege', '8vs8', 'odd'];
+  let turn = 0;       // 地形の曲が無い戦いは、出撃のたびに順番に回す
   function pickSong() {
-    const stage = camp && camp.campaign ? camp.campaign.stage : -1, S = stage >= 0 ? TK.CAMPAIGN.STAGES[stage] : null;
-    const boss = S && (S.mission === 'yamato' || S.mission === 'dora') || B.tanks.some(t => !t.dead && t.spec.foe === 'boss');
-    const era = S ? S.era : B.player && B.player.spec.era;
-    // 迎撃戦・8対8・サンドボックスは明るい長い曲（防衛線・侵攻戦は今までの曲、史実モードはそのまま）
-    const front = camp && camp.siege && camp.siege.front, bright = camp ? !!camp.siege && (!front || TK.front.duel(front)) : !net || net.from === 'sandbox';
-    const scene = boss ? 'boss' : bright ? 'bright' : camp && camp.siege ? 'siege' : camp && camp.history ? 'history' : era === 'cold' || era === 'modern' ? era : 'ww2';
-    const list = Object.keys(TK.SONGS).filter(k => k === scene || k.startsWith(scene + '_'));
-    if (S) return list[stage % list.length];
-    if (camp && camp.history) return list[[...String(camp.history.battle)].reduce((n, c) => n + c.charCodeAt(0), 0) % list.length];
-    const rest = list.filter(k => k !== lastSong);
-    return rest[Math.floor(Math.random() * rest.length)];
+    const stage = songOpt && songOpt.campaign ? songOpt.campaign.stage : -1, S = stage >= 0 ? TK.CAMPAIGN.STAGES[stage] : null;
+    const boss = S && (S.mission === 'yamato' || S.mission === 'dora') || bossHere();
+    if (boss) return 'mp3:boss';
+    if (S) return 'mp3:' + stageSong(stage);
+    if (songOpt && songOpt.history) return 'mp3:' + ['history', ...ERA_SONGS][[...String(songOpt.history.battle)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 0) % 4];
+    // 迎撃戦・防衛線・侵攻戦・日替わり・8対8・サンドボックス・通信対戦は共通。地形の曲が無ければ、3曲を順番に
+    return 'mp3:' + (landSong() || COMMON[turn++ % COMMON.length]);
   }
   function song() {
     if (running) {
       if (!$('result').hidden) return B.state === 'win' ? 'win' : 'lose';
-      if (!battleSong) battleSong = lastSong = pickSong();
+      if (!battleSong) battleSong = pickSong();
+      else if (battleSong !== 'mp3:boss' && bossHere()) battleSong = 'mp3:boss';      // 迎撃戦の途中の波で親玉が出たら切り替える
       return battleSong;
     }
     if (!$('camp').hidden) return $('camp').classList.contains('inShop') ? 'shop' : 'menu';   // 起動して最初に出る画面はメインテーマ
