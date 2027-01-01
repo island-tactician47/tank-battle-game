@@ -142,6 +142,7 @@ TK.combat = (function () {
     }
     t.turretOff = turretOff;
     emit('kill', t, from);
+    if (t.core !== undefined) return;                  // 司令部は復活しない
     // 通信の協力: 人の戦車は残機を使って復活する（残機は全員で共有。無い時にやられたら失敗）
     if (B.endless && t.team === 0 && !B.versus && TK.front.noRevive(t)) { if (t.human) emit('objective', (t.vsName || t.spec.name) + ' がやられた　復活はもう残っていない'); }
     else if (B.endless && (t.team === 0 || B.versus && !t.hq)) { t.down = B.reviveSec || REVIVE_SEC; if (t.human) emit('objective', (t.vsName || t.spec.name) + ' がやられた　まもなく復活'); }
@@ -155,6 +156,7 @@ TK.combat = (function () {
   }
   // 司令部戦の司令部: 耐久は減らさず、任務の側でシールドと与えたダメージを数える
   function coreHit(t, from, dmg, info) {
+    if (t.core !== undefined && t.dead) return true;        // 壊れた後の弾は数えない
     if (t.safeUntil > B.time) return true;                  // 復活直後の保護
     // 史実換算の主砲（oldK）は、司令部には元の威力で当てる（1〜2発で壊れる）
     if (from && from.spec.oldK && dmg > from.spec.dmg * 0.3) dmg *= from.spec.oldK;
@@ -174,6 +176,8 @@ TK.combat = (function () {
     }
     const r = TK.front.coreHit(t, from, dmg);
     if (r) emit('hit', t, from, Object.assign({ face: 'top', part: 'hull' }, info, { kind: 'pen', dmg: r.dmg, core: r.shield ? 'shield' : 'hq' }));
+    // 司令部の耐久が尽きたら、侵攻戦の司令部と同じように壊す。残りの耐久の分は与えたダメージに数えない
+    if (r && r.ko) { t.hp = 0; killed(t, from, false); }
     return true;
   }
   const shootDown = (t, from) => { if (!t.dead) killed(t, from, false); };
@@ -957,7 +961,7 @@ TK.combat = (function () {
       const dx = t.pos.x - o.pos.x, dz = t.pos.z - o.pos.z, d = Math.hypot(dx, dz), min = (t.radius + o.radius) * 0.92;
       if (d < min && d > 1e-4) {
         if (s.sp === 'drill') { TK.special.ram(t, o, SP); if (o.gone) continue; }      // ドリルの体当たり（倒した相手と残骸は消える）
-        if (s.crusher && o.dead && !(o.down > 0)) { if (!(B.net && B.net.guest)) { o.gone = true; emit('remove', o); } continue; }      // 通信のゲストはホストの知らせで消す      // 残骸は轢き潰す
+        if (s.crusher && o.dead && !(o.down > 0) && o.core === undefined) { if (!(B.net && B.net.guest)) { o.gone = true; emit('remove', o); } continue; }      // 通信のゲストはホストの知らせで消す      // 残骸は轢き潰す
         if (t.id === 'ratte_p' && o.id !== 'ratte_p' && !o.dead && !o.spec.fixed && !o.spec.rail) continue;      // 自分で乗るラーテは押し返されない（相手のほうが避ける）
         let k = (min - d) / d * (o.dead || o.cut || o.spec.fixed || o.spec.rail ? 1 : 0.5);   // 要塞砲と列車は押しても動かない
         // 固定地図: 工兵のトラックは味方に道を譲らせる

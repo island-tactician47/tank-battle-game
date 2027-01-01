@@ -58,10 +58,10 @@ TK.game = (function () {
   // ------------------------------------------------ メニュー
   // キャンペーン以外は、決まった面数をクリアすると開く
   // 8人戦は、迎撃戦と同じ面数に加えて、車両を8両持っていると開く
-  const open = mode => mode === 'daily' || mode === 'zukan' || (mode === 'campaign' || mode === 'front' ? mode === 'campaign' || TK.campaign.state().cleared >= TK.CAMPAIGN.UNLOCK.siege && TK.campaign.eightOwned() >= 8 : TK.campaign.state().cleared >= TK.CAMPAIGN.UNLOCK[mode]);      // 日替わりは貸し出しなので、最初から遊べる
+  const open = mode => mode === 'daily' || mode === 'zukan' || mode === 'settings' || (mode === 'campaign' || mode === 'front' ? mode === 'campaign' || TK.campaign.state().cleared >= TK.CAMPAIGN.UNLOCK.siege && TK.campaign.eightOwned() >= 8 : TK.campaign.state().cleared >= TK.CAMPAIGN.UNLOCK[mode]);      // 日替わりは貸し出しなので、最初から遊べる
   // 各モードは別の画面（キャンペーン・迎撃戦・史実・サンドボックス・通信プレイ）。ここは選ぶだけ
   const MODES = [['campaign', 'キャンペーン', () => TK.campaignUI], ['siege', '迎撃戦', () => ({ open: () => TK.siegeUI.open('sortie') })], ['front', '8人戦', () => ({ open: () => TK.siegeUI.open('front') })], ['daily', '日替わり作戦', () => TK.dailyUI], ['history', '史実モード', () => TK.historyUI],
-    ['sandbox', 'サンドボックス', () => TK.sandboxUI], ['net', '通信プレイ（試作）', () => TK.netUI], ['zukan', '図鑑', () => ({ open: () => TK.campaignUI.open('zukan') })]];
+    ['sandbox', 'サンドボックス', () => TK.sandboxUI], ['net', '通信プレイ', () => TK.netUI], ['zukan', '図鑑', () => ({ open: () => TK.campaignUI.open('zukan') })], ['settings', '設定', () => ({ open: () => TK.game.volume(true) })]];
   function menu() {
     const el = $('mMode'); el.innerHTML = '';
     for (const [mode, label, ui] of MODES) {
@@ -196,7 +196,7 @@ TK.game = (function () {
         hurtAng = Math.atan2(from.pos.x - t.pos.x, from.pos.z - t.pos.z);
         const part = r.dmg / t.spec.hp;
         hurtSize = 1 + Math.min(0.5, part * 1.5);
-        if (TK.juice.active()) shake = Math.max(shake, Math.min(0.45, 0.22 + part * 0.6));      // 被弾の揺れ。連射を受けても積み重ならない
+        shake = Math.max(shake, Math.min(0.45, 0.22 + part * 0.6));      // 被弾の揺れ。連射を受けても積み重ならない
       }
     };
     // 大口径榴弾の炸裂（口径に合わせて大きく。予告の印は出さない）
@@ -262,7 +262,7 @@ TK.game = (function () {
     B.on.mission = m => TK.missionView.attach(scene, m);              // 任務の円・旗（mission/mission_view.js）
     B.on.objective = text => banner(text, 2);
     B.on.cleared = () => banner('撃退！　修理して次へ', 2.4);
-    B.on.end = () => { endTimer = B.yamato && B.yamato.dead ? 7 : B.player && B.player.dead && death && death.t < 1 ? 3.2 : 2.2; };      // 撃破で決着したときは、相手を映す間を取る      // 大和の撃破は、壊れていくのを見せてから結果へ
+    B.on.end = () => { endTimer = B.yamato && B.yamato.dead ? 7 : B.mission && B.mission.core && B.mission.core.some(c => c.unit.dead) ? 3.5 : B.player && B.player.dead && death && death.t < 1 ? 3.2 : 2.2; };      // 撃破で決着したときは、相手を映す間を取る      // 大和の撃破は、壊れていくのを見せてから結果へ
     TK.landship.onBoom = (pos, big) => { A.boom(big ? Math.max(0.5, vol(pos)) : vol(pos) * 0.6); if (big) shake = Math.max(shake, 0.6); };
   }
   // 頭上の目印: 敵は全部赤の逆三角、味方は青。旗艦と部隊長は大きさだけ変える
@@ -900,7 +900,7 @@ TK.game = (function () {
     const h = $('hurt');
     h.style.opacity = Math.max(0, Math.min(1, hurtTimer));
     // 画面の上が正面。世界の角は左回りが正、画面の回転は右回りが正
-    h.style.transform = 'translate(-50%,-50%) rotate(' + (cam.yaw - hurtAng) + 'rad) scale(' + (TK.juice.active() ? hurtSize : 1) + ')';
+    h.style.transform = 'translate(-50%,-50%) rotate(' + (cam.yaw - hurtAng) + 'rad) scale(' + hurtSize + ')';
     drawMini(p);
   }
   const MINI_LONG = 550;                                       // 縦長の戦場のミニマップに入る半径（m）。自陣からは敵の復活地点が外れる
@@ -1005,7 +1005,7 @@ TK.game = (function () {
     TK.weather.update(camera, dt, C.state.scope); renderer.render(scene, camera);
   }
   let show = null, showId = '', showStage = '', spin = 0;
-  function dropShow() { scene.remove(show.root); if (show.hullMat) show.hullMat.dispose(); }
+  function dropShow() { scene.remove(show.root); if (show.hullMat) show.hullMat.dispose(); if (show.paintMat) show.paintMat.dispose(); }
   // いまの場面の曲。毎コマ呼ぶ（同じ曲なら何もしない）
   // 戦闘の曲は1戦につき1曲（途中で切り替えない）。録音の11曲（music/）から、場面で決める
   //  キャンペーンは面ごとに大戦・冷戦・現代のどれか、史実モードは戦いごとに史実の曲かその3曲のどれか（どちらも決まっていて、毎回同じ）
@@ -1052,11 +1052,18 @@ TK.game = (function () {
       views.clear(); FX.clear();
       showStage = sel.stage; TK.hmapView.restore(scene); W.generate(sel.stage, 7); sky('clear'); W.build(scene);
     }
-    if (showId !== sel.tank || (show && !show.root.parent)) {
+    // 回すのは、今の自分の戦車（部屋にいる間は、部屋で乗る車両）。迷彩と熟練の飾りも戦闘と同じ
+    const own = TK.campaign.state(), room = TK.netUI.tank();
+    const mine = room && TK.campaign.tankOf(own.player).id !== room ? own.garage.find(g => g.id === room) : TK.campaign.tankOf(own.player);
+    const id = mine && TK.byId[mine.id] ? mine.id : sel.tank, camo = mine && mine.camo, stars = TK.mastery.stars(id), key = [id, camo, stars].join();
+    if (showId !== key || (show && !show.root.parent)) {
       if (show) dropShow();
-      show = TK.models.build(sel.tank); showId = sel.tank; scene.add(show.root);
-      const id = sel.tank, rough = TK.models.proto(id).fallback;
-      TK.models.loadNear(id).then(() => { if (rough && showId === id && !TK.models.proto(id).fallback) showId = ''; });
+      show = TK.models.build(id); showId = key; scene.add(show.root);
+      if (camo) TK.models.paint(show, camo);
+      TK.mastery.decorate(show, stars);
+      if (TK.byId[id].naval) TK.missionView.naval(show);
+      const rough = TK.models.proto(id).fallback;
+      TK.models.loadNear(id).then(() => { if (rough && showId === key && !TK.models.proto(id).fallback) showId = ''; });
     }
     TK.models.detail(show, true);
     spin += dt * 0.35;
@@ -1065,9 +1072,10 @@ TK.game = (function () {
     camera.fov = 40;
     const panel = innerWidth > innerHeight ? document.querySelector('.sheet').offsetWidth : 0;
     camera.setViewOffset(innerWidth, innerHeight, -panel / 2, 0, innerWidth, innerHeight);
-    const k = Math.max(1, 1.5 / camera.aspect);
+    // 大きい車両は、はみ出さないように離して見る（普通の戦車は今までの構図）
+    const big = TK.byId[id].L > 9 ? TK.byId[id].L / 6.4 : 1, k = Math.max(1, 1.5 / camera.aspect) * big;
     camera.position.set(9 * k, y + 5.2 * k, 11 * k);
-    camera.lookAt(0, y + 1.0, 0);
+    camera.lookAt(0, y + 1.0 * big, 0);
     sun.position.set(60, y + 100, 35); sun.target.position.set(0, y, 0); TK.fieldGround.focus.value.set(0, 0);
   }
   function loop(now) {

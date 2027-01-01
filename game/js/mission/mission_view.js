@@ -188,7 +188,7 @@ TK.missionView = (function () {
       for (const it of M.items) { let g = items.get(it); if (!g) items.set(it, g = itemMesh(it)); g.userData.body.rotation.y = performance.now() / 600; g.position.set(it.x, TK.world.height(it.x, it.z), it.z); }
       for (const [it, g] of items) if (!M.items.includes(it)) { drop(g); items.delete(it); }
     }
-    if (M.kind === 'core') domes.forEach((d, i) => { const c = M.core[i]; d.visible = c.open <= 0; d.material.opacity = 0.08 + 0.22 * c.shield / c.max; });
+    if (M.kind === 'core') domes.forEach((d, i) => { const c = M.core[i]; d.visible = c.open <= 0 && !c.unit.dead; d.material.opacity = 0.08 + 0.22 * c.shield / c.max; });
     if (mark && M.beacon) {
       const b = M.beacon, c = TK.front.carrier(), col = lin(c ? (c.team ? 0xff5540 : 0x49b6ff) : 0xffd24a);
       mark.position.set(b.x, TK.world.height(b.x, b.z) + (c ? 4.6 : 1.6), b.z);

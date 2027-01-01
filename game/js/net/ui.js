@@ -16,7 +16,7 @@ TK.netUI = (function () {
   function init() {
     const box = document.createElement('div');
     box.id = 'net'; box.hidden = true;
-    box.innerHTML = '<div class="campSheet"><h1>通信プレイ（試作）</h1><div id="netBody"></div><div class="cFoot"><button data-act="menu" id="netMenu">メニューへ</button></div></div>';
+    box.innerHTML = '<div class="campSheet"><h1>通信プレイ</h1><div id="netBody"></div><div class="cFoot"><button data-act="menu" id="netMenu">メニューへ</button><button onclick="TK.game.volume(true)">設定</button></div></div>';
     document.body.appendChild(box);
     box.addEventListener('click', click);
     box.addEventListener('change', change);
@@ -217,5 +217,5 @@ TK.netUI = (function () {
     TK.game.keep(); N.endGame();  // 前の戦いの結果画面からそのまま次へ進むときのため
     TK.game.start(o);
   }
-  return { init, open, close, inRoom, backLabel };
+  return { init, open, close, inRoom, backLabel, tank: () => S.role ? S.role !== 'host' && S.mine && S.mine.tank || myTank() : null };
 })();

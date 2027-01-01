@@ -510,7 +510,7 @@ TK.front = (function () {
     if (c.open > 0) {
       d = M.t < c.since + CORE.grace ? 0 : Math.round(Math.min(d, c.max * CORE.cap));
       c.hurt += d; from.dealt = (from.dealt || 0) + d / 500; merit(from, d / 500);
-      return { dmg: d, shield: false };
+      return { dmg: d, shield: false, ko: c.hurt >= c.max * CORE.ko };
     }
     c.hitAt = M.t;
     d = Math.round(Math.min(d, c.shield));

@@ -206,8 +206,8 @@ TK.siegeUI = (function () {
     const popup = used && asking ? '<div class="uAsk"><div><p>' + t.name + ' の強化をすべてリセットします</p><p>戻るのは <b>7割</b> だけ</p>' +
       '<p>使った勲章 ' + used + ' → 戻る勲章 <b>' + back + '</b></p>' +
       '<div class="row"><button data-act="mod" data-v="' + g.uid + ':keep:0">やめる</button><button class="danger" data-act="mod" data-v="' + g.uid + ':reset:0">7割を受け取ってリセット</button></div></div></div>' : '';
-    return '<button data-act="back">← 一覧へ戻る</button>' + source() + '<div class="card mTune">' + image(g.id, 'mImg', g.camo) + '<b>' + TK.byId[g.id].name + '</b>' + (TK.NUKE.ids[g.id] ? '<small>' + TK.NUKE.text + '</small>' : '') +
-      (g.vet ? '<small>仲間の熟練の上乗せ（下の性能に入っています）: ' + Object.entries(g.vet).map(([k, v]) => S.UPGRADES[k].name + ' +' + v + '段').join('・') + '</small>' : '') + '<div class="sNat">' + steps + '</div><div class="uList">' + list + '</div></div>' + reset + popup;
+    return '<button data-act="back">← 一覧へ戻る</button>' + source() + '<div class="card mTune">' + image(g.id, 'mImg', g.camo) + '<b>' + TK.byId[g.id].name + '</b>' + TK.mastery.info(g.id) + (TK.NUKE.ids[g.id] ? '<small>' + TK.NUKE.text + '</small>' : '') +
+      (g.vet ? '<small>仲間の経験で付いた上乗せ（下の性能に入っています）: ' + Object.entries(g.vet).map(([k, v]) => S.UPGRADES[k].name + ' +' + v + '段').join('・') + '</small>' : '') + '<div class="sNat">' + steps + '</div><div class="uList">' + list + '</div></div>' + reset + popup;
   }
   const tuneReset = () => { tuned = ''; armed = ''; asking = false; };
   // 一覧と操作画面のボタン。r: 失敗の文、top: 描いた後に合わせる縦の位置（-1 はそのまま）

@@ -29,7 +29,7 @@
     <canvas id="mini" width="200" height="200"></canvas>
     <div>
       <button onclick="TK.game.pause(true)">❚❚</button>
-      <button onclick="TK.game.volume(true)">音量</button>
+      <button onclick="TK.game.volume(true)">設定</button>
     </div>
   </div>
   <div id="feed"></div>
@@ -43,8 +43,6 @@
   <button id="ammo" hidden>徹甲弾</button>
   <button id="fire" data-s="shot" aria-label="発射"><span id="fireText"></span></button>
 </div>
-
-<button id="menuSound" onclick="TK.game.volume(true)">音量</button>
 
 <div id="menu">
   <div class="sheet">
@@ -102,18 +100,18 @@
   <div>
     <h2>一時停止</h2>
     <button onclick="TK.game.pause(false)">再開</button>
-    <button onclick="TK.game.volume(true)">音量</button>
+    <button onclick="TK.game.volume(true)">設定</button>
     <button onclick="TK.game.again()">最初から</button>
     <button onclick="TK.game.quit()">メニューへ</button>
   </div>
 </div>
 <div id="volBox" class="dialog" hidden>
   <div>
-    <h2>音量</h2>
+    <h2>設定</h2>
+    <h3>音量</h3>
     <label>曲 <input type="range" min="0" max="100" step="5" data-vol="bgm"><output></output></label>
     <label>効果音 <input type="range" min="0" max="100" step="5" data-vol="se"><output></output></label>
     <button class="soundBtn" onclick="TK.game.sound()">音 ON</button>
-    <button class="juiceBtn" onclick="TK.juice.toggle()">演出 新</button>
     <button onclick="TK.game.volume(false)">閉じる</button>
   </div>
 </div>
@@ -132,7 +130,7 @@
     <div id="resBoard"></div>
     <button id="rematchBtn" onclick="TK.game.rematch()" hidden>もう一度出撃</button> <button id="againBtn" onclick="TK.game.again()">もう一度</button>
     <button onclick="TK.game.toMenu(true)">メニューへ</button>
-    <button onclick="TK.game.volume(true)">音量</button>
+    <button onclick="TK.game.volume(true)">設定</button>
   </div>
 </div>
 <div id="xfer" class="dialog top" hidden>

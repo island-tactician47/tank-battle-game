@@ -241,11 +241,25 @@ TK.audio = (function () {
   const vol = { bgm: 50, se: 50 };
   try { const s = JSON.parse(localStorage.getItem('tk-vol')) || {}; for (const k in vol) if (s[k] >= 0 && s[k] <= 100 && (s.v || +s[k] !== 100)) vol[k] = +s[k]; } catch (e) {}   // 版の印が無い保存の 100 は、初期値のまま残った分
   const amp = k => (vol[k] / 100) ** 2;                      // 耳の感じ方に合わせて二乗
+  // ウィンドウを離れている間（別のウィンドウ・隠れたタブ）とミュート中は、音の計算ごと止める。
+  //  裏で作り続けると計算が間に合わず、ブツブツ鳴る。止めている間の効果音はためない（戻った時にまとめて鳴るため）
+  let blurred = false;
+  const off = () => muted || blurred || document.hidden;
+  function wake() {
+    if (!ctx) return;
+    // suspend と resume は後から効くので、今の state は見ないで、望む方を毎回頼む
+    (off() ? ctx.suspend() : ctx.resume()).catch(() => {});
+  }
+  window.addEventListener('blur', () => { blurred = true; wake(); });
+  window.addEventListener('focus', () => { blurred = false; wake(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && document.hasFocus()) blurred = false; wake(); });
   function unlock() {
-    if (ctx) { if (ctx.state !== 'running') ctx.resume(); return; }
+    if (ctx) { wake(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     ctx = new AC();
+    // 頼んだ後でずれた時（割り込みの後に自動で再開した、など）は直す
+    ctx.onstatechange = () => { if ((ctx.state === 'running') === off()) wake(); };
     // 曲と効果音は別々に音を整えてから音量を掛ける（整える前に掛けると、下げても大きい音があまり小さくならない）
     const line = k => { const c = ctx.createDynamicsCompressor(), g = ctx.createGain(); g.gain.value = amp(k); c.connect(g); g.connect(ctx.destination); return { in: c, out: g }; };
     const se = line('se'), bgm = line('bgm');
@@ -265,6 +279,7 @@ TK.audio = (function () {
       music = TK.music.mix(ctx, bgm.in); music.play(mood); music.mute(muted);
       setInterval(() => { if (!document.hidden && ctx.state === 'running') music.fill(ctx.currentTime + 1.5); }, 100);
     }
+    wake();
   }
   // 砲声・着弾・爆発（js/sfx.js）。最初の操作の後で1つずつ作る。出来る前は今までの雑音の音で代える
   const SAMPLE_GAIN = { cannon_s: 0.28, cannon_m: 0.32, cannon_l: 0.38, pen: 0.45, ric: 0.38, ground: 0.28, explode: 0.45, auto: 0.3, tink: 0.3, shell: 0.45 }, VOICES = 20, PER_SOUND = 4;
@@ -280,7 +295,7 @@ TK.audio = (function () {
       try {      // 1つ失敗しても、残りは作る（作れなかった音は今までの雑音で鳴る）
         const x = TK.sfx.make(name, ctx.sampleRate), b = ctx.createBuffer(1, x.length, ctx.sampleRate);
         b.getChannelData(0).set(x); samples[name] = b;
-        if (!motion && samples.motor && samples.track) motion = TK.sfx.drive(ctx, master, samples);      // 揃ったら、前のうなりと入れ替える
+        if (!motion && samples.motor && samples.track) { motion = TK.sfx.drive(ctx, master, samples); engine.o.stop(); }      // 揃ったら、前のうなりと入れ替える（前の発振器は止める）
       } catch (e) { console.warn('効果音を作れません: ' + name, e); }
       setTimeout(next, 30);
     };
@@ -298,7 +313,7 @@ TK.audio = (function () {
   function sample(name, vol, rate, key) {
     const s = samples[name], tag = key || name;
     if (!s) return false;
-    if (muted || vol < 0.02) return true;
+    if (off() || vol < 0.02) return true;
     const t = ctx.currentTime;
     if (vol < 0.75 && t - (lastAt[tag] || -1) < 0.03) return true;      // 同じ瞬間の遠い同じ音は重ねない
     lastAt[tag] = t;
@@ -315,13 +330,13 @@ TK.audio = (function () {
     return true;
   }
   // 画面を一度さわるまで音は出せないので、最初の操作でメニューの曲を始める
-  for (const e of ['pointerdown', 'touchend', 'keydown']) window.addEventListener(e, unlock, true);
+  for (const e of ['pointerdown', 'touchend', 'keydown']) window.addEventListener(e, () => { blurred = false; unlock(); }, true);      // 操作があれば、戻ってきている（focus が来ない環境もある）
   let mgAt = 0;
   function flame(vol) { if (!ctx || ctx.currentTime - flameAt < 0.2) return; flameAt = ctx.currentTime; burst(0.3 * vol, 500, 0.3, 'lowpass'); }
   let flameAt = 0;
   function mg(vol) { if (!ctx || vol < 0.02) return; if (vol < 1) { if (ctx.currentTime - mgAt < 0.07) return; mgAt = ctx.currentTime; } if (!sample('auto', vol)) burst(0.28 * vol, 1500, 0.06, 'bandpass'); }
   function burst(vol, freq, dur, type) {
-    if (!ctx || muted || vol < 0.02) return;
+    if (!ctx || off() || vol < 0.02) return;
     const s = ctx.createBufferSource(); s.buffer = noise;
     const f = ctx.createBiquadFilter(); f.type = type || 'lowpass'; f.frequency.value = freq;
     const g = ctx.createGain(), t = ctx.currentTime;
@@ -332,7 +347,7 @@ TK.audio = (function () {
   function rotor(vol) { if (!ctx || ctx.currentTime - rotorAt < 0.09) return; rotorAt = ctx.currentTime; burst(0.55 * vol, 190, 0.075); }
   // 短い通知音（演出）。freqs の音を step 秒ずつずらして鳴らす
   function chime(freqs, step, len) {
-    if (!ctx || muted || !seOut) return;
+    if (!ctx || off() || !seOut) return;
     freqs.forEach((f, i) => {
       const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + i * step;
       o.type = 'triangle'; o.frequency.value = f;
@@ -358,7 +373,7 @@ TK.audio = (function () {
     rocket: v => { burst(v * 0.6, 1600, 0.5, 'bandpass'); burst(v * 0.35, 300, 0.4); },
     // ミサイルの飛ぶ音（近いほど大きく。pan は -1（左）〜1（右））
     hiss(v, pan) {
-      if (!ctx || muted || v < 0.02) return;
+      if (!ctx || off() || v < 0.02) return;
       if (music) music.duck(0.4);
       const s = ctx.createBufferSource(); s.buffer = noise;
       const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2600; f.Q.value = 1.4;
@@ -372,7 +387,7 @@ TK.audio = (function () {
     heavy: v => { if (!sample('cannon_l', v, 0.75, 'heavy')) { burst(v, 260, 1.4); burst(v * 0.9, 70, 2.2); burst(v * 0.5, 1200, 0.18, 'bandpass'); } },
     // 落ちてくる砲弾の音。dur 秒かけて高い音から下がり、大きくなる。pan は -1（左）〜1（右）
     whistle(dur, vol, pan) {
-      if (!ctx || muted || vol < 0.02) return;
+      if (!ctx || off() || vol < 0.02) return;
       if (music) music.duck(dur);
       if (motion) motion.duck(ctx.currentTime + dur);
       TK.sfx.whistle(ctx, master, noise, ctx.currentTime, dur, vol, pan);
@@ -394,6 +409,6 @@ TK.audio = (function () {
       if (out) out.gain.setTargetAtTime(amp(k), ctx.currentTime, 0.03);
       try { localStorage.setItem('tk-vol', JSON.stringify(Object.assign({ v: 2 }, vol))); } catch (e) {}
     },
-    toggle() { muted = !muted; if (music) music.mute(muted); return !muted; }
+    toggle() { muted = !muted; if (music) music.mute(muted); wake(); return !muted; }
   };
 })();

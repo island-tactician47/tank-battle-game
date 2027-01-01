@@ -66,7 +66,7 @@ TK.mastery = (function () {
   // 車庫の詳しい表示
   function info(id) {
     const c = get(id), n = stars(id), next = STARS[n], t = title(id);
-    return '<small>熟練 ' + mark(n) + (t ? '　' + t : '') + '　' + (next ? Math.floor(c.pts) + '／' + next[0] + '点（次の星: ' + next[2] + '・勲章' + next[1] + '）' : Math.floor(c.pts) + '点') + '</small>';
+    return '<small>この車種の熟練（自分が乗って戦うとたまる） ' + mark(n) + (t ? '　' + t : '') + '　' + (next ? Math.floor(c.pts) + '／' + next[0] + '点（次の星: ' + next[2] + '・勲章' + next[1] + '）' : Math.floor(c.pts) + '点') + '</small>';
   }
 
   // ---- 自分の戦車に付ける飾り: ★2 撃破マーク（砲身の帯。砲身が無ければ砲塔の横）、★4 紋章、★5 金の銘板
