@@ -884,7 +884,7 @@ TK.combat = (function () {
     if (weak) dmg *= OLD.bounce;
     dmg = (B.strict || s.mgOnly || shell.sec && s.rapid) && kind === 'bounce' ? 1 : Math.max(weak ? 1 : 2, Math.round(dmg));      // 下限は2（史実モードと、人の連射の弾かれた弾は1）
     if (shell.chip && kind === 'bounce' && rand() > shell.chip) dmg = 0;      // ガトリングの弾かれた弾は、ときどきだけ削る
-    if (t.spec.fly && !shell.sec && s.cal >= 57) { kind = 'pen'; dmg = t.hp; }      // ヘリは戦車砲が当たれば一撃
+    if (t.spec.fly && !t.human && !t.isPlayer && !shell.sec && s.cal >= 57) { kind = 'pen'; dmg = t.hp; }      // AI のヘリは戦車砲が当たれば一撃（人が乗るヘリは耐久で受ける）
     if (coreHit(t, from, dmg, { face: hit.face, part: hit.part, point: point.clone() })) { emit('impact', point, kind, from); return; }
     credit(t, from, dmg);
     t.hp -= dmg;

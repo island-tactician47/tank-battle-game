@@ -12,7 +12,7 @@ TK.net.codec = (function () {
   // ------------------------------------------------ 入力
   function readInput(inp) {
     const a = inp.aim;
-    return [r2(inp.throttle), r2(inp.steer), r2(a.x), r2(a.y), r2(a.z), inp.fire ? 1 : 0, inp.he ? 1 : 0];
+    return [r2(inp.throttle), r2(inp.steer), r2(a.x), r2(a.y), r2(a.z), inp.fire ? 1 : 0, inp.he ? 1 : 0, inp.ride || 0];      // ride: 装甲列車に 1 乗る・2 降りる
   }
   // 撃つは「次に撃てるとき1回撃つ」にする（送る間隔より短い押下も取りこぼさない）
   function writeInput(inp, f) {
@@ -43,7 +43,7 @@ TK.net.codec = (function () {
     obs0.forEach((o, i) => { if (o.broken) broken.push(i); });
     return Object.assign({
       tk: B.tanks.map(tankRow),
-      sh: B.shells.map(s => [idOf(s), r2(s.pos.x), r2(s.pos.y), r2(s.pos.z), r2(s.vel.x), r2(s.vel.y), r2(s.vel.z), s.from ? s.from.nid : 0, s.guide ? 1 : s.rocket ? 2 : s.atgm ? 3 : 0]),      // 3: 誘導の切れたミサイル（煙と音を続ける）
+      sh: B.shells.map(s => [idOf(s), r2(s.pos.x), r2(s.pos.y), r2(s.pos.z), r2(s.vel.x), r2(s.vel.y), r2(s.vel.z), s.from ? s.from.nid : 0, s.guide ? 1 : s.rocket ? 2 : s.atgm ? 3 : s.train ? 4 : 0]),      // 3: 誘導の切れたミサイル（煙と音を続ける）。4: 装甲列車の砲弾
       ar: B.arty.map(a => [idOf(a), r2(a.x), r2(a.z), r3(a.t), a.dur, r2(a.sx), r2(a.sy), r2(a.sz), a.salvo ? idOf(a.salvo) : 0, a.r || 0, a.from && a.from.team ? 1 : 0, a.salvo ? [r2(a.salvo.x), r2(a.salvo.z), a.salvo.r] : 0]),
       am: B.versus ? TK.foes.aims(B).map(m => [m.t.nid, r2(m.x), r2(m.z), r2(m.r)]) : 0,
       br: broken, st

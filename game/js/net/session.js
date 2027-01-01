@@ -82,7 +82,7 @@ TK.net.session = (function () {
     else if (m.type === 'pick' && p) { if (TK.byId[m.tank]) Object.assign(p, { tank: m.tank, mod: cleanMod(m.mod), camo: cleanCamo(m.camo), ai: cleanAI(m.ai) }); if (m.info) p.info = cleanInfo(m.info); if (m.team === 0 || m.team === 1) p.team = m.team; if (typeof m.ready === 'boolean') p.ready = m.ready; lobby(); }
     else if (m.type === 'bye' && p) { S.players.splice(S.players.indexOf(p), 1); if (S.inGame) lost(m.from); else lobby(); }
     // 'in' は今の戦いのものだけ受ける: 前の戦いの入力は番号が大きく、残すと新しい入力が全部古い扱いになる
-    else if (m.type === 'in' && S.inGame && m.n === round) { const r = remote[m.from]; if (r && !(m.q <= r.q)) { r.f = m.f; r.q = m.q; r.at = clock; if (m.f[5]) r.fire = true; } }
+    else if (m.type === 'in' && S.inGame && m.n === round) { const r = remote[m.from]; if (r && !(m.q <= r.q)) { r.f = m.f; r.q = m.q; r.at = clock; if (m.f[5]) r.fire = true; if (m.f[7]) r.ride = m.f[7]; } }
   }
   function guestMsg(m) {
     if (m.type === 'lobby') {
@@ -165,6 +165,10 @@ TK.net.session = (function () {
       if (!t.human) continue;
       if (r.f) { C.writeInput(t.input, r.f); r.f = null; r.k = r.q; r.n = 0; }       // どの入力を何コマ使ったか（ゲストの先読みの答え合わせ用）
       // 装填中に届いた「撃つ」は捨てる: ゲストが自分の発射をまだ知らない間（通信の遅れ）の押下なので、残すと装填後に勝手に撃つ
+      if (r.ride) {      // 装甲列車の乗り降り（次の入力で消えないように、受け取ったものを控えておく）
+        if (!t.dead && B.state === 'fight' && B.mission && B.mission.train) { if (r.ride === 1 && !t.riding) TK.trainRide.board(t); else if (r.ride === 2 && t.riding) TK.trainRide.leave(t, false); }
+        r.ride = 0;
+      }
       if (t.dead) r.fire = false;
       if (r.fire && t.reload <= 0) { t.input.fire = true; r.fire = false; } else if (t.reload > (t.spec.subs && t.spec.subs.manual ? 0 : 0.2)) r.fire = false;      // 多砲塔は次の砲がすぐ撃てるので、残すと1回の押下で2門出る
       if (B.state === 'fight' && (r.at ? clock - r.at > LOST_SEC : clock > 15)) lost(peer);      // 始めは読み込みを待つ
@@ -216,13 +220,23 @@ TK.net.session = (function () {
       const f = C.readInput(p.input);
       sent.set(seq, f); if (sent.size > 400) sent.delete(seq - 400);
       S.link.send({ type: 'in', f, q: seq, n: round }, S.host);
-      p.input.fire = false;
+      p.input.fire = false; p.input.ride = 0;
     }
     serverMine = null;
+    const rode = !!(p && p.riding);
     while (inbox.length) applySnap(inbox.shift());
+    const train = B.mission && B.mission.train;
+    if (p && (p.riding || rode)) {      // 列車に乗っている間は先読みしない。降りたら、部屋主が置いた所から始め直す
+      hist.length = 0; pred = null; corr.set(0, 0, 0);
+      const r = serverMine && serverMine.r;
+      if (!p.riding && r) load(p, { pos: new V3(r[1], r[2], r[3]), quat: new THREE.Quaternion(r[4], r[5], r[6], r[7]), heading: r[8], v: r[11], yaw: r[20] || 0 });
+      serverMine = null;
+    }
     // 決着の後も自分の戦車は予測のまま動かす（写しに切り替えると、通信の遅れの分だけ後ろへ飛ぶ）
-    if (live || (pred && p && !p.dead)) { if (!live) serverMine = null; predict(p, dt); } else pred = null;
+    if (p && (p.riding || p.spec.fly)) { p.off = 0; pred = null; }      // ヘリは先読みせず、ほかの車両と同じく写しをつなぐ
+    else if (live || (pred && p && !p.dead)) { if (!live) serverMine = null; predict(p, dt); } else pred = null;
     interp(dt);
+    if (train) TK.trainMode.follow(dt);
     if (B.state === 'fight' && clock > HOST_LOST_SEC && clock - lastSnapAt > HOST_LOST_SEC) hostGone();
   }
   const load = (t, s) => { t.pos.copy(s.pos); t.quat.copy(s.quat); t.heading = s.heading; t.v = s.v; t.yaw = s.yaw; };
@@ -307,7 +321,7 @@ TK.net.session = (function () {
       if (t.spec.clip) { t.clip = r[t.subs ? 23 : 21]; t.reloadMax = t.clip > 0 ? t.spec.clip.gap : t.spec.reload; }
       if (t.spec.sp) t.spv = r[(t.subs ? 23 : 21) + (t.spec.clip ? 1 : 0)] || 0;
       if (t.spec.charge) { t.spv = r[t.subs ? 23 : 21] || 0; t.charge = t.spv > 100 ? 0 : t.spv / 100; }      // ためた量（自分の戦車の予測の速さにも使う）      // 報酬の近未来戦車の武器の様子（熱・溜め・弾倉の残り）      // 弾倉式の残りの発数（装填の輪は弾倉の中なら短い間隔で描く）
-      if (t === B.player && !t.dead && m.ack && m.ack[S.me]) { serverMine = { r, ack: m.ack[S.me] }; if (t.hist) t.hist.length = 0; continue; }
+      if (t === B.player && !t.dead && !t.spec.fly && m.ack && m.ack[S.me]) { serverMine = { r, ack: m.ack[S.me] }; if (t.hist) t.hist.length = 0; continue; }
       t.v = r[11]; t.trackL = r[16]; t.trackR = r[17]; t.off = r[19];
       (t.hist || (t.hist = [])).push({ at: clock, r });
       if (t.hist.length > 6) t.hist.shift();
@@ -322,7 +336,7 @@ TK.net.session = (function () {
     for (const s of m.sh) {
       let o = shells.get(s[0]);
       if (!o) { o = { pos: new V3(), vel: new V3(), from: tankOf(s[7]) || null }; shells.set(s[0], o); }
-      o.pos.set(s[1], s[2], s[3]); o.vel.set(s[4], s[5], s[6]); o.guide = s[8] === 1; o.rocket = s[8] === 2; o.atgm = s[8] === 3; live.add(s[0]);
+      o.pos.set(s[1], s[2], s[3]); o.vel.set(s[4], s[5], s[6]); o.guide = s[8] === 1; o.rocket = s[8] === 2; o.atgm = s[8] === 3; o.train = s[8] === 4; live.add(s[0]);
     }
     for (const k of shells.keys()) if (!live.has(k)) shells.delete(k);
     B.shells = Array.from(shells.values());

@@ -2389,4 +2389,6 @@ TK.DICT = [
 ["部屋を出ますか？", "Leave the room?", "要离开房间吗？"],
 ["出る", "Leave", "离开"],
 ["戦車は「ショップ」で買えます。", "Buy tanks in the Shop.", "坦克可在“商店”中购入。"],
+["8対8 装甲列車", "8v8 Armored Train", "8对8 装甲列车"],
+["8対8 装甲列車戦", "8v8 Armored Train Battle", "8对8 装甲列车战"],
 ];

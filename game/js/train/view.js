@@ -6,7 +6,7 @@ TK.trainView = (function () {
   let V = null;
   const lin = c => new THREE.Color(c).convertSRGBToLinear();
   // そのチームの色（通信で北の側になっても、自分の側は青）
-  const tone = team => team < 0 ? GRAY : (TK.combat.flip ? !team : team) ? RED : BLUE;
+  const tone = team => team < 0 ? GRAY : team ? RED : BLUE;      // team は画面から見た番号（0 が味方）
   const box = (w, h, d, mat, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); return m; };
   const solid = c => new THREE.MeshStandardMaterial({ color: lin(c), roughness: 0.8, metalness: 0.2 });
 

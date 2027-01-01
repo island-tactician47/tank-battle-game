@@ -44,8 +44,11 @@ TK.heli = (function () {
   }
   const MG = { cal: 12, pen: 20, flat: 1 };                                  // flat: 装甲に関係なく、この値だけ削る
   const ROCKET = { cal: 80, pen: 0, flat: 1, rocket: true, blast: { r: 5, dmg: 12 } };
+  // 人が乗るヘリの武器は6倍（耐久80と合わせて、現代の戦車との1対1がおよそ五分になる値）
+  const PMG = Object.assign({}, MG, { flat: 6 }), PROCKET = Object.assign({}, ROCKET, { flat: 6, blast: { r: 5, dmg: 72 } });
   function ai(t, dt, B, rand, emit) {
     const a = t.ai, H = TK.world.HALF - 15;
+    if (!t.scaled) { t.scaled = true; t.spec = Object.assign({}, t.spec, { hp: Math.round(t.spec.hp / 2), baseHp: Math.round((t.spec.baseHp || t.spec.hp) / 2) }); t.hp = Math.min(t.hp, t.spec.hp); }      // AI のヘリの耐久
     const s = a.heli || (a.heli = { side: rand() < 0.5 ? -1 : 1, mode: 'in', hover: false, t: 0, yaw: 0, think: 0, mg: 2 + rand() * 2, mgN: 0, rk: 3 + rand() * 2, rkN: 0 });
     s.think -= dt;
     if (s.think <= 0 || (a.target && a.target.dead)) { a.target = target(t, B); s.think = 2; }
@@ -106,10 +109,10 @@ TK.heli = (function () {
     if (B.state !== 'fight') return;
     const at = { pos: inp.aim, p: { deck: 0 }, heading: 0, v: 0 };
     if (t.reload <= 0 && fire) { s.rkN = 6; t.reload = t.spec.reload; t.safeUntil = t.fresh = 0; }
-    if (s.rkN > 0 && s.rk <= 0) { const m = shot(t, at, B, rand, 80, false, 0.05, ROCKET); emit('subFire', t, m.pos, m.dir); s.rkN--; s.rk = 0.14; }
+    if (s.rkN > 0 && s.rk <= 0) { const m = shot(t, at, B, rand, 80, false, 0.05, PROCKET); emit('subFire', t, m.pos, m.dir); s.rkN--; s.rk = 0.14; }
     if (fire) s.mgOn = 0.25;
     s.mgOn -= dt;
-    if (s.mgOn > 0 && s.mg <= 0) { const m = shot(t, at, B, rand, 220, true, 0.025, MG); emit('subFire', t, m.pos, m.dir); s.mg = 0.1; }
+    if (s.mgOn > 0 && s.mg <= 0) { const m = shot(t, at, B, rand, 220, true, 0.025, PMG); emit('subFire', t, m.pos, m.dir); s.mg = 0.1; }
   }
   // やられたヘリは回りながら落ちて、地面に残る
   function fall(t, dt) {

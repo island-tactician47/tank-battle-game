@@ -68,13 +68,13 @@ TK.scoreboard = (function () {
     }
     return '';
   }
-  // 敵が多い戦い（防衛線・侵攻戦・波）と日替わり作戦は味方だけ。8対8・対戦・少人数の戦いは両方
+  // 敵が多い戦い（防衛線・侵攻戦・波）・キャンペーン・迎撃戦・日替わり作戦は味方だけ。8対8・対戦・少人数の戦いは両方
   function sides(B) {
     const list = B.tanks.filter(who), me = B.player ? B.player.team : 0;
     const teams = [...new Set(list.map(t => t.team))];
     if (teams.length > 2) return [{ label: '参加者', rows: list }];             // バトルロイヤル
     const ally = list.filter(t => t.team === me), foe = list.filter(t => t.team !== me);
-    const kind = B.mission && B.mission.kind, many = kind === 'hold' || kind === 'assault' || !!(B.mission && B.mission.daily) || B.mode === 'solo' || foe.length > 16;
+    const kind = B.mission && B.mission.kind, many = !!B.alliesOnly || kind === 'hold' || kind === 'assault' || !!(B.mission && B.mission.daily) || B.mode === 'solo' || foe.length > 16;
     return many ? [{ label: '味方', rows: ally, cls: 'good' }] : [{ label: '味方', rows: ally, cls: 'good' }, { label: '敵', rows: foe, cls: 'bad' }];
   }
   // 表彰。value が 0 のものは出さない。2両以上いる戦いだけ

@@ -14,8 +14,8 @@ TK.modes.botify = function (t) {
 
 TK.modes.vs = (function () {
   const LIMIT = 600;                        // 10分で決着がつかなければ、残った耐久の多いチームの勝ち
-  const KINDS = { 'vs-team': 'チーム戦', 'vs-royale': 'バトルロイヤル', 'vs-zone': '8対8 陣取り戦', 'vs-beacon': '8対8 ビーコン戦', 'vs-core': '8対8 司令部戦', 'vs-dm': '8対8 デスマッチ' };
-  const FRONT = { 'vs-zone': 'zone', 'vs-beacon': 'beacon', 'vs-core': 'core', 'vs-dm': 'dm' };      // 8人戦のルールを、人どうしの2チームで
+  const KINDS = { 'vs-team': 'チーム戦', 'vs-royale': 'バトルロイヤル', 'vs-zone': '8対8 陣取り戦', 'vs-beacon': '8対8 ビーコン戦', 'vs-core': '8対8 司令部戦', 'vs-dm': '8対8 デスマッチ', 'vs-train': '8対8 装甲列車戦' };
+  const FRONT = { 'vs-zone': 'zone', 'vs-beacon': 'beacon', 'vs-core': 'core', 'vs-dm': 'dm', 'vs-train': 'train' };      // 8人戦のルールを、人どうしの2チームで
   const PER = 8;
 
   // 8対8: 部屋主と同じ色の人は南（0）、ほかは北（1）。戦いの計算は部屋主の端末がするので、部屋主は必ず 0
@@ -41,10 +41,10 @@ TK.modes.vs = (function () {
         return { id: p.tank, mod: setup.mods ? p.mod || null : null, camo: p.camo || null };
       });
     });
-    const maps = (mode === 'beacon' ? TK.BEACON_MAPS : mode === 'core' ? TK.CORE_MAPS : TK.ZONE_MAPS).filter(m => m.wide), map = maps[Math.floor(Math.random() * maps.length)].id;
+    const maps = (mode === 'train' ? TK.TRAIN_MAPS : mode === 'beacon' ? TK.BEACON_MAPS : mode === 'core' ? TK.CORE_MAPS : TK.ZONE_MAPS).filter(m => m.wide), map = maps[Math.floor(Math.random() * maps.length)].id;
     const ids = teams[1].map(x => x.id);
     return { mode: 'team', stage: map, difficulty: setup.difficulty, tank: teams[0][0].id, size: PER, mission: mode, seed: Math.floor(Math.random() * 1e9) + 1,
-      front: { mode, gauge: 400, map, lineup: { ids, name: '相手チーム' } }, pool: TK.front.POOL.concat(ids),
+      front: { mode, gauge: 400, map, lineup: { ids, name: '相手チーム' } }, pool: TK.front.POOL.concat(ids, mode === 'train' ? ['train_gun'] : []),
       roster: { playerMod: teams[0][0].mod, playerCamo: teams[0][0].camo, foes: [], allies: teams[0].slice(1).map((x, i) => Object.assign({ crew: 'vs' + (i + 1), level: 1, skill: TK.CAMPAIGN.skill(1) }, x)) },
       vsf: { seats }, even: true, smartAllies: true, smartFoes: true, net: { title: KINDS[setup.kind] } };
   }
@@ -69,7 +69,7 @@ TK.modes.vs = (function () {
     for (const t of views) if (B.on.remove) B.on.remove(t);
     for (const t of views) { t.isPlayer = false; if (north) { t.rt = t.team; t.team = 1 - t.team; if (t.core !== undefined) t.core = 1 - t.core; } }
     mine.isPlayer = true; B.player = mine; mine.ai = null;
-    if (north) { B.flip = true; if (M.core) M.core.reverse(); if (M.goals) M.goals.reverse(); if (B.on.mission) B.on.mission(M); }
+    if (north) { B.flip = true; if (M.core) M.core.reverse(); if (M.train) M.train.gates.reverse(); if (M.goals) M.goals.reverse(); if (B.on.mission) B.on.mission(M); }
     for (const t of views) if (B.on.spawn) B.on.spawn(t);
   }
 

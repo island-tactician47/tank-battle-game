@@ -82,7 +82,7 @@ TK.siegeUI = (function () {
     const go = (m, name) => '<button class="cGo" data-act="front" data-v="' + m + '">' + name + 'に出撃</button>' +
       '<div class="sNat"><span class="dim">難易度を選んで出撃</span>' + S.FRONT_LEVELS.map(l => '<button data-act="front" data-v="' + m + '" data-l="' + l + '">' + (S.frontWon(m) >= l ? l : '🔒' + l) + '</button>').join('') + '</div>';
     // 8対8の4つはゲージが共通なので、1つの枠にまとめる
-    const modes = MODE.filter(x => x[0] !== 'train' || !TK.netUI.inRoom());      // 装甲列車戦は通信では遊べない
+    const modes = MODE;
     const duel = modes.filter(x => TK.front.duel(x[0]));
     for (const [m, name, text] of modes) if (!TK.front.duel(m)) h += '<div class="card fMode"><h4>' + name + '</h4><p class="dim">' + text + '</p>' + gauge(m, '') + go(m, name) + '</div>';
     if (duel.length) h += '<div class="card fMode"><h4>8対8</h4>' + gauge(duel[0][0], '（' + duel.length + 'つのルールで共通）') + frontLowerBox() +
@@ -265,7 +265,7 @@ TK.siegeUI = (function () {
     else if (a === 'pure') { top = $('siege').scrollTop; pure = !pure; }
     else if (a === 'store') { const back = home; close(); TK.campaignUI.open('medal', () => open(back)); return; }
     else if (a === 'go') { if (guest()) return; close(); TK.game.start(S.battleOpt()); return; }
-    else if (a === 'front') { if (guest() || vacant() || v === 'train' && TK.netUI.inRoom()) return; close(); TK.game.start(S.frontOpt(v, el.dataset.l === undefined ? undefined : +el.dataset.l, pure && TK.front.duel(v))); return; }
+    else if (a === 'front') { if (guest() || vacant()) return; close(); TK.game.start(S.frontOpt(v, el.dataset.l === undefined ? undefined : +el.dataset.l, pure && TK.front.duel(v))); return; }
     else if (a === 'fill8') K.fillEight();
     else if (a === 'fixed') { if (guest()) return; close(); TK.game.start(S.battleOpt({ level: +v })); return; }
     else if (a === 'seat') {

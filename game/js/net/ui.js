@@ -6,7 +6,7 @@ TK.netUI = (function () {
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   // 部屋主が選ぶモード。協力は、いつもの画面を開いて出撃するだけ。対戦はこの部屋の画面で決める
   const COOP = [['campaign', 'キャンペーン', () => TK.campaignUI], ['siege', '迎撃戦', () => ({ open: () => TK.siegeUI.open('sortie') })], ['front', '8人戦', () => ({ open: () => TK.siegeUI.open('front') })], ['history', '史実モード', () => TK.historyUI], ['sandbox', 'サンドボックス', () => TK.sandboxUI]];
-  const VS = [['vs-team', 'チーム戦'], ['vs-royale', 'バトルロイヤル'], ['vs-zone', '8対8 陣取り'], ['vs-beacon', '8対8 ビーコン'], ['vs-core', '8対8 司令部'], ['vs-dm', '8対8 デスマッチ']];
+  const VS = [['vs-team', 'チーム戦'], ['vs-royale', 'バトルロイヤル'], ['vs-zone', '8対8 陣取り'], ['vs-beacon', '8対8 ビーコン'], ['vs-core', '8対8 司令部'], ['vs-dm', '8対8 デスマッチ'], ['vs-train', '8対8 装甲列車']];
   const SIZES = { 'vs-team': [[1, '1対1'], [2, '2対2'], [3, '3対3'], [5, '5対5'], [8, '8対8']], 'vs-royale': [[4, '4両'], [6, '6両'], [8, '8両'], [12, '12両']] };
   let note = '', form = { name: localStorage.getItem('tk-net-name') || TK.i18n.tr('プレイヤー'), room: String(100000 + Math.floor(Math.random() * 900000)), kind: 'peer' };
   let turn = JSON.parse(localStorage.getItem('tk-net-turn') || '{}'), turnOpen = false;

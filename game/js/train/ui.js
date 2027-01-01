@@ -7,6 +7,7 @@ TK.trainUI = (function () {
   function act() {
     const B = TK.combat, p = B.player;
     if (!mode() || !p || p.dead || B.state !== 'fight') return;
+    if (B.net && B.net.guest) { p.input.ride = p.riding ? 2 : 1; return; }      // 通信の参加者は、部屋主に頼む
     if (p.riding) TK.trainRide.leave(p, false); else TK.trainRide.board(p);
   }
   function button() {

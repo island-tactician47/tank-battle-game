@@ -142,7 +142,7 @@ TK.FOE_ROSTER = (function () {
     list.push({ id, foe: 'heli', fly: true, stock: true, noBlow: true, nation, era, year, name, L, W: 3, H: 4, kmh: 250, gunL: 1, trav: 90,
       m: { n: 4, wr: 0.3, rr: 0, tt: 'square', ts: [4, 2, 1], tz: 0, color },
       spec: { ton: 9, gun: { name: '機関銃とロケット弾', cal: 12, pen: 20, v0: 800, rof: 600 }, move: { off: 200, hp: 2000, trav: 4 }, armor: thinSkin(10), est: [] },
-      fix: { hp: 40, dmg: 1, reload: 9 } });
+      fix: { hp: 80, dmg: 1, reload: 9 } });      // 耐久は人が乗るときの値。AI が飛ばすヘリは半分（heli.js）
   }
   list.push({ id: 'panjan', foe: 'panjan', boomer: true, stock: true, noBlow: true, unarmed: true, nation: 'uk', era: 'cold', year: 1944, name: 'パンジャンドラム', L: 3.0, W: 2.4, H: 3.0, kmh: 70, gunL: 0.2, trav: 1,
     m: { n: 4, wr: 0.3, rr: 0, tt: 'square', ts: [1.4, 1.6, 0.8], tz: 0, color: 0x6a665c },

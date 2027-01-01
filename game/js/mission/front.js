@@ -676,7 +676,7 @@ TK.front = (function () {
   }
   // 通信のゲストへ: 波・占拠され度・落とした司令部（ゲストは update を回さない）
   const r2 = v => Math.round(v * 100) / 100;
-  const snap = () => [M.wave || 0, r2(M.capture || 0), M.done || 0, M.label || '', M.kind === 'zone' ? [M.points.map(p => [p.owner, r2(p.prog)]), M.score.map(Math.floor), M.maj.map(r2), r2(M.t)] : M.kind === 'beacon' ? [r2(M.beacon.x), r2(M.beacon.z), M.beacon.by, r2(M.beacon.t), M.best.map(r2), r2(M.t)] : M.kind === 'core' ? [M.core.map(c => [r2(c.shield), r2(c.open), c.hurt, c.max]), r2(M.t)] : M.kind === 'dm' ? [M.kills.slice(), r2(M.t)] : M.kind === 'hold' ? [M.lives, M.threat || 0, r2(M.breach || 0), r2(M.waveT || 0)] : 0];
+  const snap = () => [M.wave || 0, r2(M.capture || 0), M.done || 0, M.label || '', M.kind === 'zone' ? [M.points.map(p => [p.owner, r2(p.prog)]), M.score.map(Math.floor), M.maj.map(r2), r2(M.t)] : M.kind === 'beacon' ? [r2(M.beacon.x), r2(M.beacon.z), M.beacon.by, r2(M.beacon.t), M.best.map(r2), r2(M.t)] : M.kind === 'core' ? [M.core.map(c => [r2(c.shield), r2(c.open), c.hurt, c.max]), r2(M.t)] : M.kind === 'dm' ? [M.kills.slice(), r2(M.t)] : M.kind === 'hold' ? [M.lives, M.threat || 0, r2(M.breach || 0), r2(M.waveT || 0)] : M.kind === 'train' ? TK.trainMode.snap() : 0];
   // 北のチームの端末: 部屋主から届く数の 0 と 1 を入れ替える
   function flip(v) {
     const z = v[4] && v[4].slice(), rev = a => a.slice().reverse(), out = v.slice();
@@ -684,6 +684,7 @@ TK.front = (function () {
     if (M.kind === 'zone') { z[0] = z[0].map(([o, p]) => [o < 0 ? o : 1 - o, -p]); z[1] = rev(z[1]); z[2] = rev(z[2]); }
     else if (M.kind === 'beacon') z[4] = rev(z[4]);
     else if (M.kind === 'core' || M.kind === 'dm') z[0] = rev(z[0]);
+    else if (M.kind === 'train') { out[4] = TK.trainMode.flip(z); return out; }
     out[4] = z; return out;
   }
   function apply(v) {
@@ -698,6 +699,7 @@ TK.front = (function () {
       // ゲストの車両も、運んでいる間は同じだけ遅くする
       const now = carrier(); if (old && old !== now) load(old, false); if (now) load(now, true);
     }
+    if (z && M.train) TK.trainMode.apply(z);
     if (z && M.kills) { M.kills = z[0].map(Number); M.t = Number(z[1]) || 0; }
     if (z && M.core) { z[0].forEach(([sh, op, hu, mx], i) => Object.assign(M.core[i], { shield: Number(sh) || 0, open: Number(op) || 0, hurt: Number(hu) || 0, max: Number(mx) || 1 })); M.t = Number(z[1]) || 0; }
     if (z && M.points) { z[0].forEach(([o, pr], i) => { const p = M.points[i]; if (p) { p.owner = Number(o); p.prog = Number(pr) || 0; } }); M.score = z[1].map(Number); M.maj = z[2].map(Number); M.t = Number(z[3]) || 0; }

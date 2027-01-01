@@ -20,7 +20,7 @@ TK.trainMode = (function () {
   };
   let M = null, B = null, api = null;
   const S = { get M() { return M; }, get B() { return B; }, get api() { return api; } };
-  const sideOf = team => team ? -1 : 1;                   // そのチームが列車を走らせる向き（道のり s の符号）
+  const sideOf = team => (team ? -1 : 1) * (B && B.flip ? -1 : 1);      // そのチームが列車を走らせる向き（道のり s の符号）。通信の北側の端末は敵味方が入れ替わる
   // 線路（path.js）。戦いごとに戦場の形を使う
   let path = null;
   const pos = s => path.pos(s), yaw = s => path.yaw(s);
@@ -73,5 +73,45 @@ TK.trainMode = (function () {
     } else now = T.empty > CFG.idle && T.s ? '　無人（中央へ戻る）' : '　無人';
     return '装甲列車戦　残り ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') + now;
   }
-  return { CFG, S, sideOf, pos, yaw, side, start, update, verdict, ahead, status, rider, pct };
+  // ---- 通信: 部屋主が送る状態と、参加者の端末での反映
+  const r2 = v => Math.round(v * 100) / 100;
+  function snap() {
+    const T = M.train;
+    return [r2(T.s), r2(T.v), T.rider, r2(T.empty), T.gun, T.at ? [r2(T.at.yaw), T.at.gun, r2(T.at.time)] : 0, T.arrived,
+      T.gates.map(list => list.map(g => [r2(g.prog), g.open ? 1 : 0])), T.best.map(r2), T.passed.slice(), T.cool.map(r2), r2(M.t),
+      B.tanks.filter(t => t.boardAt > B.time).map(t => [t.nid, r2(t.boardAt)])];
+  }
+  // 北のチームの端末: チームの順に並ぶものを入れ替える
+  function flip(z) {
+    const out = z.slice();
+    out[6] = z[6] < 0 ? z[6] : 1 - z[6];
+    for (const i of [7, 8, 9, 10]) out[i] = z[i].slice().reverse();
+    return out;
+  }
+  function apply(z) {
+    const T = M.train;
+    T.net = Number(z[0]) || 0; T.v = Number(z[1]) || 0; if (Math.abs(T.net - T.s) > 5) T.s = T.net;
+    T.rider = Number.isInteger(z[2]) ? z[2] : -1; T.empty = Number(z[3]) || 0; T.gun = z[4] ? 1 : 0;
+    T.at = z[5] ? { yaw: Number(z[5][0]), gun: Number(z[5][1]), time: Number(z[5][2]) } : null;
+    T.arrived = Number(z[6]); T.dir = Math.sign(T.v);
+    z[7].forEach((list, k) => list.forEach(([prog, open], i) => { const g = T.gates[k][i]; if (g) { g.prog = Number(prog) || 0; g.open = !!open; } }));      // 表示が関門を覚えているので、中身だけ直す
+    T.best = z[8].map(Number); T.passed = z[9].map(Number); T.cool = z[10].map(Number); M.t = Number(z[11]) || 0;
+    const wait = new Map(z[12]);
+    for (const t of B.tanks) {
+      t.boardAt = Number(wait.get(t.nid)) || 0;
+      const on = t.nid === T.rider && !t.dead;
+      if (on) t.reloadMax = TK.trainRide.gun(t).every; else if (t.riding) t.reloadMax = t.spec.reload;
+      t.riding = on;
+    }
+  }
+  // 参加者の端末: 届く間は速さで進め、届いた位置へ少しずつ寄せる。乗り手は列車の上に置く
+  function follow(dt) {
+    const T = M.train;
+    if (T.net !== undefined) {
+      T.net += T.v * dt; T.s += T.v * dt; T.s += (T.net - T.s) * Math.min(1, dt * 6);
+      T.s = Math.max(-T.end, Math.min(T.end, T.s));
+    }
+    const r = rider(); if (r && r.riding) TK.trainRide.stick(r);
+  }
+  return { CFG, S, sideOf, pos, yaw, side, start, update, verdict, ahead, status, rider, pct, snap, flip, apply, follow };
 })();

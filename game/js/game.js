@@ -389,6 +389,7 @@ TK.game = (function () {
     else if (camp && camp.siege) { B.start(camp); TK.siege.begin(camp.siege); }
     else if (camp) B.start(Object.assign({}, camp, { seed: Math.floor(Math.random() * 1e9) + 1 }));
     else B.start({ mode: sel.mode, stage: sel.stage, size: +sel.size, difficulty: sel.difficulty, tank: sel.tank, enemyNation: sel.enemyNation, seed: sel.seed, allies: sel.allies, foes: sel.foes, weather: sel.weather });
+    B.alliesOnly = !!(opt && (opt.campaign || opt.siege && !(opt.siege.front && TK.front.duel(opt.siege.front))));      // キャンペーンと迎撃戦の結果表は味方だけ（通信の参加者も同じ）
     profileStart(opt || { tank: sel.tank });
     TK.camo.release();
     for (const t of B.tanks) { const v = views.get(t); if (v && t.camo) TK.models.paint(v, t.camo); }   // 買った迷彩
