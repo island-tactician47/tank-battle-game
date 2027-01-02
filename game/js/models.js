@@ -542,7 +542,7 @@ TK.models = (function () {
     if (p.tiltY) { root.add(barrel); barrel.position.set(0, p.tiltY, p.tz); }      // 傾くナセルの機体（八咫烏）: barrel の節が左右のナセル
     const subs = addSubs(id, root, meshes);
     const sp = TK.byId[id].spin, wheels = sp && TK.FAR && TK.FAR[sp.model] ? sp.at.map(([x, y, z]) => {      // 大きな車輪（ツァーリ）。game.js が回す
-      const def = TK.FAR[sp.model], geo = subGeo[sp.model] || (subGeo[sp.model] = decodeAll(def.far, def.meta)), w = new THREE.Mesh(geo.hull, p.mat);
+      const def = TK.FAR[sp.model], geo = subGeo[sp.model] || (subGeo[sp.model] = decodeAll(def.far, sp.axis === 'z' ? Object.assign({}, def.meta, { base: y }) : def.meta)), w = new THREE.Mesh(geo.hull, p.mat);
       w.position.set(x, y, z); w.castShadow = true; meshes.push(w); root.add(w); return w;
     }) : null;
     if (tr) filler(h, src.hull);      // 車体の子にする（照準鏡で自分の車体を隠すとき、一緒に隠れるように）

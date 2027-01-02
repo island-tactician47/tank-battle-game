@@ -44,7 +44,7 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
   SP('plasma', { fixHp: 235, fixDmg: 84, fixReload: 6, noBlow: true });
   T('drill', 'jp', 'modern', 2038, '試製超電磁ドリル戦車（架空）', 9.6, 3.2, 2.6, 75, 2.0, 60,
     { n: 5, wr: 0.36, rr: 2, tt: 'round', ts: [1.9, 1.9, 0.62], tz: -1.95, skirt: 1, color: 0x5e5a46 });
-  SP('drill', { fixHp: 260, fixDmg: 10, fixReload: 1.5, noBlow: true });
+  SP('drill', { fixHp: 260, fixDmg: 10, fixReload: 1.5, noBlow: true, spin: { model: 'drill_bit', axis: 'z', at: [[0, 0.88, 3.09]] } });      // 前の刃は別の形で回す
   T('gatling', 'jp', 'modern', 2037, '試製ガトリング砲戦車（架空）', 7.5, 3.4, 2.8, 65, 3.6, 60,
     { n: 5, wr: 0.42, rr: 2, tt: 'box', ts: [3.4, 3.0, 0.85], tz: -0.4, color: 0x7d7350 });
   SP('gatling', { fixHp: 245, fixDmg: 2, fixReload: 0.1, noBlow: true, rapid: { reload: 0.1, dmg: 2 } });

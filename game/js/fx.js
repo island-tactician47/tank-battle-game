@@ -27,7 +27,7 @@ TK.fx = (function () {
     flameMat = new THREE.SpriteMaterial({ map: puffTex, color: 0xffb050, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
   }
   function puff(pos, color, size, life, vel, opt) {
-    if (parts.length > 420) return;
+    if (parts.length > (fancy ? 800 : 420)) return;
     const m = new THREE.SpriteMaterial({ map: opt && opt.add || size < 0.6 ? puffTex : smokeTex, color, rotation: Math.random() * 6.28, transparent: true, depthWrite: false, opacity: opt && opt.opacity || 0.9, blending: opt && opt.add ? THREE.AdditiveBlending : THREE.NormalBlending });
     const s = new THREE.Sprite(m);
     s.position.copy(pos); s.scale.setScalar(size);
@@ -111,6 +111,64 @@ TK.fx = (function () {
     for (let i = 0; i < 16; i++) puff(pos.clone().add(V(R(2), 1.5, R(2))), 0x26221e, 2.5 + Math.random() * 2, 2 + Math.random() * 2, V(R(5), 2 + Math.random() * 5, R(5)), { opacity: 0.75 });
     for (let i = 0; i < 20; i++) puff(pos.clone().add(V(0, 1.5, 0)), 0xffb040, 0.35, 0.8 + Math.random(), V(R(24), 6 + Math.random() * 14, R(24)), { add: true, grow: 0, gravity: 20 });
   }
+  // ---- 撃破の演出（派手）: 衝撃波の輪・吹き飛ぶ破片・火花・火柱・遅れて起きる誘爆。設定で以前の演出に戻せる
+  let fancy = true;
+  try { fancy = localStorage.getItem('tk-boom') !== '0'; } catch (e) {}
+  const rings = [], chunks = [], later = [];
+  let chunkGeo = null, chunkMat = null, ringGeo = null;
+  function setFancy(on) { fancy = !!on; try { localStorage.setItem('tk-boom', fancy ? '1' : '0'); } catch (e) {} }
+  function destroy(pos) {
+    explode(pos);
+    if (!fancy) return;
+    const W = TK.world, ground = W ? W.height(pos.x, pos.z) : pos.y;
+    light(pos.clone().setY(pos.y + 4), 22);
+    // 衝撃波: 地面を走る光の輪
+    ringGeo = ringGeo || new THREE.RingGeometry(0.82, 1, 48).rotateX(-Math.PI / 2);
+    const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+    ring.position.set(pos.x, ground + 0.6, pos.z); scene.add(ring); rings.push({ m: ring, age: 0 });
+    // 閃光と、ひと回り大きい火の玉
+    puff(pos.clone().add(V(0, 2, 0)), 0xfff2c8, 14, 0.14, null, { add: true, opacity: 0.95, grow: 1 });
+    for (let i = 0; i < 12; i++) puff(pos.clone().add(V(R(3), 2 + R(2), R(3))), i % 3 ? 0xff7a18 : 0xffc040, 4 + Math.random() * 3, 0.5 + Math.random() * 0.5, V(R(12), 4 + R(6), R(12)), { add: i % 2 === 0, opacity: 0.85, grow: 1.4 });
+    // 火柱
+    for (let i = 0; i < 16; i++) puff(pos.clone().add(V(R(1), 1 + i * 0.25, R(1))), i % 2 ? 0xff8c1a : 0xe0480c, 2.6, 0.4 + Math.random() * 0.4, V(R(2), 9 + Math.random() * 12, R(2)), { add: true, opacity: 0.8, grow: 0.8 });
+    // 火花と燃える粉
+    for (let i = 0; i < 60; i++) puff(pos.clone().add(V(0, 1.5, 0)), i % 4 ? 0xffb040 : 0xffffd0, 0.3 + Math.random() * 0.3, 1 + Math.random() * 1.4, V(R(40), 8 + Math.random() * 22, R(40)), { add: true, grow: 0, gravity: 22 });
+    // 吹き飛ぶ鉄の破片
+    chunkGeo = chunkGeo || new THREE.BoxGeometry(1, 1, 1);
+    chunkMat = chunkMat || new THREE.MeshStandardMaterial({ color: 0x2a2622, roughness: 0.9, emissive: 0x401400 });
+    for (let i = 0; i < 14 && chunks.length < 90; i++) {
+      const m = new THREE.Mesh(chunkGeo, chunkMat);
+      m.position.copy(pos).add(V(R(2), 1.6, R(2))); m.scale.set(0.15 + Math.random() * 0.55, 0.1 + Math.random() * 0.25, 0.15 + Math.random() * 0.7); scene.add(m);
+      chunks.push({ m, v: V(R(24), 7 + Math.random() * 13, R(24)), w: V(R(14), R(14), R(14)), age: 0, life: 2.4 + Math.random(), trail: i % 3 === 0 });
+    }
+    // 弾薬の誘爆: 少し遅れて3回
+    for (const t of [0.35, 0.75, 1.3]) later.push({ t, pos: pos.clone().add(V(R(3), 1 + Math.random() * 1.5, R(3))) });
+  }
+  function fancyUpdate(dt) {
+    const W = TK.world;
+    for (let i = rings.length - 1; i >= 0; i--) {
+      const r = rings[i]; r.age += dt; const k = r.age / 0.55;
+      if (k >= 1) { scene.remove(r.m); r.m.material.dispose(); rings.splice(i, 1); continue; }
+      r.m.scale.setScalar(2 + 22 * (1 - (1 - k) * (1 - k))); r.m.material.opacity = 0.85 * (1 - k);
+    }
+    for (let i = chunks.length - 1; i >= 0; i--) {
+      const c = chunks[i]; c.age += dt;
+      if (c.age >= c.life) { scene.remove(c.m); chunks.splice(i, 1); continue; }
+      c.v.y -= 22 * dt; c.m.position.addScaledVector(c.v, dt);
+      const floor = W ? W.height(c.m.position.x, c.m.position.z) + 0.15 : 0;
+      if (c.m.position.y < floor) { c.m.position.y = floor; c.v.set(c.v.x * 0.4, Math.abs(c.v.y) * 0.3, c.v.z * 0.4); c.w.multiplyScalar(0.4); }
+      c.m.rotation.x += c.w.x * dt; c.m.rotation.y += c.w.y * dt; c.m.rotation.z += c.w.z * dt;
+      if (c.trail && c.age < 1.2 && Math.random() < dt * 30) puff(c.m.position.clone(), 0x3a332c, 0.7, 0.9, V(0, 0.8, 0), { opacity: 0.5, grow: 1.8 });
+    }
+    for (let i = later.length - 1; i >= 0; i--) {
+      const l = later[i]; l.t -= dt;
+      if (l.t > 0) continue;
+      later.splice(i, 1);
+      light(l.pos.clone(), 10);
+      for (let k = 0; k < 7; k++) puff(l.pos.clone().add(V(R(1.5), R(1), R(1.5))), k % 2 ? 0xff9a30 : 0xe04a0c, 2 + Math.random() * 2, 0.35 + Math.random() * 0.3, V(R(8), 2 + R(5), R(8)), { add: k % 2 === 1, opacity: 0.9 });
+      for (let k = 0; k < 14; k++) puff(l.pos.clone(), 0xffc060, 0.3, 0.6 + Math.random() * 0.6, V(R(22), 4 + Math.random() * 12, R(22)), { add: true, grow: 0, gravity: 20 });
+    }
+  }
   // 直射の榴弾の炸裂。r は爆風の半径(m)
   function burst(pos, r) {
     if (r >= 6) { explode(pos); for (let i = 0; i < 24; i++) { const a = i / 24 * 6.28; puff(pos.clone().add(V(Math.cos(a) * r * 0.5, 0.8, Math.sin(a) * r * 0.5)), 0x8a7a5c, 3.5, 1.8, V(Math.cos(a) * 9, 1.5, Math.sin(a) * 9), { opacity: 0.6, grow: 2 }); } return; }
@@ -182,6 +240,7 @@ TK.fx = (function () {
     }
   }
   function update(dt, shells) {
+    fancyUpdate(dt);
     for (let i = beams.length - 1; i >= 0; i--) {
       const b = beams[i]; b.age += dt;
       if (b.age >= b.life) { scene.remove(b.m); b.m.material.dispose(); beams.splice(i, 1); continue; }
@@ -230,9 +289,12 @@ TK.fx = (function () {
     for (const b of beams) { scene.remove(b.m); b.m.material.dispose(); }
     beams.length = 0;
     for (const o of scars) { scene.remove(o); o.geometry.dispose(); }
+    for (const r of rings) { scene.remove(r.m); r.m.material.dispose(); }
+    for (const c of chunks) scene.remove(c.m);
+    rings.length = chunks.length = later.length = 0;
     scars.length = 0; if (flash) flash.intensity = 0;
   }
-  return { init, flame, canister, jet, burning, muzzle, emg, beam, plasma, impact, explode, burst, smoke, dust, update, clear, puff, count: () => parts.length };
+  return { init, flame, canister, jet, burning, muzzle, emg, beam, plasma, impact, explode, destroy, setFancy, fancy: () => fancy, burst, smoke, dust, update, clear, puff, count: () => parts.length };
 })();
 
 TK.audio = (function () {
@@ -282,7 +344,7 @@ TK.audio = (function () {
     wake();
   }
   // 砲声・着弾・爆発（js/sfx.js）。最初の操作の後で1つずつ作る。出来る前は今までの雑音の音で代える
-  const SAMPLE_GAIN = { cannon_s: 0.28, cannon_m: 0.32, cannon_l: 0.38, pen: 0.45, ric: 0.38, ground: 0.28, explode: 0.45, auto: 0.3, tink: 0.3, shell: 0.45 }, VOICES = 20, PER_SOUND = 4;
+  const SAMPLE_GAIN = { cannon_s: 0.28, cannon_m: 0.32, cannon_l: 0.38, pen: 0.45, ric: 0.38, ground: 0.28, explode: 0.45, auto: 0.3, gatling: 0.3, tink: 0.3, shell: 0.45 }, VOICES = 20, PER_SOUND = 4;
   const samples = {};
   let building = false, dropped = 0, motion = null;
   const lastAt = {};
@@ -332,6 +394,15 @@ TK.audio = (function () {
   // 画面を一度さわるまで音は出せないので、最初の操作でメニューの曲を始める
   for (const e of ['pointerdown', 'touchend', 'keydown']) window.addEventListener(e, () => { blurred = false; unlock(); }, true);      // 操作があれば、戻ってきている（focus が来ない環境もある）
   let mgAt = 0;
+  // ガトリング: 1発ごとではなく、一定の間隔でまとまった音を鳴らす（ばらばらに聞こえないように）。spin は回転の上がり具合
+  const gatAt = new Map();
+  function gatling(vol, spin, who) {
+    if (!ctx || vol < 0.02) return;
+    const t = ctx.currentTime, rate = 0.75 + 0.25 * (spin === undefined ? 1 : spin);
+    if (t - (gatAt.has(who) ? gatAt.get(who) : -1) < 0.2 / rate) return;
+    gatAt.set(who, t);
+    if (!sample('gatling', vol, rate, 'gatling')) burst(0.28 * vol, 1500, 0.06, 'bandpass');
+  }
   function flame(vol) { if (!ctx || ctx.currentTime - flameAt < 0.2) return; flameAt = ctx.currentTime; burst(0.3 * vol, 500, 0.3, 'lowpass'); }
   let flameAt = 0;
   function mg(vol) { if (!ctx || vol < 0.02) return; if (vol < 1) { if (ctx.currentTime - mgAt < 0.07) return; mgAt = ctx.currentTime; } if (!sample('auto', vol)) burst(0.28 * vol, 1500, 0.06, 'bandpass'); }
@@ -367,7 +438,7 @@ TK.audio = (function () {
   }
   return {
     chime, dropped: () => dropped,
-    unlock, mg, flame, rotor, diesel, clack, horn,
+    unlock, mg, gatling, flame, rotor, diesel, clack, horn,
     // cal: 口径（mm）。音の大きさ・高さが変わる
     cannon: (v, cal) => { if (!sample(cal && cal < 60 ? 'cannon_s' : cal >= 110 ? 'cannon_l' : 'cannon_m', v)) { burst(v * 0.9, 700, 0.55); burst(v * 0.6, 160, 1.3); } },
     boom: v => { if (!sample('explode', v)) { burst(v, 420, 1.6); burst(v * 0.7, 90, 2.0); } },

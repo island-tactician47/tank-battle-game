@@ -39,7 +39,7 @@ TK.game = (function () {
     FX.init(scene);
     C.init();
     C.hooks.canLock = () => running && !paused && B.state === 'fight' && (!!eye || !!B.player && !B.player.dead);
-    C.hooks.onLockLost = () => { if (C.hooks.canLock()) pause(true); };
+    C.hooks.onLockLost = () => { if (running && !paused && B.state === 'fight') pause(true); };      // やられた後でも Esc でメニューが開く
     for (const b of $('watchBar').querySelectorAll('[data-up]')) { b.addEventListener('pointerdown', () => { eyeUp = +b.dataset.up; }); for (const e of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(e, () => { eyeUp = 0; }); }
     TK.campaignUI.init(); TK.historyUI.init(); TK.siegeUI.init(); TK.transferUI.init(); TK.netUI.init(); TK.sandboxUI.init(); TK.dailyUI.init(); TK.profile.state();
     orders();
@@ -130,7 +130,7 @@ TK.game = (function () {
       const sp = t.spec.sp;      // 報酬の近未来戦車: レーザーの光は beam で描く。ガトリングは機関砲と同じ小さな閃光
       if (sp === 'laser') { A.rail((t.isPlayer ? 1 : vol(pos)) * 0.45); return; }
       if (sp === 'plasma') { FX.plasma(pos, dir); A.rail(t.isPlayer ? 1 : vol(pos)); A.cannon((t.isPlayer ? 1 : vol(pos)) * 0.5, t.spec.cal); return; }
-      if (sp === 'gatling') { FX.muzzle(pos, dir, 0.3); if (Math.random() < 0.5) A.mg(t.isPlayer ? 1 : vol(pos)); return; }
+      if (sp === 'gatling') { t.gatShow = B.time; FX.muzzle(pos, dir, 0.3); A.gatling(t.isPlayer ? 1 : vol(pos), t.spin, t.nid); return; }
       const big = !!t.spec.crusher || t.spec.foe === 'fort' || t.spec.foe === 'train' || t.spec.foe === 'dora' || !!TK.HE.table[t.id] && t.spec.cal >= 150;
       if (t.spec.emg) {
         // 弾はすぐ着くので、当たる所まで光の筋を引く
@@ -149,6 +149,7 @@ TK.game = (function () {
     B.on.special = (t, what) => { if (t.isPlayer) say(what === 'hot' ? '過熱！冷めるまで撃てない' : '弾倉を交換中', 'bounce'); };
     // ドリルの体当たり: 火花と衝突音。自分がぶつけた・ぶつけられたときは数字も出す
     B.on.drill = (t, o, r) => {
+      t.drillShow = B.time;                   // 刃を速く回す間（削りは0.5秒ごと。通信のゲストにも届く知らせで覚える）
       FX.impact(r.at, 'pen'); for (let i = 0; i < 3; i++) FX.impact(r.at, 'armor');
       const v = t.isPlayer || o.isPlayer ? 1 : vol(r.at); A.clang(v); A.thud(v);
       if (t.isPlayer) { say((r.fresh ? 'ドリル激突！ ' : 'ドリル ') + o.spec.name + ' −' + r.dmg, 'pen'); shake = Math.max(shake, r.fresh ? 0.5 : 0.15); }
@@ -229,7 +230,8 @@ TK.game = (function () {
           killedBy = from === t ? '自分の爆風で' : (n ? n + '（' + from.spec.name + '）' : from.spec.name) + (note.length ? '［' + note.join('・') + '］' : '') + ' に';
         }
       }
-      FX.explode(t.pos.clone()); A.boom(t.isPlayer ? 1 : vol(t.pos));
+      FX.destroy(t.pos.clone()); A.boom(t.isPlayer ? 1 : vol(t.pos));
+      if (FX.fancy()) shake = Math.max(shake, 0.8 * Math.max(0, 1 - camera.position.distanceTo(t.pos) / 90));
       if (t.isPlayer) TK.juice.died();
       else if (from.isPlayer && t.team !== from.team) { if (TK.juice.kill(t.spec.name, B.time)) shake = Math.max(shake, 0.35); }
       else if (B.player && from.team === B.player.team && t.team !== B.player.team && t.myHit && B.time - t.myHit < 15) TK.juice.assist(t.spec.name);
@@ -497,6 +499,7 @@ TK.game = (function () {
   }
   function result() {
     profileEnd();
+    $('pauseBox').hidden = true; $('volBox').hidden = true;      // 通信では一時停止中に決着することがある
     const win = B.state === 'win';
     const held = B.mission && B.mission.kind === 'hold';
     $('resTitle').textContent = held ? (win ? '防衛成功　全' + B.mission.wave + '波を守り切った' : '防衛失敗　第' + B.mission.wave + '波') : win ? '勝利' : '敗北';
@@ -841,7 +844,10 @@ TK.game = (function () {
         if (emitDust && !t.dead && Math.random() < 0.7) FX.smoke(t.pos.clone().setY(t.pos.y + 1.5));
       } else if (!t.dead) {
         if (v.tread) roll(v, t);                      // 近くの車両だけ履帯を回す
-        if (v.wheels) {                               // 大きな車輪は進んだぶん回る（下がると逆）
+        if (v.wheels && t.spec.spin.axis === 'z') {   // ドリルの刃はいつも回る。走ると速く、相手を削っている間はもっと速く
+          const busy = TK.combat.time - (t.drillShow === undefined ? -9 : t.drillShow) < 0.7;
+          for (const w of v.wheels) w.rotation.z += dt * (busy ? 22 : 5 + Math.min(9, Math.abs(t.v) * 0.8));
+        } else if (v.wheels) {                        // 大きな車輪は進んだぶん回る（下がると逆）
           const last = v.last || (v.last = t.pos.clone()), d = (t.pos.x - last.x) * Math.sin(t.heading) + (t.pos.z - last.z) * Math.cos(t.heading);
           for (const w of v.wheels) w.rotation.x += Math.max(-1, Math.min(1, d / t.spec.spin.r));
           last.copy(t.pos);
@@ -849,6 +855,10 @@ TK.game = (function () {
         TK.models.lay(v, t.ty, t.pitch, TK.models.fixedHouse(t.id));
         if (v.subs && t.subs) t.subs.forEach((m, i) => { v.subs[i].turret.rotation.y = m.ty; v.subs[i].gun.rotation.x = -(m.pitch || 0); });
         v.barrel.position.z = -t.recoil * t.recoil * 0.45;
+        if (t.spec.sp === 'gatling') {      // 撃っている間は束ねた砲身が回る（速すぎると止まって見えるので、毎秒3回転まで）
+          v.rs = (v.rs || 0) + ((B.time - (t.gatShow === undefined ? -9 : t.gatShow) < 0.35 ? 20 : 0) - (v.rs || 0)) * Math.min(1, dt * 4);
+          v.barrel.rotation.z += v.rs * dt;
+        }
         if (emitDust && Math.abs(t.v) > 2 && camera.position.distanceTo(t.pos) < 120) {
           const back = new V3((Math.random() - 0.5) * t.spec.W, 0.3, -t.spec.L / 2 * Math.sign(t.v)).applyQuaternion(t.quat).add(t.pos);
           FX.dust(back, W.stage.high);
@@ -1204,6 +1214,7 @@ TK.game = (function () {
       // 言語を変えると読み直すので、戦いの最中と通信の部屋では出さない
       $('langBlock').hidden = running || !!(TK.netUI && TK.netUI.inRoom());
       $('spdBtn').textContent = speedOn ? '速度表示 ON' : '速度表示 OFF';
+      $('boomBtn').textContent = FX.fancy() ? '撃破の演出: 派手' : '撃破の演出: 以前';
       $('volBox').hidden = !open;
     },
     speed() {
@@ -1211,6 +1222,10 @@ TK.game = (function () {
       try { localStorage.setItem('tk-speed', speedOn ? '1' : '0'); } catch (e) {}
       $('spdBtn').textContent = speedOn ? '速度表示 ON' : '速度表示 OFF';
       if (B.player) speedHud(B.player);
+    },
+    boomFx() {
+      FX.setFancy(!FX.fancy());
+      $('boomBtn').textContent = FX.fancy() ? '撃破の演出: 派手' : '撃破の演出: 以前';
     },
     sound() {
       const label = A.toggle() ? '音 ON' : '音 OFF';

@@ -8,8 +8,9 @@ TK.sandboxUI = (function () {
   let set = null;
 
   const stages = () => Object.entries(TK.STAGES).filter(([, v]) => !v.hidden).map(([k, v]) => [k, v.name]);
-  // 車庫の車種と、勲章で交換する車両の全部（ここでは持っていなくても使える）
-  const owned = () => Array.from(new Set(K.state().garage.map(g => g.id).concat(TK.siege.medalShop().map(t => t.id), 'yatagarasu')));      // 八咫烏は自分が乗る専用
+  // 車庫の車種と、勲章で交換する車両と、クリア報酬の車両の全部（ここでは持っていなくても使える）
+  const REWARD_IDS = ['railgun', 'laser', 'plasma', 'drill', 'gatling', 'musashi', 'ratte_p', 'oi', 'oi_k', 'yatagarasu'];      // 八咫烏は自分が乗る専用
+  const owned = () => Array.from(new Set(K.state().garage.map(g => g.id).concat(TK.siege.medalShop().map(t => t.id), REWARD_IDS)));
   let kind = 'all', nat = 'all';                       // 一覧の絞り込み（兵種と国）
   const total = m => Object.values(m).reduce((n, v) => n + v, 0);
   const list = m => [].concat(...Object.entries(m).map(([id, n]) => Array(n).fill(id)));

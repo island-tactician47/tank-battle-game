@@ -20,7 +20,9 @@ TK.special = (function () {
   const DRILL = { arc: 40, hit: 24, perMs: 5, grind: 9, every: 0.5, fresh: 1.2, min: 3 };
   //  ガトリング: 押し続けると spin 秒で回り切り、撃つ間隔が slow から fast 秒まで縮む。drum 発で弾倉の交換に swap 秒
   //   弾かれた弾は chip の割合でだけ1削る。当たった相手は supp 秒のあいだ装填が supK 倍に遅くなる（制圧）
-  const GATLING = { slow: 0.25, fast: 0.07, spin: 1.0, drum: 300, swap: 7, chip: 0.8, supp: 1.5, supK: 0.6, spread: 0.005 };
+  const GATLING = { slow: 0.25, fast: 0.07, spin: 1.0, drum: 300, swap: 7, chip: 0.8, supp: 1.5, supK: 0.6, spread: 0.005,
+    // 回り切った連射は、現代の主力戦車が撃ち続けるのの atK 倍の速さで倒せる威力にする。ref は現代の主力7両の平均（威力÷装填が同じになる装填）
+    atK: 1.62, ref: { pen: 636, dmg: 48.3, reload: 4.05, cal: 120 } };
   const BORE = { house: 1, shack: 1, wall: 1, rubble: 1, hedge: 1, stonewall: 1, cover: 1 };      // ドリルで突き破れる物（見た目を消せるものだけ）
 
   const base = t => TK.byId[t.id];
@@ -110,12 +112,13 @@ TK.special = (function () {
     if (t.drum === undefined) t.drum = GATLING.drum;
     t.gatAt = B.time; A.unsafe(t);
     const m = aimDir(t, A, GATLING.spread), S = base(t);
+    const k = t.spec.reload / S.reload * reloadK(t, A), iv = lerp(GATLING.slow, GATLING.fast, t.spin || 0) * k;      // iv: 次の弾までの秒
     B.shells.push({ pos: m.pos.clone(), vel: m.dir.clone().multiplyScalar(t.spec.shell), from: t, life: 3,
-      sec: Object.assign({}, t.spec, { dmg: S.rapid.dmg * t.spec.dmg / S.dmg }), chip: GATLING.chip, supp: GATLING.supp });
+      sec: Object.assign({}, t.spec, { dmg: S.rapid.dmg * t.spec.dmg / S.dmg }), chip: GATLING.chip, supp: GATLING.supp, hot: (t.spin || 0) >= 0.99, ival: Math.ceil(iv * 60 - 1e-6) / 60 / k, power: t.spec.dmg / S.dmg });      // 戦いは 1/60 秒刻み
     A.emit('fire', t, m.pos, m.dir);
     t.recoil = 0.15;
     if (--t.drum <= 0) { t.drum = GATLING.drum; t.spin = 0; t.reload = t.reloadMax = GATLING.swap * t.spec.reload / S.reload * reloadK(t, A); if (t.isPlayer) A.emit('special', t, 'swap'); }
-    else t.reload = t.reloadMax = lerp(GATLING.slow, GATLING.fast, t.spin || 0) * t.spec.reload / S.reload * reloadK(t, A);
+    else t.reload = t.reloadMax = iv;
     return true;
   }
 

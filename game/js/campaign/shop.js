@@ -107,10 +107,11 @@ TK.SHOP = (function () {
     return fromMedal[id] === undefined ? -1 : fromMedal[id];
   }
   // 車庫の車両を tier の段に分ける（車庫・編成の画面）。[[段の名前, [車両]]]。tier の無い車両は最後の「特別」
+  const shelfTier = id => id === 'yatagarasu' ? -1 : tierOf(id);      // 一覧では八咫烏は「特別」の段（敵の強さ合わせには現代の tier を使う）
   function byTier(garage) {
     const sorted = garage.slice().sort((a, b) => power(TK.byId[a.id]) - power(TK.byId[b.id]));
-    return ROMAN.map((label, r) => [label, sorted.filter(g => tierOf(g.id) === r)]).concat([['特別', sorted.filter(g => tierOf(g.id) < 0)]]).filter(x => x[1].length);
+    return ROMAN.map((label, r) => [label, sorted.filter(g => shelfTier(g.id) === r)]).concat([['特別', sorted.filter(g => shelfTier(g.id) < 0)]]).filter(x => x[1].length);
   }
 
-  return { TABS, ROMAN, cards, ids, card, tier, power, TO_MEDAL, sellPay, KINDS, kindOf, natOf, medalTiers, tierOf, byTier };
+  return { TABS, ROMAN, cards, ids, card, tier, power, TO_MEDAL, sellPay, KINDS, kindOf, natOf, medalTiers, tierOf, shelfTier, byTier };
 })();

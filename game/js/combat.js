@@ -879,7 +879,9 @@ TK.combat = (function () {
     const pl = t.spec.plates[hit.part][hit.face];
     const cos = Math.abs(hit.dir.dot(plateNormal(hit.face, hit.sign, pl.slope)));
     const he = !t.spec.weak && !shell.sec && heOf(from);      // ドーラは元の規則のまま（跳ねる・下限なし）
-    const r = outcome(s, t.spec, hit.part, hit.face, cos, rand(), he);
+    // ガトリングの回り切った連射: 同じ面に現代の主力戦車の砲が当たった時の結果を使い、撃つ間隔の分だけに割る（下の dmg の所）
+    const G = shell.hot && !t.spec.fly && !t.spec.weak ? TK.special.GATLING : null;
+    const r = outcome(G ? Object.assign({}, s, { pen: G.ref.pen * shell.power, dmg: G.ref.dmg * shell.power, cal: G.ref.cal }) : s, t.spec, hit.part, hit.face, cos, rand(), he);
     // ドーラは、遠くからでは抜けず、弾かれた弾の削りもない
     if (t.spec.weak && (r.kind === 'bounce' || TK.dora.far(from, t))) { emit('impact', point, 'bounce', from); emit('hit', t, from, { kind: 'bounce', dmg: 0, face: hit.face, part: hit.part, armor: Math.round(r.armor), deg: Math.round(r.deg), point: point.clone(), way: shell.vel.clone().normalize(), cal: s.cal }); return; }
     let kind = r.kind;
@@ -898,8 +900,10 @@ TK.combat = (function () {
     if (weak) dmg *= OLD.bounce;
     const fast = !!(shell.sec && s.rapid) && !shell.chip;      // 連射の弾（ガトリングは削り方が別）。弾かれたら0、抜けた時の下限は1
     if (fast && s.rapid.thin && kind === 'pen' && !t.spec.fly && s.pen >= r.armor * 2) dmg *= s.rapid.thin;      // 貫徹に余裕がある薄い装甲には、威力が増す
+    const raw = dmg;
     dmg = fast ? kind === 'bounce' ? 0 : Math.max(kind === 'pen' && !t.riding ? 1 : 0, Math.floor(dmg + rand())) : (B.strict || s.mgOnly || shell.sec && s.rapid) && kind === 'bounce' ? 1 : Math.max(weak ? 1 : 2, Math.round(dmg));      // 下限は2。連射は1発が小さいので、端数は確率で切り上げる（威力の改造が消えないように）
-    if (shell.chip && kind === 'bounce' && rand() > shell.chip) dmg = 0;      // ガトリングの弾かれた弾は、ときどきだけ削る
+    if (G) dmg = Math.floor(raw * G.atK * shell.ival / G.ref.reload + rand());      // 端数は確率で切り上げる
+    else if (shell.chip && kind === 'bounce' && rand() > shell.chip) dmg = 0;      // ガトリングの弾かれた弾は、ときどきだけ削る
     // 戦車砲が当たれば、ヘリは一撃（速い型の機体は、防御の改造で耐える回数が増える）
     if (t.spec.fly && !shell.sec && s.cal >= 57) { kind = 'pen'; const n = TK.heli.full(t) ? (t.spec.heliTough || 0) + (TK.byId[t.id].heliBase || 0) : 0; dmg = n ? Math.ceil(t.spec.hp / (n + 1)) : t.hp; }
     if (t.spec.fly && isAA(from)) dmg = Math.round(dmg * aaBonus(from));      // 対空の車両と対空砲は、ヘリに特攻

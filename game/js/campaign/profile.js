@@ -81,10 +81,10 @@ TK.profile = (function () {
     const o = state(), st = TK.campaign.state();
     const items = [['階級', TK.campaign.rank().name], ['出撃', o.sorties + ' 回'], ['勝利', o.wins + ' 回'], ['累積撃破', both(o.kills + ' 両', o.own)],
       ['1戦の最多撃破（自分）', o.best + ' 両'], ['戦った時間', Math.floor(o.time / 3600) + '時間' + Math.floor(o.time / 60) % 60 + '分'], ['クリアした面', st.cleared + ' / ' + TK.CAMPAIGN.STAGES.length]];
-    const tanks = Object.entries(o.tanks).sort((a, b) => b[1].n - a[1].n || b[1].k - a[1].k).slice(0, 5);
+    const tanks = Object.entries(o.tanks).sort((a, b) => b[1].n - a[1].n || b[1].o - a[1].o).slice(0, 5);
     return '<div class="pfSum">' + items.map(([k, v]) => '<div><small>' + k + '</small><b>' + esc(v) + '</b></div>').join('') + '</div>' +
       '<h4>モードごと</h4>' + table(['モード', '出撃', '勝利', '撃破'], Object.entries(MODES).map(([k, l]) => [l, o.modes[k].n, o.modes[k].w, both(o.modes[k].k, o.modes[k].o)])) +
-      (tanks.length ? '<h4>よく乗る戦車</h4>' + table(['車両', '出撃', '撃破'], tanks.map(([id, x]) => [esc(tname(id)), x.n, both(x.k, x.o)])) : '') +
+      (tanks.length ? '<h4>よく乗る戦車</h4>' + table(['車両', '出撃', '自分の撃破'], tanks.map(([id, x]) => [esc(tname(id)), x.n, x.o + ' 両'])) : '') +
       '<p class="pfNote">車両ごと・時間などの数は、この版から数えています。撃破は隊の合計で、（）内は自分で撃破した数です。出撃・勝利・撃破には、それまでのキャンペーンの記録と史実モードの出撃・勝利も含みます（その頃のキャンペーンの自分の撃破数は分かりません）。前の版で記録した戦いの撃破は、自分の分だけです。</p>';
   }
   return { MODES, state, start, end, dump, restore, view };

@@ -138,7 +138,7 @@ TK.controls = (function () {
       if (typing(e)) return;
       const k = e.key.toLowerCase();
       keys[k] = true;
-      if (k === 'escape' && !locked() && hooks.canLock()) hooks.onLockLost();   // 固定できていないときも Esc で一時停止
+      if (k === 'escape' && !locked()) hooks.onLockLost();   // 固定できていないときも Esc で一時停止
       if (k === ' ') { if (!e.repeat) state.tap = true; state.fire = true; e.preventDefault(); TK.audio.unlock(); }
       if ((k === 'shift' || k === 'r') && !e.repeat) { state.scope = !state.scope; scopeEl.classList.toggle('on', state.scope); }
       if (k === 'q' && !e.repeat && !document.getElementById('ammo').hidden) state.he = !state.he;

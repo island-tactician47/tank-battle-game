@@ -53,7 +53,7 @@ TK.zukan = (function () {
   const how = id => TK.SHOP.card(id) ? '資金の店で買うか、撃破する' : price(id) !== undefined ? '勲章ショップで交換するか、撃破する'
     : TK.special.HOW[id] ? TK.special.HOW[id] : id === 'railgun' ? '史実モードの前半を全部クリアする' : id === 'oi' || id === 'oi_k' ? 'キャンペーンを全部クリアする' : id === 'musashi' ? '迎撃戦の達人ゲージ400で勝つ' : id === 'ratte_p' ? '史実モードの後半（続編）を全部クリアする' : '戦いで撃破する';
   function detail(id) {
-    const t = TK.byId[id], SH = TK.SHOP, tier = SH.tierOf(id), rank = tier < 0 ? '' : '・tier ' + SH.ROMAN[tier];
+    const t = TK.byId[id], SH = TK.SHOP, tier = SH.shelfTier(id), rank = tier < 0 ? '' : '・tier ' + SH.ROMAN[tier];
     const nation = TK.NATIONS[t.nation] || 'その他';
     if (!open(id)) return '<div class="sSide zk"><b>？？？</b><small>' + nation + rank + '</small><small>見る方法: ' + how(id) + '</small></div>';
     const r = all()[id], img = TK.SHOPIMG && TK.SHOPIMG[id] ? '<img class="big" alt="" src="' + TK.SHOPIMG[id] + '">' : '';
@@ -74,7 +74,7 @@ TK.zukan = (function () {
     const list = every.filter(id => nat === 'all' || natOf(id) === nat);
     if (!list.includes(sel)) sel = list.find(open) || list[0];
     const count = l => l.filter(open).length + ' / ' + l.length;
-    const cards = U.shelf(list.map(id => ({ ids: [id], tier: SH.tierOf(id) })), {
+    const cards = U.shelf(list.map(id => ({ ids: [id], tier: SH.shelfTier(id) })), {
       sel, nation: nat === 'all', rest: 'そのほか', hide: id => !open(id), dim: () => false,
       order: id => (TK.byId[id].year || 0) * 1e5 + TK.byId[id].dmg, tag: (c, id) => TK.ERAS[TK.byId[id].era] || '',
       foot: id => open(id) ? (all()[id][1] ? '撃破 ' + all()[id][1] + '両' : all()[id][0] ? '手に入れた' : '戦った敵') : '未発見'
