@@ -91,8 +91,8 @@ TK.heli = (function () {
     } else if (s.mode === 'hover') {
       speed = 0;
       if (s.t > 6 || dist < NEAR || dist > HOVER + 45) { s.mode = 'out'; s.t = 0; s.side = rand() < 0.5 ? -1 : 1; }
-    } else {                                            // 離脱: 横へ切り返して、上がりながら距離を取る
-      want = to + Math.PI - s.side * 0.5; up = 6;
+    } else {                                            // 離脱: 横へ切り返して距離を取る（弱い型は上がりながら）
+      want = to + Math.PI - s.side * 0.5; up = same ? 0 : 6;      // 速い型は人の機体と同じで、上昇しない
       if (dist > FAR || s.t > 9) { s.mode = 'in'; s.t = 0; s.hover = rand() < 0.35; }
     }
     if (Math.abs(t.pos.x) > sideLimit(H) - 25 || Math.abs(t.pos.z) > H - 25) if (s.mode === 'out') want = Math.atan2(-t.pos.x, -t.pos.z);      // 端では内側へ回る
@@ -112,7 +112,7 @@ TK.heli = (function () {
     const d = t.pos.distanceTo(o.pos);
     s.mg -= dt; s.rk -= dt;
     const off = Math.abs(wrap(to - t.heading));      // 機関砲は前寄りの範囲、ロケット弾は機首を向けた時だけ
-    if (s.mg <= 0 && d < 140 && off < 1.9) {
+    if (s.mg <= 0 && d < 140 && off < 1.9 && !(same && s.rkN)) {      // 速い型は人と同じで、ロケット弾の斉射中は機関銃を撃たない
       const m = shot(t, o, B, rand, 220, true, (same ? H1.spread : 0.035) * sk.aim, same ? H1.mg : MG);
       emit('subFire', t, m.pos, m.dir);
       if (same) s.mg = H1.every; else if (++s.mgN >= 12) { s.mgN = 0; s.mg = 2.5 + rand() * 1.5; } else s.mg = 0.1;
