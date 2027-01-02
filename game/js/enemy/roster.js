@@ -121,6 +121,14 @@ TK.FOE_ROSTER = (function () {
     list.push({ id, foe: 'wheeled', runGun: !!RUN_GUN[id], arc: arc || undefined, fixHp: WHEEL_HP[era], nation, era, year, name, L, W, H, kmh, gunL, trav: 30, m: { n, wr, rr: 0, tt: 'round', ts: [L * 0.34, W * 0.66, H * 0.3], tz: -L * 0.06, color },
       spec: { ton, gun: { name: cal + 'mm 砲', cal, pen, v0, rof }, move: { off: Math.round(kmh * 0.7), hp: Math.round(ton * 22), trav: 30 }, armor: { hull: armor(), turret: armor() }, est: ['armor'].concat(arc ? ['arc'] : []) } });
   }
+  // Mk.I 戦車（第一次大戦の雄型）。キャンペーンの最初の2面の敵で、クリアすると勲章で交換できる。
+  //  左右の張り出しの57mm砲を交互に撃つ（twin は砲の左右の離れ）。性能は史実の概数（時速6km・装甲6〜12mm）
+  {
+    const armor = () => ({ front: [12, 0], side: [10, 0], rear: [6, 0], top: [6, 90] });
+    list.push({ id: 'mk1', foe: 'ww1', stock: true, noBlow: true, fixHp: 60, fixDmg: 25, fixReload: 8, arc: [15, 15], twin: 1.9, nation: 'uk', era: 'ww2', year: 1916, name: 'Mk.I 戦車（1916年）', L: 9.9, W: 4.2, H: 2.45, kmh: 6, gunL: 2.3, trav: 12,
+      m: { n: 4, wr: 0.2, rr: 0, tt: 'casemate', ts: [2.0, 1.4, 0.7], tz: 0.6, color: 0x6b6446 },
+      spec: { ton: 28, gun: { name: '57mm 6ポンド砲（左右2門）', cal: 57, pen: 35, v0: 550, rof: 12 }, move: { off: 6, hp: 105, trav: 12 }, armor: { hull: armor(), turret: armor() }, est: [] }, });
+  }
   // 28面の列車砲ドーラ（第二次大戦の兵器だが、冷戦のボスとして出すゲームの作り物）・護衛の対空砲。数値はゲームのための置き方
   //    id, 名前, 全長, 幅, 高さ, 口径, 貫徹, 砲身m, 前面, 側面, 背面, 耐久, 威力, 装填s, 砲塔 度/秒, 追加の諸元
   const SIEGE_GUN = [

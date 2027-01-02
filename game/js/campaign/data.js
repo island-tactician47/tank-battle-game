@@ -155,6 +155,10 @@ TK.CAMPAIGN = (function () {
     tip: 'ラーテは28cm連装砲と副砲3基。建物より大きく、残骸や塀は踏み潰して進む。正面を避けて動き回り、側面と後ろを撃ち続けろ。自走砲やロケットは効きが弱い' });
   // 「空からの襲撃」を42面、「要塞攻略」を43面に入れ替える。基本報酬は面の番号のまま
   { const fort = STAGES[41], heli = STAGES[42]; [fort.reward, heli.reward] = [heli.reward, fort.reward]; STAGES[41] = heli; STAGES[42] = fort; }
+  // 最初の2面の敵は第一次大戦の Mk.I（2面はチハが率いる）。ほかの面の顔ぶれは変えない
+  STAGES[0].foes = ['mk1', 'mk1'];
+  STAGES[0].tip = 'Mk.I は第一次大戦の戦車。とても遅く、装甲も薄い。砲は左右の張り出しにあって、正面寄りにしか撃てない';
+  STAGES[1].foes = ['chiha', 'mk1', 'mk1'];
   const KILL_PAY = i => Math.round(STAGES[i].reward * (STAGES[i].half ? 0.015 : 0.03) / 5) * 5;   // 敵が多い面は1両の報酬を半分   // 1両撃破の報酬（その面の基本報酬の3%）
   const LOSE_PAY = 0.25;                       // 負けても基本報酬の25%と撃破の報酬は出る
 

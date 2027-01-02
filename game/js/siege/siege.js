@@ -71,8 +71,8 @@ TK.siege = (function () {
   // 1波の敵は少しずつ出る（batch 両ずつ every 秒ごと。全部倒せばすぐ次）。lo・hi は車両の強さの範囲がゲージで上がる幅
 
   // ---- 限定車両: 敵専用の装輪戦車と自走砲。勲章と交換する（資金では買えない・売れない）
-  const COST = { wheeled: { ww2: 30, cold: 45, modern: 60 }, heli: { cold: 80, modern: 120 } };      // ヘリは味方の AI も乗れる（自動の穴埋めでは選ばない）      // 自走砲の勲章は戦力の順（stock.js の price）
-  const limited = () => TK.FOE_TANKS.filter(t => t.foe === 'wheeled' || t.foe === 'spg' || t.foe === 'heli');
+  const COST = { ww1: { ww2: 20 }, wheeled: { ww2: 30, cold: 45, modern: 60 }, heli: { cold: 80, modern: 120 } };      // ヘリは味方の AI も乗れる（自動の穴埋めでは選ばない）      // 自走砲の勲章は戦力の順（stock.js の price）
+  const limited = () => TK.FOE_TANKS.filter(t => t.foe === 'ww1' || t.foe === 'wheeled' || t.foe === 'spg' || t.foe === 'heli');
   const price = id => { const t = TK.byId[id]; return t && id === 'a129' ? COST.heli.cold : t && COST[t.foe] ? COST[t.foe][t.era] : TK.stock ? TK.stock.price(id) : undefined; };
   // 勲章ショップに並ぶもの全部: 前からの限定車両と、在庫から入れた車両
   const medalShop = () => limited().concat(TK.stock ? TK.stock.medalList() : []);

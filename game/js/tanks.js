@@ -614,7 +614,7 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
     if (t.foe === 'boss') t.hp = t.fixHp;
     if (t.fixRange) t.range = t.fixRange;
     if (t.fixTrav) t.trav = t.fixTrav;
-    if (t.fixHp && (t.hist || t.proto || t.kai)) t.hp = t.fixHp;    // 史実モードだけの軽い車両と砲・報酬の車両・現代化改修版
+    if (t.fixHp && (t.hist || t.proto || t.kai || t.foe === 'ww1')) t.hp = t.fixHp;    // 史実モードだけの軽い車両と砲・報酬の車両・現代化改修版
     if (t.fixDmg) t.dmg = t.fixDmg;
     if (t.fixReload) t.reload = t.fixReload;
     if (t.fixed && t.hist) { t.speed = t.speedRoad = t.accel = t.turn = 0; t.range = 300; }
