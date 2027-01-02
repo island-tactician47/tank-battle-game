@@ -16,7 +16,7 @@ TK.special = (function () {
   const LASER = { every: 0.1, heat: 25, cool: 10, hotCool: 20, rest: 85, back: 40, range: 450 };
   //  プラズマ砲: 押している間に full 秒で最大まで溜まり、離すと撃つ。溜めなし lo から最大 hi まで、溜めた割合でなめらかに上がる
   //   r: 爆発の半径(m)、blast: 爆発の中心の威力（直撃の威力に対する割合。直撃した相手には入れない）
-  const PLASMA = { hold: 3.5, full: 3.6, gap: 0.2, lo: { pen: 300, dmg: 28, r: 2.5 }, hi: { pen: 1100, dmg: 180, r: 8 }, blast: 0.5 };
+  const PLASMA = { hold: 3, crit: 0.5, full: 3.6, gap: 0.1, lo: { pen: 300, dmg: 28, r: 2.5 }, hi: { pen: 1100, dmg: 180, r: 8 }, blast: 0.5 };
   //  ドリル: 前（左右 arc 度）にいる相手にぶつかると削る。勢いよくぶつかった1回目は hit + perMs×速さ(m/秒)、
   //   押し当てている間は every 秒ごとに grind。装甲に関係なく効く。ドリルで倒した相手は残骸を残さない
   const DRILL = { arc: 40, hit: 24, perMs: 5, grind: 9, every: 0.5, fresh: 1.2, min: 3 };
@@ -44,7 +44,7 @@ TK.special = (function () {
   // 砲の付け根（fire と同じ所。砲身が建物にめり込んでいても、そこから先を見る）
   const gunBase = t => new V3(0, t.p.deck + t.p.gunY, t.p.tz).applyQuaternion(t.quat).add(t.pos);
   function aimDir(t, A, spread) {
-    const m = A.muzzlePoint(t), sp = spread * (human(t) || TK.combat.versus ? 0.4 : 1);      // 8対8は人も AI も同じ
+    const m = A.muzzlePoint(t), sp = spread * (human(t) || TK.combat.versus || TK.combat.fair && t.team === 0 ? 0.4 : 1);      // 8対8と、迎撃戦の味方は人と同じ
     m.dir.x += (A.rand() - 0.5) * sp; m.dir.y += (A.rand() - 0.5) * sp; m.dir.z += (A.rand() - 0.5) * sp;
     m.dir.normalize();
     return m;
@@ -145,9 +145,9 @@ TK.special = (function () {
       else if (t.ai) t.charge = Math.min(1, (t.charge || 0) + dt / PLASMA.full);      // AI は装填が済めば溜め始め、決めた分で撃つ
       else if (B.time - (t.holdAt === undefined ? -9 : t.holdAt) < PLASMA.gap) t.charge = Math.min(1, (t.charge || 0) + dt / PLASMA.full);
       else if (t.charge > 0) plasmaShot(t, A);                                         // 離したら撃つ
-      // 最大まで溜めたまま hold 秒たつと自爆する。AI はその前に撃つ
+      // 最大まで溜めたまま hold 秒たつと自爆する（威力は 100% のまま増えない）。AI はその前に撃つ
       // 離した直後の猶予（gap）の間は臨界を進めない（ぎりぎりで離しても撃てるように）
-      t.boil = t.reload <= 0 && (t.charge || 0) >= 1 ? (t.boil || 0) + (t.ai || B.time - (t.holdAt === undefined ? -9 : t.holdAt) < 0.05 ? dt : 0) : 0;
+      t.boil = t.reload <= 0 && (t.charge || 0) >= 1 ? (t.boil || 0) + (t.ai || B.time - (t.holdAt === undefined ? -9 : t.holdAt) < 0.08 ? dt : 0) : 0;
       if (t.ai && t.boil >= PLASMA.hold - 1) plasmaShot(t, A);
       else if (t.boil >= PLASMA.hold) { t.boil = 0; t.charge = 0; A.meltdown(t, PLASMA.hi); return; }
       t.spv = Math.round((t.charge || 0) * 100 + (t.boil || 0) / PLASMA.hold * 100);      // 100 を超えた分が臨界の進み
@@ -210,7 +210,12 @@ TK.special = (function () {
   function hud(t) {
     const k = t.spec.sp, v = t.spv || 0;
     if (k === 'laser') return v >= 1000 ? { text: '緊急冷却中 ' + (v - 1000) + '%', on: false } : { text: '熱 ' + v + '%', on: v < 50, danger: v >= 70, hot: true };
-    if (k === 'plasma') return v > 100 ? { text: '臨界！ 自爆まで ' + ((200 - v) / 100 * PLASMA.hold).toFixed(1) + '秒', on: false, danger: true } : { text: 'チャージ ' + v + '%', on: v >= 100 };
+    if (k === 'plasma') {      // v は 0〜100 が溜め、100〜200 が自爆までの進み
+      if (v < 100) return { text: 'チャージ ' + v + '%', on: false };
+      const f = (v - 100) / 100 / PLASMA.crit;      // 臨界の前は、数字だけ 120% まで上がって黄色から赤へ
+      return f < 1 ? { text: 'チャージ ' + Math.round(100 + f * 20) + '%', color: 'hsl(' + Math.round(55 * (1 - f)) + ',100%,60%)' }
+        : { text: '臨界！ 自爆まで ' + ((200 - v) / 100 * PLASMA.hold).toFixed(1) + '秒', on: false, danger: true };
+    }
     if (k === 'gatling') return { text: '弾倉 ' + v + '/' + GATLING.drum, on: t.reload <= 0 };
     return null;
   }

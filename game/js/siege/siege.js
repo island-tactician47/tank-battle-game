@@ -455,14 +455,14 @@ TK.siege = (function () {
   }
   const lineUp = () => [{ who: 'player', uid: K.state().player }].concat(K.team().map(c => ({ who: c, uid: c.tank })));
   // 固定の難易度: そのゲージ以上の戦いに一度勝つと、いつでも遊べる（達人ゲージは動かない）
-  const LEVELS = [100, 200, 300];
+  const LEVELS = [0, 100, 200, 300];      // 0 はいつでも選べる
   const STATIONS = ['takasaki', 'isesaki'];      // 実在の駅前の戦場（field/city_gunma.js）
   const won = () => K.state().siegeWon || 0;
   function battleOpt(forced) {
     settle();
     const st = K.state(), team = K.team(), me = K.tankOf(st.player), seed = Math.floor(Math.random() * 1e9) + 1;
     let s = seed % 2147483646 + 1; const rand = () => (s = s * 48271 % 2147483647) / 2147483647; rand(); rand();
-    const fixed = !!(forced && forced.level), level = fixed ? forced.level : st.gauge;
+    const fixed = !!forced && forced.level !== undefined, level = fixed ? forced.level : st.gauge;
     // 戦場は毎回でたらめ。駅前の戦場（高崎・伊勢崎）の出る確率は、ほかの戦場の半分
     const auto = () => { const list = STAGES.concat(STAGES, STATIONS); return list[Math.floor(rand() * list.length)]; };
     const stage = (forced && forced.stage) || auto();

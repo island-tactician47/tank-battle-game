@@ -1290,6 +1290,7 @@ TK.combat = (function () {
     rand = () => { s = (s * 48271) % 2147483647; return (s - 1) / 2147483646; };
     diff = DIFF[opt.difficulty] || DIFF.normal;
     B.endless = false; B.versus = false; B.reviveSec = 0; B.tanks = []; B.rivalTank = null; B.rivalNext = null; B.shells = []; B.arty = []; B.nextGiant = 0; B.train = null; B.dora = null; B.yamato = null; B.time = 0; B.wave = 0; B.kills = 0; B.mode = opt.mode; B.state = 'fight'; B.player = null; B.lead = null; B.reason = ''; B.lives = null; B.outOfLives = false; B.mission = null; B.strict = !!opt.history && !opt.history.chip; B.cleared = 0;
+    B.fair = opt.mission === 'siege';      // 迎撃戦は、味方の AI の兵器の補正を人と同じにする（敵は手加減のまま）
     B.heliAll = !!(opt.sandbox || opt.vs); B.sandbox = !!opt.sandbox; B.heliDuel = false; B.map = opt.map || null; if (TK.nav) TK.nav.clear(); B.flip = false;
     // 8対8の対戦（even）は、敵味方どちらにも補正を掛けない（調整の試合と同じ印を、この戦いの間だけ立てる）
     if (B.evenByMatch) { TK.evenMatch = B.evenByMatch = false; }

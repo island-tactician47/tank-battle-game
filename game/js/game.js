@@ -488,9 +488,10 @@ TK.game = (function () {
   const NO_TRACK = new Set(['bm13', 'bm21', 'mgtruck', 'zu23', 'at3in', 'm42at', 'pak40', 'm57', 'panjan', 'truck']);
   // プラズマ砲の臨界とレーザーの熱: 火花は見えている全員に、画面の紫・揺れ・警告音は自分だけに
   let meltBeep = 0;
+  const melt = spv => { const c = TK.special.PLASMA.crit; return Math.min(1, ((spv - 100) / 100 - c) / (1 - c)); };      // 臨界の進み（0 以下は、まだ静か）
   function meltdownView(B, p) {
     if (B.state !== 'fight' || paused) { meltOff(); return; }      // 決着した後は消す
-    for (const t of B.tanks) if (!t.dead && !t.hidden && !t.gone && !t.riding && t.spec.sp === 'plasma' && t.spv > 100) FX.meltdown(t.pos, Math.min(1, (t.spv - 100) / 100));
+    for (const t of B.tanks) if (!t.dead && !t.hidden && !t.gone && !t.riding && t.spec.sp === 'plasma' && melt(t.spv) > 0) FX.meltdown(t.pos, melt(t.spv));
     // レーザーの熱（50% から。緊急冷却中は、冷めるにつれて薄くなる）
     for (const t of B.tanks) {
       if (t.dead || t.hidden || t.gone || t.riding || t.spec.sp !== 'laser' || !t.spv) continue;
@@ -498,7 +499,7 @@ TK.game = (function () {
       if (cold || h > 0.5) FX.overheat(new V3(0, t.p.deck + t.p.gunY, t.p.tz + 2.5).applyQuaternion(t.quat).add(t.pos), cold ? h : (h - 0.5) * 2, cold);
     }
     const mine = !p.dead && !p.riding && p.spv > 0 ? p.spec.sp : null, cold = mine === 'laser' && p.spv >= 1000;
-    const k = mine === 'plasma' ? Math.min(1, (p.spv - 100) / 100) : mine === 'laser' ? cold ? (p.spv - 1000) / 100 : Math.min(1, (p.spv / 100 - 0.5) * 2) : 0;
+    const k = mine === 'plasma' ? melt(p.spv) : mine === 'laser' ? cold ? (p.spv - 1000) / 100 : Math.min(1, (p.spv / 100 - 0.5) * 2) : 0;
     if (!(k > 0)) { meltOff(); return; }
     const box = $('meltdown'), now = performance.now() / 1000;
     box.hidden = false; box.className = mine === 'laser' ? 'heat' : ''; box.style.setProperty('--k', k.toFixed(2));
@@ -981,7 +982,7 @@ TK.game = (function () {
     }
     // 報酬の近未来戦車: レーザーの熱・プラズマ砲の溜め・ガトリングの弾倉
     const spx = !guns && !p.dead && p.spec.sp && TK.special.hud(p);
-    if (spx) { gd.hidden = false; gd.innerHTML = '<i class="' + (spx.on ? 'on' : spx.danger ? spx.hot ? 'danger heat' : 'danger' : '') + '">' + spx.text + '</i>'; }
+    if (spx) { gd.hidden = false; gd.innerHTML = '<i class="' + (spx.on ? 'on' : spx.danger ? spx.hot ? 'danger heat' : 'danger' : '') + '"' + (spx.color ? ' style="color:' + spx.color + ';border-color:' + spx.color + '"' : '') + '>' + spx.text + '</i>'; }
     const cooling = !p.dead && !p.riding && p.spec.sp === 'laser' && (p.spv || 0) >= 1000;
     $('cooling').hidden = !cooling;
     if (cooling) $('coolPct').textContent = (p.spv - 1000) + '%';

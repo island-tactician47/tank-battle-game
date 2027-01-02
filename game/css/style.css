@@ -362,9 +362,8 @@ body.watching #status,body.watching #fire,body.watching #scope,body.watching #am
 #cooling[hidden] { display: none; }
 @keyframes coolBlink { to { border-color: #ffd2c0; } }
 
-#meltdown { position: fixed; inset: 0; z-index: 20; pointer-events: none; box-shadow: inset 0 0 calc(40px + var(--k, 0) * 220px) rgba(190, 60, 255, calc(0.35 + var(--k, 0) * 0.6)); animation: meltPulse 0.35s ease-in-out infinite alternate; }
+#meltdown { --c: 190, 60, 255; position: fixed; inset: 0; z-index: 20; pointer-events: none; background: radial-gradient(ellipse at center, transparent calc(70% - var(--k, 0) * 40%), rgba(var(--c), calc(0.4 + var(--k, 0) * 0.5)) 100%); animation: meltPulse 0.35s ease-in-out infinite alternate; will-change: opacity; }
+#meltdown.heat { --c: 255, 70, 20; }
+@keyframes meltPulse { from { opacity: 0.65; } to { opacity: 1; } }
 #meltdown[hidden] { display: none; }
-@keyframes meltPulse { to { background: rgba(170, 50, 255, 0.16); } }
-#meltdown.heat { box-shadow: inset 0 0 calc(30px + var(--k, 0) * 200px) rgba(255, 70, 20, calc(0.2 + var(--k, 0) * 0.6)); animation-name: heatPulse; }
-@keyframes heatPulse { to { background: rgba(255, 60, 20, 0.1); } }
 #guns i.danger.heat { background: rgba(150, 30, 0, 0.9); border-color: #ffb090; }

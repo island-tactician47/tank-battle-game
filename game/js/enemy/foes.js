@@ -89,8 +89,8 @@ TK.foes = (function () {
     t.reload = t.reloadMax = reload;
     t.recoil = 1;
     t.safeUntil = t.fresh = 0;                    // 撃ったら復活直後の保護は切れる
-    const base = { r: a.r, dmg: a.dmg * (t.squad && a.n && !TK.evenMatch && !B.versus && !B.sandbox ? 1.5 : 1), dur: flight(t, x, z), from: t, sx: m.x, sy: m.y, sz: m.z };
-    if (t.human || t.isPlayer || B.versus || B.sandbox) Object.assign(base, { r: a.hr, dmg: TK.ARTY_HIST.dmg(a), hist: { r: a.r, dmg: base.dmg } });   // 人の砲（8対8の4モードは AI の砲も）は史実の法則の威力。hist: 元の値
+    const base = { r: a.r, dmg: a.dmg * (t.squad && a.n && !TK.evenMatch && !B.versus && !B.sandbox && !(B.fair && t.team === 0) ? 1.5 : 1), dur: flight(t, x, z), from: t, sx: m.x, sy: m.y, sz: m.z };
+    if (t.human || t.isPlayer || B.versus || B.sandbox || B.fair && t.team === 0) Object.assign(base, { r: a.hr, dmg: TK.ARTY_HIST.dmg(a), hist: { r: a.r, dmg: base.dmg } });   // 人の砲（8対8の4モードは AI の砲も）は史実の法則の威力。hist: 元の値
     if (B.versus) base.dmg *= 0.5;      // 8対8は人の砲も AI の砲も半分
     if (!a.n) {
       const shot = Object.assign({ x, z, t: 0 }, base);
