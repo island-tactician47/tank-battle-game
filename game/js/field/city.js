@@ -165,17 +165,18 @@ TK.city = (function () {
       for (let i = 0; i < p.count; i++) { const x = p.getX(i) + cx, y = p.getY(i), z = p.getZ(i) + cz; p.setXYZ(i, x, height(x, z) + 0.03 + y, z); uv.setXY(i, x / 4 + y, z / 4 + y); }
       flats(walkMat, g);
     }
-    for (const r of data.roads) put(roadMat, strip(r, height, 0.025, 4, roadMat));
+    const up = data.lift || 0;
+    for (const r of data.roads) put(roadMat, strip(r, height, 0.025 + up, 4, roadMat));
     // 交差点は専用の模様: 中は線なし、手前の4方向に横断歩道
     const plate = (map, units) => new THREE.MeshStandardMaterial({ map, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: units, polygonOffsetUnits: units });
     const crossMat = G.grounded(plate(T.crossing(), -4)), zebraMat = G.grounded(plate(T.zebra(), -5)), CW = 3;
     for (const a of data.roads.filter(r => r.dir === 'z')) for (const b of data.roads.filter(r => r.dir === 'x')) {
       if (Math.abs(a.x - b.x) > b.hx || Math.abs(b.z - a.z) > a.hz) continue;
-      put(crossMat, strip({ dir: 'z', x: a.x, z: b.z, hx: a.hx, hz: b.hz }, height, 0.035, null, crossMat));
+      put(crossMat, strip({ dir: 'z', x: a.x, z: b.z, hx: a.hx, hz: b.hz }, height, 0.035 + up, null, crossMat));
       for (const s of [-1, 1]) {
         const z = b.z + s * (b.hz + CW / 2 + 0.4), x = a.x + s * (a.hx + CW / 2 + 0.4);
-        if (Math.abs(z - a.z) < a.hz) put(zebraMat, strip({ dir: 'z', x: a.x, z, hx: a.hx, hz: CW / 2 }, height, 0.045, null, zebraMat));
-        if (Math.abs(x - b.x) < b.hx) put(zebraMat, strip({ dir: 'x', x, z: b.z, hx: CW / 2, hz: b.hz }, height, 0.045, null, zebraMat));
+        if (Math.abs(z - a.z) < a.hz) put(zebraMat, strip({ dir: 'z', x: a.x, z, hx: a.hx, hz: CW / 2 }, height, 0.045 + up, null, zebraMat));
+        if (Math.abs(x - b.x) < b.hx) put(zebraMat, strip({ dir: 'x', x, z: b.z, hx: CW / 2, hz: b.hz }, height, 0.045 + up, null, zebraMat));
       }
     }
 

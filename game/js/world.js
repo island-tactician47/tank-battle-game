@@ -113,7 +113,27 @@ TK.world = (function () {
       if ((stage.bogs && height(x, z) < WATER + 0.2) || (stage.water && height(x, z) < level() + 0.4)) continue;
       if (free(x, z, 2) && !inClearing(x, z) && !pathAt(x, z) && !onRoad(x, z, 2) && !(stage.marsh && height(x, z) < WATER + 0.2)) trees.push({ x, z, k, type, down: 0 });
     }
-    for (const o of obstacles) o.y = height(o.x, o.z) - (o.kind === 'house' ? 1.0 : o.kind === 'shack' || o.kind === 'wall' ? 0.3 : 0.4);
+    // 駐機した機体: 胴の箱（layout の物）に、翼・尾・回転翼の柱の箱を足す。どれに当たっても同じ機体が傷む
+    for (const o of obstacles.slice()) if (CRAFT[o.kind]) {
+      o.craft = o; o.hp = CRAFT_HP; o.dead = false;
+      const nose = o.z < 0 ? 1 : -1;                                // 機首は中央へ向いている
+      for (const [dz, hx, hz, lo, hi] of CRAFT[o.kind]) obstacles.push({ kind: 'craft', x: o.x, z: o.z + dz * nose, hx, hz, h: hi - lo, lo, craft: o });
+    }
+    for (const o of obstacles) o.y = o.lo !== undefined ? height(o.craft.x, o.craft.z) + o.lo : height(o.x, o.z) - (o.kind === 'house' ? 1.0 : o.kind === 'shack' || o.kind === 'wall' ? 0.3 : 0.4);
+  }
+  //  [胴の中心からの前後, 半幅, 半長, 下, 上]（m。F-35 と CH-47 の形に合わせる）
+  const CRAFT = { jet: [[-1.5, 5.3, 2.0, 1.4, 2.4], [-6, 3.3, 1.4, 1.6, 4.4]], heli: [[-5.8, 1.7, 1.9, 3.3, 5.5], [5.6, 0.7, 1.2, 3.3, 4.6]] }, CRAFT_HP = 3;
+  // 駐機した機体への弾と爆風: point から r 以内の機体を power だけ傷め、撃破した機体（胴の箱）を返す
+  function craftHit(point, r, power) {
+    const near = new Set();
+    for (const o of obstacles) {
+      const c = o.craft; if (!c || c.dead) continue;
+      const dx = Math.max(0, Math.abs(point.x - o.x) - o.hx), dy = Math.max(0, o.y - point.y, point.y - o.y - o.h), dz = Math.max(0, Math.abs(point.z - o.z) - o.hz);
+      if (Math.hypot(dx, dy, dz) <= r) near.add(c);
+    }
+    const out = [];
+    for (const c of near) if ((c.hp -= power) <= 0) { c.dead = true; if (c.burn) c.burn(); out.push(c); }
+    return out;
   }
 
   const maker = () => stage.plan ? TK.sites[stage.plan] : stage.cityMap ? TK.cityMaps[stage.cityMap] : TK.city;
@@ -511,5 +531,5 @@ TK.world = (function () {
     trees = trees.filter(t => Math.abs(t.z - z) > w + 1);
   }
 
-  return { freeSpot, addCover, removeCover, breakIt, clearBand, get HALF() { return HALF; }, get WIDE() { return WIDE || HALF; }, setWide: v => { WIDE = v || 0; }, WATER, generate, build, height, surface, slow, onRoad, pathX, roadSpot, rayObstacles, rayGround, rayWorld, rayShell, rayTrees, pierce, pushOut, blocked, freeSpot, crush, get stage() { return stage; }, get obstacles() { return obstacles; } };
+  return { freeSpot, addCover, removeCover, breakIt, craftHit, clearBand, get HALF() { return HALF; }, get WIDE() { return WIDE || HALF; }, setWide: v => { WIDE = v || 0; }, WATER, generate, build, height, surface, slow, onRoad, pathX, roadSpot, rayObstacles, rayGround, rayWorld, rayShell, rayTrees, pierce, pushOut, blocked, freeSpot, crush, get stage() { return stage; }, get obstacles() { return obstacles; } };
 })();

@@ -239,7 +239,7 @@ TK.game = (function () {
         if (v.decor) for (const d of v.decor) d.visible = false;
         if (v.wreck) v.wreck(wreck);                        // 艦砲塔の砲台は足した形も焼けた色にする
         if (!TK.models.fixedHouse(t.id)) { v.turret.rotation.z = (Math.random() - 0.5) * 0.25; v.turret.position.y += 0.06; }
-        v.gun.rotation.x = 0.12;
+        if (!v.p.tiltY) v.gun.rotation.x = 0.12;
         v.marker.visible = false;
         v.deadAt = B.time;
         TK.hitfx.kill(v, t);
@@ -259,6 +259,13 @@ TK.game = (function () {
       TK.hmapView.blow();
       for (let i = 0; i < 7; i++) FX.explode(new V3(p.x + (Math.random() - 0.5) * 8, p.y + Math.random() * 2, p.z + (Math.random() - 0.5) * 9));
       A.boom(1); A.boom(Math.max(0.6, vol(p))); shake = Math.max(shake, 0.6);
+    };
+    B.on.craft = c => {                                              // 駐機した機体の爆発（軍事基地）
+      const base = new V3(c.x, TK.world.height(c.x, c.z) + 2, c.z);
+      const o = TK.world.obstacles.find(o => o.craft === o && !o.dead && Math.abs(o.x - c.x) < 0.5 && Math.abs(o.z - c.z) < 0.5);
+      if (o) { o.dead = true; if (o.burn) o.burn(); }                 // 通信の参加者の画面でも焼く
+      for (let i = 0; i < 6; i++) FX.explode(new V3(c.x + (Math.random() - 0.5) * 4, base.y + Math.random() * 2, c.z + (Math.random() - 0.5) * 11));
+      A.boom(Math.max(0.6, vol(base))); if (B.player && base.distanceTo(B.player.pos) < 60) shake = Math.max(shake, 0.5);
     };
     B.on.mission = m => TK.missionView.attach(scene, m);              // 任務の円・旗（mission/mission_view.js）
     B.on.objective = text => banner(text, 2);
@@ -408,7 +415,7 @@ TK.game = (function () {
     squadShown = null;
     net = opt && opt.net || null;
     if (net) camp = net.reward ? opt : null;              // 通信プレイ: 報酬はホストだけ（net/ui.js が決める）
-    else if (opt && (opt.campaign || opt.history || opt.siege)) camp = opt; else if (opt) { camp = null; sel.allies = sel.foes = sel.weather = sel.bots = sel.watch = null; Object.assign(sel, opt); }
+    else if (opt && (opt.campaign || opt.history || opt.siege)) camp = opt; else if (opt) { camp = null; sel.allies = sel.foes = sel.weather = sel.bots = sel.watch = sel.sandbox = null; Object.assign(sel, opt); }
     songOpt = net ? opt : camp;
     campDone = false;
     A.unlock(); C.reset(); camera.clearViewOffset(); C.state.scope = false; $('scope').classList.remove('on'); C.state.he = false;
@@ -416,7 +423,7 @@ TK.game = (function () {
     if (net) { B.start(opt); TK.net.session.began(opt); if (camp && camp.siege && !isGuest()) TK.siege.begin(camp.siege); }   // 種は全員で同じ
     else if (camp && camp.siege) { B.start(camp); TK.siege.begin(camp.siege); }
     else if (camp) B.start(Object.assign({}, camp, { seed: Math.floor(Math.random() * 1e9) + 1 }));
-    else B.start({ mode: sel.mode, stage: sel.stage, size: +sel.size, difficulty: sel.difficulty, tank: sel.tank, enemyNation: sel.enemyNation, seed: sel.seed, allies: sel.allies, foes: sel.foes, bots: sel.bots, weather: sel.weather });
+    else B.start({ mode: sel.mode, stage: sel.stage, size: +sel.size, difficulty: sel.difficulty, tank: sel.tank, enemyNation: sel.enemyNation, seed: sel.seed, allies: sel.allies, foes: sel.foes, bots: sel.bots, weather: sel.weather, sandbox: sel.sandbox });
     B.alliesOnly = !!(opt && (opt.campaign || opt.siege && !(opt.siege.front && TK.front.duel(opt.siege.front))));      // キャンペーンと迎撃戦の結果表は味方だけ（通信の参加者も同じ）
     eye = !net && !camp && sel.watch ? { x: 0, z: -110, h: 70 } : null; eyeUp = 0;
     document.body.classList.toggle('watching', !!eye); $('watchBar').hidden = !eye;
@@ -681,8 +688,9 @@ TK.game = (function () {
     } else {
       if (v) for (const m of v.meshes) m.visible = true;
       const pivot = new V3(t.pos.x, t.pos.y + (t.riding ? 8.6 : t.spec.H + 1.3), t.pos.z);
-      const want = pivot.clone().addScaledVector(look, t.riding ? -24 : t.spec.crusher ? -Math.max(20, t.spec.L * 1.2) : -13);   // 大きい車体は少し引く
-      want.y += 1.2;
+      const big = t.spec.foe === 'super';      // 八咫烏は回転翼と尾が大きいので、引いて少し上から
+      const want = pivot.clone().addScaledVector(look, t.riding ? -24 : big ? -23 : t.spec.crusher ? -Math.max(20, t.spec.L * 1.2) : -13);   // 大きい車体は少し引く
+      want.y += big ? 3.6 : 1.2;
       const low = new V3(t.pos.x, t.pos.y + t.spec.H * 0.8, t.pos.z);
       const k = Math.min(W.rayObstacles(pivot, want), B.yamato ? TK.landship.ray(pivot, want) : 2);      // 大和の中にも入らない
       if (k <= 1) want.lerpVectors(pivot, want, Math.max(0.1, k - 0.06));
@@ -817,7 +825,15 @@ TK.game = (function () {
       // 境目で行き来しないように、戻る距離を少し遠くする
       TK.models.detail(v, camera.position.distanceTo(t.pos) < Math.min(t === aimed ? Infinity : nearLimit, (camera.fov < 40 ? 160 : 55) + (v.detailed ? 10 : 0)));   // 照準先は上限の外
       if (t.spec.fly) {                               // ヘリ: ローターを回す（落ちたら止まる）
-        if (!t.dead) { v.turret.rotation.y -= dt * 17; if (t.id === 'ka52') v.gun.rotation.y += dt * 17; else v.gun.rotation.x += dt * 24; }
+        if (!t.dead) { v.turret.rotation.y -= dt * 17; if (t.id === 'ka52' || t.id === 'yatagarasu') v.gun.rotation.y += dt * 17; else v.gun.rotation.x += dt * 24; }
+        if (v.chin && !t.dead && t.input && t.input.aim) {          // あごの銃座は照準の方へ（上は機首に当たらない角度まで）
+          const d = t.input.aim.clone().sub(v.chin.position.clone().applyQuaternion(t.quat).add(t.pos)).applyQuaternion(t.quat.clone().invert());
+          v.chin.rotation.set(-Math.max(-1.1, Math.min(0.06, Math.atan2(d.y, Math.hypot(d.x, d.z)))), Math.atan2(d.x, d.z), 0);
+        }
+        if (v.p.tiltY && !t.dead) {                   // 速いほどナセルを前へ倒す（止まると真上、最高速でほぼ水平）
+          const k = Math.max(0, Math.min(1, (t.v / TK.heli.top(t) - 0.15) / 0.75)), want = 1.43 * k * k * (3 - 2 * k), now = v.tilt || 0;
+          TK.models.tilt(v, now + Math.max(-1.1 * dt, Math.min(1.1 * dt, want - now)));
+        }
         if (emitDust && t.hp < t.spec.hp * 0.5 && Math.random() < 0.6) FX.smoke(t.pos.clone().setY(t.pos.y + v.p.deck * 0.6));
       } else if (t.spec.foe === 'panjan') {            // 車輪は進んだぶん回る（通信のゲストでも回るように、位置の動きから）
         if (v.last) v.turret.rotation.x += Math.min(1, v.last.distanceTo(t.pos) / 1.5);

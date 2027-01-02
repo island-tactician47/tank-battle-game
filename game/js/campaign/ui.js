@@ -51,8 +51,8 @@ TK.campaignUI = (function () {
   }
   const tname = id => TK.byId[id].name;
   function stats(t) {
-    if (t.arty) return (TK.NUKE.ids[t.id] ? '核砲弾つき・' : '') + '威力 ' + TK.ARTY_HIST.dmg(t.arty) + (t.arty.n ? '×' + t.arty.n : '') + '・射程 ' + t.arty.max + 'm・耐久 ' + t.hp + '・' + t.kmh + 'km/h・装填 ' + t.reload.toFixed(1) + '秒';
-    return (t.atgm ? 'ミサイル・' : '') + '貫徹 ' + t.pen + '・正面 ' + Math.round(t.armor[3]) + '・耐久 ' + t.hp + '・' + t.kmh + 'km/h・装填 ' + t.reload.toFixed(1) + '秒';
+    if (t.arty) return (TK.NUKE.ids[t.id] ? '核砲弾つき・' : '') + '威力 ' + TK.ARTY_HIST.dmg(t.arty) + (t.arty.n ? '×' + t.arty.n : '') + '・射程 ' + t.arty.max + 'm・耐久 ' + t.hp + '・' + TK.heli.kmh(t, t.kmh) + 'km/h・装填 ' + t.reload.toFixed(1) + '秒';
+    return (t.atgm ? 'ミサイル・' : '') + '貫徹 ' + t.pen + '・正面 ' + Math.round(t.armor[3]) + '・耐久 ' + t.hp + '・' + TK.heli.kmh(t, t.kmh) + 'km/h・装填 ' + t.reload.toFixed(1) + '秒';
   }
 
   // ---- 出撃: ステージを選んで出る
@@ -156,7 +156,7 @@ TK.campaignUI = (function () {
     rows += row('装填(秒)', t.reload.toFixed(1), Math.round((t.reload - mine.reload) * 10) / 10, true);
     if (!a) rows += row('貫徹', t.pen, direct ? t.pen - mine.pen : null);
     if (t.atgm) rows += row('射程', t.atgm.min + '〜' + Math.min(t.atgm.max, t.atgm.speed * 10) + 'm', null);
-    rows += row('耐久', t.hp, t.hp - mine.hp) + row('正面装甲', front(t), front(t) - front(mine)) + row('側面装甲', side(t), side(t) - side(mine)) + row('速さ', t.kmh, t.kmh - mine.kmh);
+    rows += row('耐久', t.hp, t.hp - mine.hp) + row('正面装甲', front(t), front(t) - front(mine)) + row('側面装甲', side(t), side(t) - side(mine)) + row('速さ', TK.heli.kmh(t, t.kmh), TK.heli.kmh(t, t.kmh) - TK.heli.kmh(mine, mine.kmh));
     const note = [TK.NUKE.ids[t.id] ? TK.NUKE.text : '', t.flameAlt ? '75mm砲と火炎放射器。切り替えは弾のボタンか Q キー。火炎は' + t.flameAlt.range + 'mまで、装甲に関係なく効き、当たった相手は少しの間燃える。壁の向こうには届かない' : '', t.jet ? '砲は無い。撃つと前へ' + t.jet.range + 'mのジェット噴射。地雷・ゴリアテ・パンジャンドラムを吹き飛ばすが、戦車にはほとんど効かない' : '', t.msl ? '機関砲と誘導ミサイル' + t.msl.n + '発（使い切り）。切り替えは弾のボタンか Q キー。ミサイルは停車して撃ち、当たるまで照準を合わせ続ける' : '', t.atgm ? '誘導ミサイル: 停車して撃ち、当たるまで照準を合わせ続ける。' + t.atgm.min + 'm より近いと不発' : '', a ? '曲射: 照準した地点へ撃ちます' : t.id === 'grille' ? '直射の自走砲（曲射はしません）' : '', t.arc ? '砲が振れるのは左' + t.arc[0] + '°・右' + t.arc[1] + '°（外は車体ごと向く）' : ''].filter(Boolean).join('。');
     return '<div class="sSide">' + (o && o.shadow ? TK.camo.shadow(t.id, 'big') : TK.camo.img(t.id, 'big', o && o.camo)) + '<b>' + t.name + '</b><small>' + TK.NATIONS[t.nation] + '・' + t.year + '年・今の ' + short(mine.id) + ' との差</small>' +
       '<table>' + rows + '</table>' + (note ? '<small>' + note + '</small>' : '') +

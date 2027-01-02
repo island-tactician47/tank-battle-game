@@ -9,7 +9,7 @@ TK.sandboxUI = (function () {
 
   const stages = () => Object.entries(TK.STAGES).filter(([, v]) => !v.hidden).map(([k, v]) => [k, v.name]);
   // 車庫の車種と、勲章で交換する車両の全部（ここでは持っていなくても使える）
-  const owned = () => Array.from(new Set(K.state().garage.map(g => g.id).concat(TK.siege.medalShop().map(t => t.id))));
+  const owned = () => Array.from(new Set(K.state().garage.map(g => g.id).concat(TK.siege.medalShop().map(t => t.id), 'yatagarasu')));      // 八咫烏は自分が乗る専用
   let kind = 'all', nat = 'all';                       // 一覧の絞り込み（兵種と国）
   const total = m => Object.values(m).reduce((n, v) => n + v, 0);
   const list = m => [].concat(...Object.entries(m).map(([id, n]) => Array(n).fill(id)));
@@ -22,7 +22,7 @@ TK.sandboxUI = (function () {
     const have = owned(), me = K.tankOf(K.state().player).id;
     const counts = (m, cap) => {
       const out = {};
-      for (const id of have) { const n = Math.min(cap, Math.max(0, Math.floor((m || {})[id]) || 0)); if (n) { out[id] = n; cap -= n; } }
+      for (const id of have.filter(x => x !== 'yatagarasu')) { const n = Math.min(cap, Math.max(0, Math.floor((m || {})[id]) || 0)); if (n) { out[id] = n; cap -= n; } }
       return out;
     };
     set = {
@@ -59,7 +59,7 @@ TK.sandboxUI = (function () {
       h += '<div class="sRow"><em>' + tier + '</em><div class="mList">' + row.map(({ id }) =>
         '<div class="sCard mCard' + (set.tank === id ? ' on' : '') + '">' + (TK.siegeUI.parts.image(id, '') || '<div class="noImg">画像なし</div>') + '<b>' + TK.byId[id].name + '</b>' +
         '<button data-act="me" data-v="' + id + '"' + (set.tank === id ? ' disabled>自分の車両' : '>自分が乗る') + '</button>' +
-        count('allies', id, '味方', a >= MAX) + count('foes', id, '敵', f >= MAX) + '</div>').join('') + '</div></div>';
+        (id === 'yatagarasu' ? '' : count('allies', id, '味方', a >= MAX) + count('foes', id, '敵', f >= MAX)) + '</div>').join('') + '</div></div>';
     }
     return h;
   }
@@ -72,13 +72,13 @@ TK.sandboxUI = (function () {
     if (a === 'menu') { close(); if (TK.netUI.inRoom()) TK.netUI.open(); else TK.game.toMenu(); return; }
     if (a === 'go') {
       close();
-      TK.game.start({ mode: 'team', stage: set.stage, difficulty: set.difficulty, tank: set.tank, allies: list(set.allies), foes: list(set.foes), weather: set.weather });
+      TK.game.start({ mode: 'team', stage: set.stage, difficulty: set.difficulty, tank: set.tank, allies: list(set.allies), foes: list(set.foes), weather: set.weather, sandbox: true });
       return;
     }
     if (a === 'watch') {      // 自分は乗らず、全部の車両を AI に任せて上から見る
       const allies = list(set.allies);
       close();
-      TK.game.start({ mode: 'team', stage: set.stage, difficulty: set.difficulty, tank: allies[0], allies: allies.slice(1), foes: list(set.foes), weather: set.weather, bots: true, watch: true });
+      TK.game.start({ mode: 'team', stage: set.stage, difficulty: set.difficulty, tank: allies[0], allies: allies.slice(1), foes: list(set.foes), weather: set.weather, bots: true, watch: true, sandbox: true });
       return;
     }
     if (a === 'kind') kind = v;

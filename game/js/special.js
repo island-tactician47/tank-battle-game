@@ -197,18 +197,18 @@ TK.special = (function () {
   }
 
   // ------------------------------------------------ もらえる条件
-  //  8対8の4モードに1両ずつ: 8対8の共通の達人ゲージが GAUGE 以上の戦いで、そのモードに勝つ
-  const GAUGE = 400;
-  const MODE = { dm: 'drill', zone: 'gatling', beacon: 'laser', core: 'plasma' };
-  const NAME = { dm: 'デスマッチ', zone: '陣取り戦', beacon: 'ビーコン戦', core: '司令部戦' };
-  const IDS = ['laser', 'plasma', 'drill', 'gatling'];
-  const HOW = Object.fromEntries(Object.entries(MODE).map(([m, id]) => [id, '8人戦の8対8で、達人ゲージ' + GAUGE + '以上の' + NAME[m] + 'に勝つ']));
+  //  8対8の共通の達人ゲージが高い戦いで勝つほど、弱い順に1両ずつ（1回の勝利で1両。どのルールでもよい）。2027-01-02
+  const LADDER = [['drill', 200], ['gatling', 300], ['laser', 400], ['plasma', 500], ['yatagarasu', 800]];
+  const FRONTS = ['dm', 'zone', 'beacon', 'core'];      // 共通の達人ゲージを使う4つ（列車戦のゲージは別）
+  const IDS = LADDER.map(x => x[0]);
+  const HOW = Object.fromEntries(LADDER.map(([id, g]) => [id, '8人戦の8対8で、達人ゲージ' + g + '以上の戦いに勝つ（弱い順に1両ずつ）']));
   // 8対8の後（siege.js の frontFinish）。level は戦ったときのゲージ
   function claimWin(mode, level, win) {
-    const st = TK.campaign.state(), id = MODE[mode];
-    if (!id || !win || level < GAUGE || st.garage.some(g => g.id === id)) return null;
-    st.garage.push({ uid: 'g' + st.next++, id }); TK.campaign.save(); return id;
+    const st = TK.campaign.state();
+    const next = win && FRONTS.includes(mode) && LADDER.find(([id, g]) => level >= g && !st.garage.some(x => x.id === id));
+    if (!next) return null;
+    st.garage.push({ uid: 'g' + st.next++, id: next[0] }); TK.campaign.save(); return next[0];
   }
 
-  return { fire, tick, boom, ram, bore, drillAI, hud, reloadRate, claimWin, IDS, HOW, GAUGE, MODE, LASER, PLASMA, DRILL, GATLING };
+  return { fire, tick, boom, ram, bore, drillAI, hud, reloadRate, claimWin, IDS, HOW, LADDER, LASER, PLASMA, DRILL, GATLING };
 })();

@@ -38,7 +38,7 @@ TK.foes = (function () {
     const ace = t.ace != null && TK.ace.RANKS[t.ace];
     const lead = o.v * flight(t, o.pos.x, o.pos.z) * (ace ? ace.lead * 0.9 : mate ? 0.5 + Math.min(t.level || 1, 20) * 0.025 : 0.5), err = rand() * (mate ? t.skill.aim : diff.err) * (ace ? ace.err : 1) * 2.5, ang = rand() * Math.PI * 2;
     const x = o.pos.x + Math.sin(o.heading) * lead + Math.sin(ang) * err, z = o.pos.z + Math.cos(o.heading) * lead + Math.cos(ang) * err;
-    shoot(t, x, z, B, rand, emit, t.spec.reload * (mate ? t.skill.reload : B.versus ? 1 : diff.reload));
+    shoot(t, x, z, B, rand, emit, t.spec.reload * (mate ? t.skill.reload : B.versus || B.sandbox ? 1 : diff.reload));
   }
   // 自分が乗る自走砲: 照準した地点へ撃つ（届く距離に丸める）。車体の向きの都合で砲が向いていなければ撃たない
   // 届く距離。核砲弾を選んでいる間は、近くへは撃てない
@@ -64,7 +64,7 @@ TK.foes = (function () {
         if (d < a.min || d > a.max) continue;
         p = o.pos;
       }
-      const r = man && t.nukeLeft > 0 && t.input.he ? TK.NUKE.r : (man || B.versus ? a.hr : a.r) + (a.n ? a.spread : 0);
+      const r = man && t.nukeLeft > 0 && t.input.he ? TK.NUKE.r : (man || B.versus || B.sandbox ? a.hr : a.r) + (a.n ? a.spread : 0);
       out.push({ t, x: p.x, z: p.z, r });
     }
     return out;
@@ -89,8 +89,8 @@ TK.foes = (function () {
     t.reload = t.reloadMax = reload;
     t.recoil = 1;
     t.safeUntil = t.fresh = 0;                    // 撃ったら復活直後の保護は切れる
-    const base = { r: a.r, dmg: a.dmg * (t.squad && a.n && !TK.evenMatch && !B.versus ? 1.5 : 1), dur: flight(t, x, z), from: t, sx: m.x, sy: m.y, sz: m.z };
-    if (t.human || t.isPlayer || B.versus) Object.assign(base, { r: a.hr, dmg: TK.ARTY_HIST.dmg(a), hist: { r: a.r, dmg: base.dmg } });   // 人の砲（8対8の4モードは AI の砲も）は史実の法則の威力。hist: 元の値
+    const base = { r: a.r, dmg: a.dmg * (t.squad && a.n && !TK.evenMatch && !B.versus && !B.sandbox ? 1.5 : 1), dur: flight(t, x, z), from: t, sx: m.x, sy: m.y, sz: m.z };
+    if (t.human || t.isPlayer || B.versus || B.sandbox) Object.assign(base, { r: a.hr, dmg: TK.ARTY_HIST.dmg(a), hist: { r: a.r, dmg: base.dmg } });   // 人の砲（8対8の4モードは AI の砲も）は史実の法則の威力。hist: 元の値
     if (B.versus) base.dmg *= 0.5;      // 8対8は人の砲も AI の砲も半分
     if (!a.n) {
       const shot = Object.assign({ x, z, t: 0 }, base);
@@ -119,6 +119,7 @@ TK.foes = (function () {
       if (s.t < s.dur) continue;
       B.arty.splice(i, 1);
       if (B.ambush) TK.ambush.clear(s.x, s.z, s.r);                 // 地雷も吹き飛ぶ
+      for (const c of TK.world.craftHit({ x: s.x, y: TK.world.height(s.x, s.z) + 2, z: s.z }, s.nuke ? s.r : s.r * 0.7, 3)) emit('craft', { x: c.x, z: c.z }, s.from);      // 駐機した機体にも当たる
       if (s.nuke) { nuke(s, B, damage); emit('artyBoom', s); continue; }
       for (const t of B.tanks) {
         if (t.dead || t.team === s.from.team) continue;

@@ -19,7 +19,7 @@ TK.combat = (function () {
   const emit = (name, a, b, c) => { if (TK.scoreboard) TK.scoreboard.note(name, a, b, c); if (B.on[name]) B.on[name](a, b, c); };      // リザルトの記録（scoreboard.js）も出来事から数える
   const unsafe = t => { t.safeUntil = t.fresh = 0; };        // 撃ったら復活直後の保護は切れる（どの武器でも）
   // 難しさの倍率をかける AI か（人の操作する戦車にはかけない。対戦モードでは味方の AI にもかける）
-  const aiK = t => !B.versus && !t.isPlayer && !t.human && (t.team !== 0 || B.fairAI);      // 8対8は敵も味方も同じ威力と装填
+  const aiK = t => !B.versus && !t.isPlayer && !t.human && (t.team !== 0 || B.fairAI) && !(B.sandbox && (t.spec.arty || isAA(t)));      // 8対8は敵も味方も同じ威力と装填。サンドボックスの自走砲と対空も同じ
 
   // ------------------------------------------------ 戦車
   // 迎撃戦の旧式の大群: 耐久は6割、弾かれた弾は2割。こちらの弾かれた弾の削りは元の耐久で数える（baseHp）
@@ -379,12 +379,16 @@ TK.combat = (function () {
   const CHARGE_GAP = 0.25;      // 通信で入力が届く間隔より少し長く
 
   // 炸裂。skip は直撃した敵（直撃の分に含むので、二重には入れない）
+  // 駐機した機体（軍事基地）を傷める。大砲とロケットは一撃、機関砲は3発、機関銃は効かない
+  const craftPower = cal => cal >= 57 ? 3 : cal >= 20 ? 1 : 0;
+  function craft(point, r, power, from) { if (power && B.state === 'fight') for (const c of W.craftHit(point, r, power)) emit('craft', { x: c.x, z: c.z }, from); }      // 通信の参加者にも送れるように、場所だけを知らせる
   function burst(sh, point, skip) {
     const from = sh.from, he = sh.he || heOf(from);
     if (!he || sh.sec) return;                          // 副砲の弾は炸裂しない
     emit('burst', from, point.clone(), he.r);
     if (B.ambush) TK.ambush.clear(point.x, point.z, sh.he ? Math.max(3.5, he.r) : he.r);   // 切り替えた榴弾も、地雷は徹甲弾より狭くしない
     if (B.state !== 'fight') return;
+    craft(point, he.r * 0.7, 3, from);
     const origin = point.clone().addScaledVector(sh.vel.clone().normalize(), -0.5);
     origin.y += 0.6;
     for (const t of B.tanks.slice()) {
@@ -892,9 +896,11 @@ TK.combat = (function () {
     if (fast && s.rapid.thin && kind === 'pen' && !t.spec.fly && s.pen >= r.armor * 2) dmg *= s.rapid.thin;      // 貫徹に余裕がある薄い装甲には、威力が増す
     dmg = fast ? kind === 'bounce' ? 0 : Math.max(kind === 'pen' && !t.riding ? 1 : 0, Math.floor(dmg + rand())) : (B.strict || s.mgOnly || shell.sec && s.rapid) && kind === 'bounce' ? 1 : Math.max(weak ? 1 : 2, Math.round(dmg));      // 下限は2。連射は1発が小さいので、端数は確率で切り上げる（威力の改造が消えないように）
     if (shell.chip && kind === 'bounce' && rand() > shell.chip) dmg = 0;      // ガトリングの弾かれた弾は、ときどきだけ削る
-    if (t.spec.fly && !t.human && !t.isPlayer && !shell.sec && s.cal >= 57) { kind = 'pen'; dmg = t.hp; }      // AI のヘリは戦車砲が当たれば一撃（人が乗るヘリは耐久で受ける）
+    // 戦車砲が当たれば、ヘリは一撃（速い型の機体は、防御の改造で耐える回数が増える）
+    if (t.spec.fly && !shell.sec && s.cal >= 57) { kind = 'pen'; const n = TK.heli.full(t) ? (t.spec.heliTough || 0) + (TK.byId[t.id].heliBase || 0) : 0; dmg = n ? Math.ceil(t.spec.hp / (n + 1)) : t.hp; }
     if (t.spec.fly && isAA(from)) dmg = Math.round(dmg * aaBonus(from));      // 対空の車両と対空砲は、ヘリに特攻
     if (from.spec.fly && isAA(t)) dmg = Math.max(1, Math.round(dmg * (TK.AA_GUARD || AA_GUARD)));
+    if (t.spec.fly && from.id === 'gatling') dmg = Math.floor(dmg * 1.1 + rand());      // ガトリングはヘリに1.1倍（端数は確率で切り上げる。2027-01-02）
     if (coreHit(t, from, dmg, { face: hit.face, part: hit.part, point: point.clone() })) { emit('impact', point, kind, from); return; }
     credit(t, from, dmg);
     t.hp -= dmg;
@@ -913,6 +919,7 @@ TK.combat = (function () {
     emit('burst', from, point.clone(), b.r);
     if (B.ambush) TK.ambush.clear(point.x, point.z, b.r);
     if (B.state !== 'fight') return;
+    craft(point, b.r * 0.6, 3, from);
     const origin = point.clone().setY(point.y + 0.6);
     for (const t of B.tanks.slice()) {
       if (t.dead || t.gone || t.team === from.team) continue;
@@ -935,6 +942,7 @@ TK.combat = (function () {
       for (const w of W.pierce(a, sh.pos, best)) { emit('impact', a.clone().lerp(sh.pos, w.t), 'ground', sh.from); if (!w.hurt) emit('wreck', w.o); }
       if (best <= 1) {
         const point = a.lerp(sh.pos, best);
+        if (!tank && !onShip) craft(point, 0.4, craftPower((sh.sec || sh.alt || sh.from.spec).cal), sh.from);
         if (sh.rocket) rocketBurst(sh, point);
         else if (tooNear(sh, point)) dud(sh, point);
         else if (grazed) { emit('impact', point, 'armor', sh.from); burst(sh, point, null); }
@@ -1107,6 +1115,12 @@ TK.combat = (function () {
     const d = t.pos.distanceTo(o.pos);
     const lead = t.spec.atgm ? 0 : o.v * (d / t.spec.shell) * (t.smart && (t.level && t.team === 0 && TK.smartAI.has(t, 'lead') || t.team === 1 && B.versus && !cfg.even && B.mission.g >= 300) ? 1 : 0.8);     // 誘導弾は見越し射撃をしない
     inp.aim.x += Math.sin(o.heading) * lead; inp.aim.z += Math.cos(o.heading) * lead;
+    // 戦車砲で速い型のヘリを狙うと、横切る速さに応じて先読みがずれる（止まっているヘリ・まっすぐ来るヘリには当たる）。ずれは1発ごとに引き直す
+    if (TK.heli.full(o) && !t.spec.rapid && !t.spec.atgm) {
+      if (ai.flyFor !== o || ai.flyE === undefined) { ai.flyFor = o; ai.flyE = rand() * 2 - 1; }
+      const cross = Math.abs(o.v * Math.sin(o.heading - Math.atan2(o.pos.x - t.pos.x, o.pos.z - t.pos.z))), off = cross * (d / t.spec.shell) * (TK.HELI_ERR ?? HELI_ERR) * ai.flyE;
+      inp.aim.x += Math.sin(o.heading) * off; inp.aim.z += Math.cos(o.heading) * off;
+    }
     }
 
     // 移動
@@ -1211,7 +1225,7 @@ TK.combat = (function () {
       const h = hitTank(f, m.pos, end);
       if (h) return;
     }
-    if (fire(t)) { if (/^fort_x/.test(t.id)) B.nextGiant = B.time + 4; ai.err.multiplyScalar(t.spec.rapid ? Math.pow(0.65, t.reloadMax / t.spec.reload) : 0.65); if (t.smart && !t.spec.rapid) ai.think = Math.min(ai.think, 0.15); }   // 強いAIは撃ったらすぐ考え直す（陰へ下がる）
+    if (fire(t)) { ai.flyE = undefined; if (/^fort_x/.test(t.id)) B.nextGiant = B.time + 4; ai.err.multiplyScalar(t.spec.rapid ? Math.pow(0.65, t.reloadMax / t.spec.reload) : 0.65); if (t.smart && !t.spec.rapid) ai.think = Math.min(ai.think, 0.15); }   // 強いAIは撃ったらすぐ考え直す（陰へ下がる）
   }
 
   // ------------------------------------------------ 戦いの組み立て
@@ -1241,11 +1255,14 @@ TK.combat = (function () {
       hp: Math.round(b.hp * (1 + lv('armor'))), baseHp: s.baseHp || s.hp,        // 弾かれた弾の削りは、改造前の耐久で計算する
       speed: b.speed * move, speedRoad: b.speedRoad * move, turn: b.turn * move, turnAcc: b.turnAcc * move });
     if (s.arty) m.arty = Object.assign({}, s.arty, { dmg: s.arty.dmg * power });
+    if (s.fly) m.heliTough = Math.floor(lv('armor') * 100 / HELI_TOUGH + 1e-9);      // 戦車砲を耐える回数
     const extra = Math.min(S.ammoMax(s.id), mod.ammo || 0);      // 弾数の改造
     if (b.msl) m.msl = Object.assign({}, b.msl, { n: b.msl.n + extra });
     if (TK.NUKE.ids[s.id]) m.nukes = 1 + extra;
     return m;
   }
+  const HELI_TOUGH = 50;        // 速い型のヘリは改造で耐久がこの%増えるごとに、戦車砲を耐える回数が1発増える（上限なし。防御を上げるほど遅くなる）
+  const HELI_ERR = 2;           // 戦車砲でヘリを狙う時の先読みのずれ（横切る速さ × 弾の届く時間 のこの割合まで）
   function modify(t, mod) {
     if (!t || !mod) return;
     t.spec = modSpec(t.spec, mod);
@@ -1261,7 +1278,7 @@ TK.combat = (function () {
     rand = () => { s = (s * 48271) % 2147483647; return (s - 1) / 2147483646; };
     diff = DIFF[opt.difficulty] || DIFF.normal;
     B.endless = false; B.versus = false; B.reviveSec = 0; B.tanks = []; B.rivalTank = null; B.rivalNext = null; B.shells = []; B.arty = []; B.nextGiant = 0; B.train = null; B.dora = null; B.yamato = null; B.time = 0; B.wave = 0; B.kills = 0; B.mode = opt.mode; B.state = 'fight'; B.player = null; B.lead = null; B.reason = ''; B.lives = null; B.outOfLives = false; B.mission = null; B.strict = !!opt.history && !opt.history.chip; B.cleared = 0;
-    B.map = opt.map || null; if (TK.nav) TK.nav.clear(); B.flip = false;
+    B.heliAll = !!(opt.sandbox || opt.vs); B.sandbox = !!opt.sandbox; B.heliDuel = false; B.map = opt.map || null; if (TK.nav) TK.nav.clear(); B.flip = false;
     // 8対8の対戦（even）は、敵味方どちらにも補正を掛けない（調整の試合と同じ印を、この戦いの間だけ立てる）
     if (B.evenByMatch) { TK.evenMatch = B.evenByMatch = false; }
     if (opt.even && !TK.evenMatch) TK.evenMatch = B.evenByMatch = true;
@@ -1294,6 +1311,7 @@ TK.combat = (function () {
       TK.squad.start(B, { rand, canSee, steer, expect, DIFF });
       B.mission = null;
       if (opt.mission) TK.missions.start(B, opt, { rand, steer, emit, spawnAt, orient, blast, fire, modify });
+      if (B.mission && TK.front.duel(B.mission.kind)) B.heliAll = B.heliDuel = true;      // 8対8は敵のヘリも速いアタッカー型。火力は控えめ
       TK.ambush.start(B, opt, { rand, spawnAt, emit, blast, canSee });          // 待ち伏せ・対戦車砲・地雷原（enemy/ambush.js）
       TK.foes.trainStart(B); TK.foes.trainUpdate(B, 0, orient, emit);
     } else if (opt.mode === 'team') {

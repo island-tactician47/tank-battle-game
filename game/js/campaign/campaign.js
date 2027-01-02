@@ -106,6 +106,9 @@ TK.campaign = (function () {
     st.money += pay;
     st.medals += TK.siege.refund(g); save(); return true;      // 改造に使った勲章は半分戻る
   }
+  // 味方の AI が乗るヘリの数（自分が乗る1機は数えない）
+  const AI_HELIS = 2;
+  const aiHelis = st => st.crew.map(c => c.tank).concat(st.extra || []).filter(u => { const g = u && tankOf(u); return g && TK.byId[g.id].fly; }).length;
   // who: 'player' か仲間の uid。乗っていた人がいれば入れ替える
   function assign(who, uid) {
     const st = state(), was = holder(uid);
@@ -113,8 +116,13 @@ TK.campaign = (function () {
     if (was === 'player' && who !== 'player' && !mine) return '自分の乗る戦車がなくなるので選べません';
     if (who !== 'player' && !aiCanRide((tankOf(uid) || {}).id)) return 'ミサイル・火炎・爆風の車両は、仲間の AI は乗れません';
     if (who[0] === 'x' && !extraCanRide((tankOf(uid) || {}).id)) return 'この車両は、8人戦の追加の枠には選べません';
+    const before = { player: st.player, crew: st.crew.map(c => c.tank), extra: (st.extra || []).slice() }, helis = aiHelis(st);
     setSeat(who, uid);
     if (was && was !== who) setSeat(was, was === 'player' || mine && (was[0] === 'x' ? extraCanRide : aiCanRide)((tankOf(mine) || {}).id) ? mine : null);
+    if (aiHelis(st) > Math.max(AI_HELIS, helis)) {      // 超えるなら元に戻す
+      st.player = before.player; st.crew.forEach((c, i) => { c.tank = before.crew[i]; }); st.extra = before.extra;
+      return '味方の AI が乗るヘリは2機までです';
+    }
     save(); return true;
   }
 
@@ -159,9 +167,9 @@ TK.campaign = (function () {
 
   // ---- 出撃: 戦闘の設定を作る。乗る車両のない仲間は留守番
   // 癖の強い車両（ミサイル・火炎・爆風）は AI に乗せない。前の保存で乗っている仲間は留守番
-  const aiCanRide = id => { const t = TK.byId[id]; return !!t && !(t.atgm || t.msl || t.flameAlt || t.jet || t.fly); };
-  // 8人戦の追加の枠: ヘリは出られない
-  const extraCanRide = id => aiCanRide(id) && !TK.byId[id].fly;
+  const aiCanRide = id => { const t = TK.byId[id]; return !!t && !(t.atgm || t.msl || t.flameAlt || t.jet || t.foe === 'super'); };      // ヘリは味方の AI も乗れる（八咫烏だけはプレイヤー専用）
+  // 8人戦の追加の枠も、仲間の AI と同じ条件
+  const extraCanRide = aiCanRide;
   // 8人戦の8両: 自分・仲間3人・追加の4枠。売った車両や重なった車両の枠は空にする
   function eight() {
     const st = state(), seen = new Set([st.player].concat(st.crew.map(c => c.tank)));
@@ -173,7 +181,7 @@ TK.campaign = (function () {
   function fillEight() {
     const st = state(); st.extra = eight().slice(3).map(x => x.g ? x.g.uid : null);
     const used = new Set([st.player].concat(st.crew.map(c => c.tank), st.extra));
-    const free = st.garage.filter(g => !used.has(g.uid) && extraCanRide(g.id)).sort((a, b) => D.power(TK.byId[b.id]) - D.power(TK.byId[a.id]));
+    const free = st.garage.filter(g => !used.has(g.uid) && extraCanRide(g.id) && !TK.byId[g.id].fly).sort((a, b) => D.power(TK.byId[b.id]) - D.power(TK.byId[a.id]));
     let guns = eight().filter(x => x.g && TK.byId[x.g.id].arty).length;
     for (const x of eight()) {
       if (x.g || !x.who) continue;

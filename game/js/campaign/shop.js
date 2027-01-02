@@ -76,7 +76,7 @@ TK.SHOP = (function () {
       'plz07 koalitsiya archer_se karl s2b1 s2a3 bishop nona m44 m52 m55 m108 type74sph bkan palmaria wespe grille caesar k9 s2s1 m12 m110 plz05 krab',
     rocket: 'bm31 k239 type75mlrs phl81 astros tornado_g phl03 bm8_24 bm14 bm24 lars rm70 phl16 himars tos1a smerch calliope uragan tornado panzerwerfer',
     wheel: 'sdkfz2344 amx10rc type16 m8 aec ba10 saladin v150 mgs centauro',
-    heli: 'mi24 ah1 ah64 ka52',
+    heli: 'mi24 ah1 ah64 ka52 yatagarasu',
     etc: 'zsu234 gepard type87aa m163 otomatic s2s38 m3a2 bmp1 m901 brdm_at progvev'
   };
   const byKind = {};
@@ -86,7 +86,7 @@ TK.SHOP = (function () {
   // tier（0〜7）: 戦車と駆逐戦車は資金の店と同じ戦力の境目。ほかは戦車の境目を使わず、兵種の中で時代を先・戦力を後に分ける
   //  （大戦 I〜III、冷戦 IV〜VI、現代 VII〜VIII）。list は勲章ショップに並ぶ車両の全部
   const SPAN = { ww2: [0, 3], cold: [3, 3], modern: [6, 2] };
-  const TIER_AS = { progvev: 't54', mi24: 'm1a2', ah1: 'm1a2', ah64: 'm1a2', ka52: 'm1a2' };      // 指定の tier: ヘリは現代の主力戦車と同じ。ほかは、武器が戦力の式に入らない車両で土台の戦車と同じ
+  const TIER_AS = { progvev: 't54', mi24: 'm1a2', ah1: 'm1a2', ah64: 'm1a2', ka52: 'm1a2', yatagarasu: 'm1a2' };      // ヘリはどの機体も現代の戦車と互角なので、現代の主力戦車と同じ tier      // 武器が戦力の式に入らないので、土台の戦車と同じ tier にする
   function medalTiers(list) {
     const out = {};
     for (const [kind] of KINDS) for (const [era, [from, n]] of Object.entries(SPAN)) {
@@ -100,6 +100,7 @@ TK.SHOP = (function () {
   // ---- 車両の tier（店の表の値。改造では変わらない）。店に無い車両（レールガン車）は -1
   let fromMedal = null;
   function tierOf(id) {
+    if (id === 'yatagarasu') return tierOf('ka52');
     const c = card(id);
     if (c && c.tier >= 0) return c.tier;
     if (!fromMedal) fromMedal = medalTiers(TK.siege.medalShop());

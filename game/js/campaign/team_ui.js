@@ -36,7 +36,7 @@ TK.teamUI = (function () {
   const spec = g => TK.combat.modSpec(TK.byId[g.id], TK.siege.totalMod(g) || {});      // 改造を反映した性能
   // 値は編成のカード（siege/ui.js の tunedStats）と同じ出し方。t は改造前の車両、m は改造後
   const STAT = { dmg: (m, t) => t.arty ? TK.ARTY_HIST.dmg(m.arty) : m.dmg, pen: m => Math.round(m.pen), hp: m => Math.round(m.hp), reload: m => m.reload,
-    speed: (m, t) => Math.round(t.kmh * (t.speedRoad ? m.speedRoad / t.speedRoad : 1)), armor: m => Math.round(m.armor[3]) };
+    speed: (m, t) => Math.round(TK.heli.kmh(t, t.kmh * (t.speedRoad ? m.speedRoad / t.speedRoad : 1))), armor: m => Math.round(m.armor[3]) };
   const value = (key, g) => STAT[key] ? STAT[key](spec(g), TK.byId[g.id]) : null;
   const rank = (key, g) => key === 'reload' ? -value(key, g) : value(key, g);
   // 段の一覧 [[見出し, 車両]]。tier の段のほかは、見出しなしの1段。list は車庫の車両（{id}）
@@ -85,7 +85,7 @@ TK.teamUI = (function () {
         const mine = x.g && x.g.uid === g.uid, holder = K.holder(g.uid);
         const name = !holder || holder === x.key ? '' : holder === 'player' ? '自分' : holder[0] === 'x' ? TK.scoreboard.call(+holder.slice(1) + 3) : (s.crew.find(c => c.uid === holder) || {}).name;
         // ほかの人の車両は、押すと入れ替わる。選べないのは、自分の戦車がなくなる場合だけ
-        const why = mine ? '' : holder === 'player' && x.key !== 'player' && !x.g ? '自分の戦車がなくなります' : x.key[0] === 'x' && (TK.byId[g.id].fly || !K.aiCanRide(g.id)) ? '追加の枠には選べません' : '';
+        const why = mine ? '' : holder === 'player' && x.key !== 'player' && !x.g ? '自分の戦車がなくなります' : x.key[0] === 'x' && !K.aiCanRide(g.id) ? '追加の枠には選べません' : '';
         const note = mine ? '今の車両' : why || (name ? name + 'と入れ替え' : '');
         h += '<button class="sCard mCard' + (mine ? ' on' : '') + (why && !starring ? ' dimc' : '') + '" data-act="' + (starring ? 'tFav" data-v="' + g.id : 'ride" data-v="' + g.uid) + '"' + (why && !starring ? ' disabled' : '') + '>' + image(g.id, g.camo) + '<b>' + (fav.includes(g.id) ? '★ ' : '') + TK.byId[g.id].name + '</b><small>' + TK.siegeUI.parts.tunedStats(g) + '</small>' +
           '<span>' + TK.siegeUI.parts.levels(g) + '</span>' + (note ? '<i class="why">' + esc(note) + '</i>' : '') + '</button>';

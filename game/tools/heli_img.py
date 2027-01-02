@@ -5,7 +5,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from cdp import Page, ROOT
 
 JS = r"""(async () => {
-  const W = 384, H = 240, ids = ['mi24', 'ah1', 'ah64', 'ka52'];
+  const W = 384, H = 240, ids = ['mi24', 'ah1', 'ah64', 'ka52', 'yatagarasu'];
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
   renderer.setSize(W, H); renderer.outputEncoding = THREE.sRGBEncoding;
   const out = {};

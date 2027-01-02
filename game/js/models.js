@@ -379,13 +379,13 @@ TK.models = (function () {
     // 鋼板のムラ（大きな濃淡と細かいざらつき）
     '  diffuseColor.rgb*=0.80+0.40*fbm(vP*0.9+5.0); diffuseColor.rgb*=0.92+0.16*vn(vP*7.0);',
     // 上を向いた面のほこりと色あせ
-    '  diffuseColor.rgb=mix(diffuseColor.rgb, vec3(0.34,0.29,0.21)*ao, up*up*0.5*smoothstep(0.3,0.7,fbm(vP*1.6+20.0)));',
+    '  diffuseColor.rgb=mix(diffuseColor.rgb, vec3(0.34,0.29,0.21)*ao, up*up*0.5*wear*smoothstep(0.3,0.7,fbm(vP*1.6+20.0)));',
     // くぼみ（陰の濃い所）から下へ流れるさびの筋
     '  float streak=vn(vec3(vP.x*16.0,vP.y*1.3,vP.z*16.0)+40.0)*fbm(vP*3.0+50.0);',
-    '  diffuseColor.rgb=mix(diffuseColor.rgb, vec3(0.22,0.08,0.025)*ao, smoothstep(0.3,0.52,streak)*smoothstep(0.45,0.7,fbm(vP*0.7+60.0))*(1.0-up*0.7)*(0.3+0.7*smoothstep(0.95,0.55,ao))*0.8);',
+    '  diffuseColor.rgb=mix(diffuseColor.rgb, vec3(0.22,0.08,0.025)*ao, smoothstep(0.3,0.52,streak)*smoothstep(0.45,0.7,fbm(vP*0.7+60.0))*(1.0-up*0.7)*(0.3+0.7*smoothstep(0.95,0.55,ao))*0.8*wear);',
     // 出っぱった所と上面の塗装のはげ（下地の鋼）
     '  float chip=smoothstep(0.66,0.72,vn(vP*30.0+9.0))*smoothstep(0.5,0.8,fbm(vP*3.5+70.0));',
-    '  diffuseColor.rgb=mix(diffuseColor.rgb, vec3(0.085,0.08,0.075)*ao, chip*smoothstep(0.7,0.95,ao)*(0.5+0.5*up));',
+    '  diffuseColor.rgb=mix(diffuseColor.rgb, vec3(0.085,0.08,0.075)*ao, chip*smoothstep(0.7,0.95,ao)*(0.5+0.5*up)*wear);',
     '}',
     // 下まわりの泥はね（塗っていない履帯・転輪にも）
     'float hw=vH+(fbm(vP*2.2+90.0)-0.5)*0.55;',
@@ -401,6 +401,7 @@ TK.models = (function () {
     const c = (skin ? [skin.a, skin.b] : m.camo || [m.color, m.color]).map(lin3), base = lin3(skin ? skin.base : 0);
     const amount = skin || m.camo ? 1 : 0;
     mat.onBeforeCompile = function (s) {
+      s.uniforms.wear = { value: m.wear === undefined ? 1 : m.wear };      // 汚れの濃さ（八咫烏は黒く見せるために薄い）
       s.uniforms.camoA = { value: c[0] }; s.uniforms.camoB = { value: c[1] }; s.uniforms.camoOn = { value: amount };
       s.uniforms.camoBase = { value: base }; s.uniforms.baseOn = { value: skin ? 1 : 0 }; s.uniforms.camoMode = { value: skin ? skin.mode : 0 };
       s.uniforms.treadOff = { value: T.off }; s.uniforms.treadOn = T.on; s.uniforms.treadPitch = { value: T.pitch }; 
@@ -408,7 +409,7 @@ TK.models = (function () {
       s.vertexShader = 'attribute float camo;\nattribute float hoff;\nattribute float tread;\nuniform vec2 treadOff;\nuniform float treadOn;\nuniform float treadPitch;\nvarying float vCamo;\nvarying vec3 vP;\nvarying vec3 vN;\nvarying float vH;\n' +
         s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCamo = camo; vP = position; vN = normal; vH = position.y + hoff;\n' +
           'if (tread > 0.5 && treadOn > 0.5) { float sh = mod(position.x > 0.0 ? treadOff.x : treadOff.y, treadPitch); float ang = (tread - 1.0) * 6.2831853 / 254.0; transformed.z += cos(ang) * sh; transformed.y += sin(ang) * sh; }');
-      s.fragmentShader = 'uniform vec3 camoBase; uniform float baseOn; uniform float camoMode;\nuniform vec3 camoA; uniform vec3 camoB; uniform float camoOn;\nvarying float vCamo;\nvarying vec3 vP;\nvarying vec3 vN;\nvarying float vH;\n' +
+      s.fragmentShader = 'uniform float wear; uniform vec3 camoBase; uniform float baseOn; uniform float camoMode;\nuniform vec3 camoA; uniform vec3 camoB; uniform float camoOn;\nvarying float vCamo;\nvarying vec3 vP;\nvarying vec3 vN;\nvarying float vH;\n' +
         WEATHER_GLSL + '\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + WEATHER_FRAG);
     };
     mat.customProgramCacheKey = () => 'tankcamo';
@@ -484,7 +485,7 @@ TK.models = (function () {
       s.onload = () => {
         const data = TK.NEAR && TK.NEAR[file];              // 同じ形を使う車両があるので、待つ前に手元に取る
         if (!TK.byId[id].model && TK.NEAR) delete TK.NEAR[id];
-        unpack(data).then(d => { proto(id).near = close(id, decodeAll(d, proto(id))); })
+        unpack(data).then(d => { proto(id).near = decodeAll(d, proto(id)); })
           .catch(e => console.warn('近景モデルを読めませんでした: ' + id, e))      // 遠景のまま続ける
           .then(done);
       };
@@ -494,21 +495,11 @@ TK.models = (function () {
     return loading[id];
   }
 
-  // ストライカー MGS は車体の下面(1.3m)がタイヤの上(1.12m)より高く、すき間が見える。読み込んだ形の下面を下げてふさぐ
-  const LOWER = { mgs: { from: 1.3, to: 1.02 } };
-  function close(id, parts) {
-    const l = LOWER[id], g = l && parts && parts.hull;
-    if (!g || !g.attributes.position) return parts;
-    const a = g.attributes.position;
-    for (let i = 0; i < a.count; i++) if (Math.abs(a.getY(i) - l.from) < 0.05) a.setY(i, l.to);
-    a.needsUpdate = true; g.computeBoundingBox(); g.computeBoundingSphere();
-    return parts;
-  }
   function proto(id) {
     const t = TK.byId[id], made = TK.FAR && TK.FAR[t.model || id];
     if (cache[id] && !(made && cache[id].fallback)) return cache[id];     // 読み込む前に作った簡易版は、読めたら作り直す
     if (made) {
-      const p = Object.assign({ far: close(id, decodeAll(made.far, made.meta)), near: null, mat: material(t.m) }, made.meta), k = t.scale;
+      const p = Object.assign({ far: decodeAll(made.far, made.meta), near: null, mat: material(t.m) }, made.meta), k = t.scale;
       if (k) {                                          // 大きさを変えた車両（巨大要塞砲）: 形と、弾・当たり判定に使う寸法を同じ倍率にする
         for (const g of Object.values(p.far)) { const a = g.attributes.position.array; for (let i = 0; i < a.length; i++) a[i] *= k; }
         for (const key of ['deck', 'th', 'tz', 'gunY', 'gunZ', 'muzzle', 'top']) if (p[key] != null) p[key] *= k;
@@ -529,11 +520,12 @@ TK.models = (function () {
     });
   }
 
+  const CHIN = [0, 1.18, 6.8];      // 八咫烏の銃座の回る中心（enemy/heli.js の弾の出る位置と合わせる）
   // 1両ぶんの表示物。形と材質は同じ車種で共有する。meshes は [車体, 砲塔, 砲（防盾）, 砲身]（簡易版は3つ）
   function build(id) {
     const p = proto(id);
     const root = new THREE.Group();
-    const tur = new THREE.Group(); tur.position.set(0, p.deck, p.tz);
+    const tur = new THREE.Group(); tur.position.set(p.tx || 0, p.deck, p.tz);      // tx・gx: 回転翼が左右に分かれる機体の軸の位置
     const g = new THREE.Group(); g.position.set(0, p.gunY, p.gunZ);
     const src = p.far || p;
     // 車体だけは1両ごとの材質（履帯の回り方が車両ごとに違うため）
@@ -545,7 +537,8 @@ TK.models = (function () {
     if (p.far) { barrel = new THREE.Mesh(src.barrel, p.mat); meshes.push(barrel); g.add(barrel); }
     g.add(gm); tur.add(tm, g); root.add(h, tur);
     // ヘリ: turret の節がメインローター、gun の節がテールローター（メインローターと一緒には回さない）
-    if (TK.byId[id].fly) { root.add(g); g.position.set(0, p.deck + p.gunY, p.tz + p.gunZ); }
+    if (TK.byId[id].fly) { root.add(g); g.position.set(p.gx || 0, p.deck + p.gunY, p.tz + p.gunZ); }
+    if (p.tiltY) { root.add(barrel); barrel.position.set(0, p.tiltY, p.tz); }      // 傾くナセルの機体（八咫烏）: barrel の節が左右のナセル
     const subs = addSubs(id, root, meshes);
     const sp = TK.byId[id].spin, wheels = sp && TK.FAR && TK.FAR[sp.model] ? sp.at.map(([x, y, z]) => {      // 大きな車輪（ツァーリ）。game.js が回す
       const def = TK.FAR[sp.model], geo = subGeo[sp.model] || (subGeo[sp.model] = decodeAll(def.far, def.meta)), w = new THREE.Mesh(geo.hull, p.mat);
@@ -553,7 +546,13 @@ TK.models = (function () {
     }) : null;
     if (tr) filler(h, src.hull);      // 車体の子にする（照準鏡で自分の車体を隠すとき、一緒に隠れるように）
     for (const m of meshes) { m.castShadow = true; m.receiveShadow = true; }
-    return { id, root, turret: tur, gun: g, barrel, meshes, subs, wheels, p, detailed: false, tread: tr, hullMat: tr ? hm : null };
+    const v = { id, root, turret: tur, gun: g, barrel, meshes, subs, wheels, p, detailed: false, tread: tr, hullMat: tr ? hm : null, chin: null };
+    if (id === 'yatagarasu') prop('yatagarasu_chin').then(mesh => {      // あごの旋回銃座（game.js が照準へ向ける）
+      if (!mesh) return;
+      mesh.material = h.material; mesh.position.set(CHIN[0], CHIN[1], CHIN[2]); mesh.rotation.order = 'YXZ';
+      root.add(mesh); meshes.push(mesh); v.chin = mesh;
+    });
+    return v;
   }
   // 買った迷彩（campaign/camo.js）を、この1両だけに塗る（同じ車種の敵には塗らない）
   function paint(v, camo) {
@@ -636,5 +635,28 @@ TK.models = (function () {
   // 戦闘室ごとは回らず、砲だけが左右に振れる車両（見せ方だけの区別。前からある車両は表の一覧）
   const fixedHouse = id => !!(TK.byId[id].casemate || TK.STOCK_DATA && TK.STOCK_DATA.casemate.includes(id));      // 在庫の車両は印
 
-  return { build, paint, proto, detail, loadNear, loadFar, lay, fixedHouse, unpack };
+  // 車両ではない置き物（駐機した F-35 と CH-47）。車体の節だけを使う。形は近景を読み、無ければ遠景。同じ形は共有する
+  const props = {};
+  function prop(id) {
+    if (!props[id]) props[id] = (TK.FAR && TK.FAR[id] ? Promise.resolve(true) : addScript('models/far/' + id + '.js')).then(async ok => {
+      if (!ok || !(TK.FAR && TK.FAR[id])) return null;
+      const m = TK.FAR[id];
+      const near = await addScript('models/near/' + id + '.js').then(got => got && TK.NEAR && TK.NEAR[id] ? unpack(TK.NEAR[id]) : null).catch(() => null);
+      return { geo: decodeAll(near || m.far, m.meta).hull, mat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0.15 }) };
+    });
+    return props[id].then(p => {
+      if (!p) return null;
+      const mesh = new THREE.Mesh(p.geo, p.mat); mesh.castShadow = mesh.receiveShadow = true; return mesh;
+    });
+  }
+
+  // ナセルを a（ラジアン。0=真上、前へ倒すと+）だけ傾ける。回転翼の軸も一緒に回る
+  function tilt(v, a) {
+    const p = v.p, y = p.tiltY + p.tiltH * Math.cos(a), z = p.tz + p.tiltH * Math.sin(a);
+    v.barrel.rotation.x = v.turret.rotation.x = v.gun.rotation.x = a;
+    v.turret.position.set(p.tx, y, z); v.gun.position.set(p.gx, y, z);
+    v.tilt = a;
+  }
+
+  return { build, paint, proto, prop, tilt, detail, loadNear, loadFar, lay, fixedHouse, unpack };
 })();

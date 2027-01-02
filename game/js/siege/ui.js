@@ -6,7 +6,7 @@ TK.siegeUI = (function () {
   let tab = 'sortie', note = '', nat = 'all';                       // nat: 勲章ショップの国の絞り込み
   let home = 'sortie';                                             // この画面の入口: 'sortie' は迎撃戦、'front' は8人戦
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const stats = t => '貫徹 ' + t.pen + '・正面 ' + Math.round(t.armor[3]) + '・耐久 ' + t.hp + '・' + t.kmh + 'km/h・装填 ' + t.reload.toFixed(1) + '秒';
+  const stats = t => '貫徹 ' + t.pen + '・正面 ' + Math.round(t.armor[3]) + '・耐久 ' + t.hp + '・' + TK.heli.kmh(t, t.kmh) + 'km/h・装填 ' + t.reload.toFixed(1) + '秒';
 
   // 迎撃戦がまだ開いていない人（通信の部屋から勲章ショップに来た人）には、出撃を出さない
   const locked = () => K.state().cleared < TK.CAMPAIGN.UNLOCK.siege;
@@ -144,9 +144,9 @@ TK.siegeUI = (function () {
   const image = (id, cls, camo) => TK.camo.img(id, cls, camo);
   // 改造を反映した性能
   function tunedStats(g) {
-    const t = TK.byId[g.id], m = TK.combat.modSpec(t, S.totalMod(g) || {}), kmh = Math.round(t.kmh * (t.speedRoad ? m.speedRoad / t.speedRoad : 1));
+    const t = TK.byId[g.id], m = TK.combat.modSpec(t, S.totalMod(g) || {}), kmh = t.kmh * (t.speedRoad ? m.speedRoad / t.speedRoad : 1);
     const hit = m.arty ? (TK.NUKE.ids[t.id] ? '核砲弾つき・' : '') + '威力 ' + TK.ARTY_HIST.dmg(m.arty) + (m.arty.n ? '×' + m.arty.n : '') + '・貫徹 ' + Math.round(m.pen) + '・正面 ' + Math.round(t.armor[3]) : '威力 ' + Math.round(m.dmg) + '・貫徹 ' + Math.round(m.pen) + '・正面 ' + Math.round(t.armor[3]);
-    return hit + '・耐久 ' + m.hp + '・' + kmh + 'km/h・装填 ' + m.reload.toFixed(1) + '秒';
+    return hit + '・耐久 ' + m.hp + '・' + Math.round(TK.heli.kmh(t, kmh)) + 'km/h・装填 ' + m.reload.toFixed(1) + '秒';
   }
   const levels = g => Object.entries(S.UPGRADES).filter(([k]) => k !== 'ammo' || S.ammoMax(g.id)).map(([k, u]) => u.name + ' ' + S.level(g, k)).join('・');
   // どこで勲章がもらえるか
@@ -171,7 +171,7 @@ TK.siegeUI = (function () {
   }
   // 改造の画面の性能の一覧。[名前, 値, 文字, ゲージの長さ, ゲージの目盛り, 右のボタンで上げる項目]。値はどれも modSpec の結果から出す
   //  各行には、項目ごとの「上げた後」を隠して置き、ボタンに乗せた（スマホは1回押した）項目のものだけを CSS で出す
-  const KMH = (t, m) => t.kmh * (t.speedRoad ? m.speedRoad / t.speedRoad : 1);
+  const KMH = (t, m) => TK.heli.kmh(t, t.kmh * (t.speedRoad ? m.speedRoad / t.speedRoad : 1));
   const one = v => String(Math.round(v * 10) / 10), whole = v => String(Math.round(v));
   const statRows = t => [
     ['装填(秒)', (t, m) => m.reload, v => v.toFixed(2), v => 60 / v, 30, 'reload'],

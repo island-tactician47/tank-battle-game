@@ -35,7 +35,7 @@ TK.transfer = (function () {
     const list = (v, max) => Array.isArray(v) && v.length <= max ? v : bad();
     try {
       const d = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
-      const garage = list(d.g, 999).map((id, i) => Object.prototype.hasOwnProperty.call(D.PRICE, id) || TK.siege.price(id) !== undefined || Object.prototype.hasOwnProperty.call(TK.byId, id) && TK.byId[id].proto ? { uid: 'g' + (i + 1), id } : bad());
+      const garage = list(d.g, 999).map((id, i) => Object.prototype.hasOwnProperty.call(D.PRICE, id) || TK.siege.price(id) !== undefined || Object.prototype.hasOwnProperty.call(TK.byId, id) && (TK.byId[id].proto || TK.special.IDS.includes(id)) ? { uid: 'g' + (i + 1), id } : bad());
       const n = garage.length, me = int(d.me, n - 1), was = !d.n42 && d.c === 40 ? 39 : int(d.c, D.STAGES.length), cleared = !d.n44 && was >= 31 ? was + 1 : was, taken = new Set([me]);
       // 仲間はクリアした面の数で決まる
       const crew = D.CREW.map((m, k) => ({ uid: 'c' + (k + 1), name: m.name, xp: 0, tank: null, kills: 0, battles: 0, after: m.after })).filter(x => cleared >= x.after);

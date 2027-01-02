@@ -43,9 +43,9 @@ TK.sites = (function () {
       for (const s of [-1, 1]) {                                  // 西と東（点対称で置くので、南半分だけ考える）
         const wob = () => (rnd() - 0.5) * 6, col = () => BOX[Math.floor(rnd() * BOX.length)];
         turn(out, box('hangar', s * 58 + wob(), -38 + wob(), 18, 13, 9));
-        turn(out, box('jet', s * 29, -62 + wob(), 5.5, 7.5, 3, { model: s < 0 ? 'f35b' : 'rafale' }));
-        turn(out, box('jet', s * 31, -124, 5.5, 8.5, 3, { model: 'fa18e' }));
-        turn(out, box('heli', s * 74, -64 + wob(), 2.2, 8, 3.6));
+        turn(out, box('jet', s * 29, -62 + wob(), 1.6, 7.6, 3.6));
+        turn(out, box('jet', s * 31, -124, 1.6, 7.6, 3.6));
+        turn(out, box('heli', s * 74, -64 + wob(), 1.9, 7.7, 4.1));
         turn(out, box('hesco', s * 30, -18 + wob(), 1.4, 8, 2.3));
         turn(out, box('hesco', s * 62 + wob(), -8, 9, 1.4, 2.3));
         for (let k = 0; k < 2; k++) turn(out, box('house', s * (118 + k * 34), -52 + wob(), 11, 7, 7, { style: 'flat', c: 0xa29c8a }));
@@ -183,24 +183,36 @@ TK.sites = (function () {
       group.add(body);
     });
   }
-  // 駐機する戦闘機とヘリ。脚の車輪は別に描く（形は飛んでいる姿で脚が無い）。bottom: 機体の下面の高さ
+  // 駐機する F-35 と CH-47（どちらも脚まで含んだ置き物の形。models.prop）
+  //  撃破されると焼けて傾く（o.burn は world.craftHit が呼ぶ。形を読み込む前に撃破された時は、読み込んだ時に焼く）
   function parked(o, group, height) {
-    const names = o.kind === 'heli' ? ['sh60', 'sh60_prop'] : [o.model];
-    fleet('models/planes/planes_modern.js', 'planes_modern', group, 0.001, names, parts => {
-      const body = new THREE.Group();
-      for (const k in parts) body.add(parts[k]);
-      body.rotation.y = o.z < 0 ? -Math.PI / 2 : Math.PI / 2;      // 機首は中央へ向ける
-      body.updateMatrixWorld(true);
-      const bb = new THREE.Box3().setFromObject(parts[names[0]]), mid = bb.getCenter(new THREE.Vector3());
-      body.position.set(o.x - mid.x, height(o.x, o.z) + (o.kind === 'heli' ? 0.7 : 1.3) - bb.min.y, o.z - mid.z);
-      body.traverse(q => { if (q.isMesh) q.receiveShadow = true; });
+    let body = null;
+    const burnt = new THREE.MeshStandardMaterial({ color: 0x1c1a18, roughness: 1 });
+    o.burn = () => {
+      if (!body) return;
+      body.traverse(q => { if (q.isMesh) q.material = burnt; });
+      body.rotateZ((o.x > 0 ? 1 : -1) * 0.07); body.position.y -= 0.35; body.updateMatrixWorld(true);
+    };
+    const place = made => {
+      if (!group.parent) return;                                   // 読み込みの間に戦場が変わった
+      made.updateMatrixWorld(true);
+      const bb = new THREE.Box3().setFromObject(made), mid = bb.getCenter(new THREE.Vector3());
+      body = new THREE.Group(); made.position.set(-mid.x, -bb.min.y, -mid.z); body.add(made);
+      body.position.set(o.x, height(o.x, o.z), o.z);
       group.add(body);
+      if (o.dead) o.burn();
+    };
+    TK.models.prop(o.kind === 'heli' ? 'ch47' : 'f35').then(mesh => {
+      if (!mesh) return;
+      const turned = new THREE.Group(); mesh.rotation.y = o.z < 0 ? 0 : Math.PI; turned.add(mesh);      // 機首は中央へ向ける
+      place(turned);
     });
   }
 
   //  当たる物で城壁・建物でないものと飾りは、まとめて1つの形にする（描画を増やさない）
   function build(group, data, height, lin) {
-    const G = TK.fieldGround, shared = { obstacles: data.obstacles, roads: data.streets, walks: [], parks: [] };
+    //  港は地面全体を舗装（下の yard。高さ0.05）するので、道はその上へ持ち上げる（下にあると、近くで道が消えて見える）
+    const G = TK.fieldGround, shared = { obstacles: data.obstacles, roads: data.streets, walks: [], parks: [], lift: data.shore !== undefined ? 0.045 : 0 };
     const debris = TK.city.build(group, shared, height, lin);
     const parts = [], flats = [], M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1);
     const at = (x, y, z, rx, ry, rz) => M4.clone().compose(P.set(x, y, z), Q.setFromEuler(E.set(rx || 0, ry || 0, rz || 0)), S);
@@ -241,7 +253,7 @@ TK.sites = (function () {
       const { x, z, hx, hz, h } = o, y = o.y, W = hx * 2, D = hz * 2;
       made = MADE[o.kind] || 'conc';
       //  低い物（土のう・蛇籠）は幅を狭くする。機体の脚とクレーン、下へ長い橋の部品は暗くしない
-      foot = /^(jet|heli|crane|rail|rail2|pylon)$/.test(o.kind) ? null : [y + 0.4, o.kind === 'hangar' ? 2.5 : Math.min(1.2, h * 0.5)];
+      foot = /^(jet|heli|craft|crane|rail|rail2|pylon)$/.test(o.kind) ? null : [y + 0.4, o.kind === 'hangar' ? 2.5 : Math.min(1.2, h * 0.5)];
       if (o.kind === 'hangar') { flat(x, z, W + 12, D + 8, 0x66645e, 0.045, 'slab'); }      // 格納庫のまわりの舗装
       if (o.kind === 'hangar') {                                     // かまぼこ屋根の格納庫。東西の端に大きな扉
         const wall = h * 0.55, rise = h - wall;
@@ -255,12 +267,6 @@ TK.sites = (function () {
         }
         for (let k = -3; k <= 3; k++) cube(0.35, 0.5, D + 0.3, 0x6c7068, x + k * hx / 3.2, y + wall - 0.3, z);
       } else if (o.kind === 'jet' || o.kind === 'heli') {             // 駐機した機体（形は parked で読み込む）。ここは脚と車輪と車止め
-        const gy = height(x, z), nose = z < 0 ? 1 : -1, heli = o.kind === 'heli', leg = heli ? 1 : 1.9;
-        for (const [dx, dz] of heli ? [[-1.3, 1.5], [1.3, 1.5], [0, -5]] : [[-1.7, -1], [1.7, -1], [0, 4]]) {
-          cube(0.16, leg, 0.16, 0x50545a, x + dx, gy + 0.35 + leg / 2, z + dz * nose);
-          cyl(0.36, 0.36, 0.3, 8, 0x1c1c1c, x + dx, gy + 0.36, z + dz * nose, 0, 0, Math.PI / 2);
-          cube(0.5, 0.2, 0.2, 0xc8a832, x + dx, gy + 0.1, z + dz * nose + 0.5);
-        }
         parked(o, group, height);
       } else if (o.kind === 'berm') {                                // 土のうの壁（丸みのある袋を互い違いに積む）
         const out = Math.sign(-z) || 1, rows = 4, rh = h / rows, n = Math.max(1, Math.round(W / 1.4)), step = W / n;

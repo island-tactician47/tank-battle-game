@@ -603,7 +603,7 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
     } else if (t.foe === 'fort' || t.foe === 'aa' || t.foe === 'dora') {
       Object.assign(t, t.fix);
       t.fixed = true; t.speed = t.speedRoad = t.accel = t.turn = 0; t.range = 300;
-    } else if (t.foe === 'heli' || t.boomer) {
+    } else if (t.foe === 'heli' || t.foe === 'super' || t.boomer) {
       Object.assign(t, t.fix); t.range = 160;
     } else if (t.foe === 'train') {
       Object.assign(t, t.fix);

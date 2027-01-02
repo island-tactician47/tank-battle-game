@@ -7,7 +7,7 @@ TK.net = TK.net || {};
 TK.net.session = (function () {
   const L = TK.net.link, C = TK.net.codec, V3 = THREE.Vector3;
   const SNAP_SEC = 0.05, INPUT_SEC = 1 / 30, LOST_SEC = 3, HOST_LOST_SEC = 6, MAX_PLAYERS = 8;
-  const RELAY = ['spawn', 'remove', 'fire', 'impact', 'hit', 'kill', 'wave', 'cleared', 'objective', 'artyFire', 'artyBoom', 'atgm', 'burst', 'canister', 'flame', 'jet', 'subFire', 'blast', 'ram', 'shipHit', 'shipMg', 'sunk', 'revive', 'beam', 'drill', 'special'];
+  const RELAY = ['spawn', 'remove', 'fire', 'impact', 'hit', 'kill', 'wave', 'cleared', 'objective', 'artyFire', 'artyBoom', 'atgm', 'burst', 'canister', 'flame', 'jet', 'subFire', 'blast', 'ram', 'shipHit', 'shipMg', 'sunk', 'revive', 'beam', 'drill', 'special', 'craft'];
   const S = { role: null, room: '', link: null, me: '', host: '', players: [], setup: null, inGame: false, opt: null, on: {} };
   const tell = (name, a) => { if (S.on[name]) S.on[name](a); };
   let helloTimer = 0;
@@ -66,7 +66,7 @@ TK.net.session = (function () {
   }
   const cleanCamo = c => typeof c === 'string' && TK.camo.get(c) ? c : null;
   // 防衛線・侵攻戦に連れて行く自分の仲間（3両まで）
-  const cleanAI = list => (Array.isArray(list) ? list : []).slice(0, 3).filter(a => a && Object.prototype.hasOwnProperty.call(TK.byId, a.id) && a.id !== 'hq' && TK.campaign.aiCanRide(a.id) && !['fly', 'boomer', 'fixed', 'naval', 'rail'].some(k => TK.byId[a.id][k]))
+  const cleanAI = list => (Array.isArray(list) ? list : []).slice(0, 3).filter(a => a && Object.prototype.hasOwnProperty.call(TK.byId, a.id) && a.id !== 'hq' && TK.campaign.aiCanRide(a.id) && !['boomer', 'fixed', 'naval', 'rail'].some(k => TK.byId[a.id][k]))
     .map(a => ({ id: a.id, mod: cleanMod(a.mod), camo: cleanCamo(a.camo), level: Math.max(1, Math.min(TK.CAMPAIGN.MAX_LEVEL || 30, Math.floor(Number(a.level)) || 1)) }));
   // 進み具合は数だけを受ける
   const cleanInfo = i => { const n = v => Math.max(0, Math.floor(Number(v)) || 0), f = i.f || {}; return { c: n(i.c), g: n(i.g), b: n(i.b), w: n(i.w), k: n(i.k), n: n(i.n), f: { hold: n(f.hold), assault: n(f.assault), zone: n(f.zone) } }; };
