@@ -128,10 +128,10 @@ TK.trainRide = (function () {
   // ---- 射撃
   // 乗り手の戦車の火力から、1発の威力と間隔を決める
   function gun(t) {
-    const s = t.gspec || t.spec, human = t.human || t.isPlayer, rapid = human && s.rapid, skill = t.skill ? t.skill.reload : 1;
-    const dmg = s.arty ? (s.arty.dmg || s.dmg) * (s.arty.n || 1) : rapid ? rapid.dmg : s.dmg * (s.oldK || 1);
+    const s = t.gspec || t.spec, rapid = s.rapid, skill = t.skill ? t.skill.reload : 1;
+    const dmg = s.arty ? (s.arty.dmg || s.dmg) * (s.arty.n || 1) : rapid ? rapid.dmg * s.dmg / TK.byId[t.id].dmg : s.dmg * (s.oldK || 1);
     const clip = s.clip, reload = (rapid ? rapid.reload : clip ? ((clip.n - 1) * clip.gap + s.reload) / clip.n : s.reload) * skill;      // 弾倉式は1発あたりの平均
-    const dps = Math.max(8, dmg / Math.max(0.2, reload)) * cfg().power;
+    const dps = Math.max(8, dmg / Math.max(rapid ? 0.05 : 0.2, reload)) * cfg().power;
     const every = Math.max(2, Math.min(7, reload));
     return { dmg: dps * every, every, pen: Math.max(100, s.pen || 0), cal: Math.max(75, Math.min(152, s.cal || 105)), shell: Math.max(300, s.shell || 300) };
   }
@@ -156,7 +156,7 @@ TK.trainRide = (function () {
     if (t.dead || !t.riding || t.reload > 0) return false;
     if (t.ai && offAim(t) > 0.04) return false;      // AI は砲塔が向くまで撃たない
     const T = train(), B = TK.trainMode.S.B, api = TK.trainMode.S.api, g = gun(t), m = muzzle(t, g);
-    const spread = t.ai ? 0.004 : 0.0015;
+    const spread = t.ai && !TK.trainMode.S.B.versus ? 0.004 : 0.0015;
     m.dir.x += (api.rand() - 0.5) * spread; m.dir.y += (api.rand() - 0.5) * spread; m.dir.z += (api.rand() - 0.5) * spread; m.dir.normalize();
     // sec: この弾の威力と貫徹（戦車の主砲とは別。榴弾の爆風は持たない）
     const sec = Object.assign({}, t.spec, { dmg: g.dmg, pen: g.pen, cal: g.cal, shell: g.shell, oldK: 0, flat: 0, mgOnly: false, rapid: null });

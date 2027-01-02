@@ -622,7 +622,7 @@ TK.combat = (function () {
     const m = muzzlePoint(t);
     unsafe(t);
     const hand = (t.isPlayer || t.human) && !t.bot;      // bot は調整の試合で AI が動かす自分の車両（人だけの有利を付けない）
-    const sp = hand ? 0.0015 : 0.004;
+    const sp = hand || B.versus ? 0.0015 : 0.004;      // 8対8は人も AI も同じばらつき
     m.dir.x += (rand() - 0.5) * sp; m.dir.y += (rand() - 0.5) * sp; m.dir.z += (rand() - 0.5) * sp;
     if (shot) {
       t.reload = t.reloadMax = t.spec.reload * (aiK(t) ? diff.reload : 1) * (t.skill ? t.skill.reload : 1);
@@ -632,19 +632,20 @@ TK.combat = (function () {
       return true;
     }
     B.shells.push({ pos: m.pos.clone(), vel: m.dir.normalize().multiplyScalar(t.spec.shell), from: t, life: B.yamato || t.spec.fixShell ? 7 : 4 });   // 大和の戦いは遠くまで届くように
-    // 2つの武器を持つ車両は、撃った時の武器の諸元を弾に持たせる（飛んでいる間に切り替えても変わらない）。人の連射は下の sec が持つ
-    if (t.stash && !(hand && t.spec.rapid)) B.shells[B.shells.length - 1].alt = t.spec;
+    // 2つの武器を持つ車両は、撃った時の武器の諸元を弾に持たせる（飛んでいる間に切り替えても変わらない）。連射は下の sec が持つ
+    if (t.stash && !t.spec.rapid) B.shells[B.shells.length - 1].alt = t.spec;
     if (t.useMsl) t.mslLeft--;
     if (t.spec.twin) t.side = !t.side;
     // 榴弾に切り替えていれば、弾に持たせる（飛んでいる間に切り替えても変わらない）
     if (t.ammoHe && hand) Object.assign(B.shells[B.shells.length - 1], TK.HE.load(t.spec));
-    // 対空機関砲を人が撃つとき: 押している間、小さい弾を続けて撃つ（改造の威力と装填は同じ割合で掛かる）
-    const rapid = hand && t.spec.rapid, base0 = rapid && TK.byId[t.id];
+    // 対空機関砲などの連射: 小さい弾を続けて撃つ。人も AI も同じ（改造の威力と装填は同じ割合で掛かる）
+    const rapid = t.spec.rapid, base0 = rapid && TK.byId[t.id];
     if (rapid) B.shells[B.shells.length - 1].sec = Object.assign({}, t.spec, { dmg: rapid.dmg * t.spec.dmg / base0.dmg });
     if (g) Object.assign(B.shells[B.shells.length - 1], { atgm: g, guide: true, life: Math.min(g.max / g.speed, 10), start: m.pos.clone(), o: new V3(t.pos.x, m.pos.y, t.pos.z),
       mark: t.ai && t.ai.target || null, part: t.ai && !t.ai.target && t.ai.part || null, err: t.ai ? t.ai.err.clone() : null, last: t.input.aim.clone() });     // 10秒は「ゲームの値」（戦場より長く飛ばさない）
     t.reload = t.reloadMax = t.spec.reload * (aiK(t) ? diff.reload : 1) * (t.skill ? t.skill.reload : 1);
-    if (rapid) t.reload = t.reloadMax = rapid.reload * t.spec.reload / base0.reload;
+    if (rapid) t.reload = t.reloadMax = rapid.reload * t.spec.reload / base0.reload * (aiK(t) ? diff.reload : 1) * (t.skill ? t.skill.reload : 1);
+    if (rapid) { t.reload -= Math.min(t.over || 0, t.reload / 2); t.over = 0; }
     if (isMulti(t)) { t.mainReload = t.mainMax = t.reload; t.gap = t.reload = t.reloadMax = SUB_GAP; }
     if (t.spec.clip) {                       // 弾倉式: 残りがあれば短い間隔で次弾。改造・練度・難しさは長い装填と同じ割合で掛ける
       if (!(t.clip > 0)) t.clip = t.spec.clip.n;
@@ -745,7 +746,7 @@ TK.combat = (function () {
     t.gap = t.reload = t.reloadMax = SUB_GAP;
     const dir = new V3(Math.sin(m.ty) * Math.cos(m.pitch), Math.sin(m.pitch), Math.cos(m.ty) * Math.cos(m.pitch)).applyQuaternion(t.quat);
     const pos = new V3(m.x, m.y + sp.gun, m.z).applyQuaternion(t.quat).add(t.pos).addScaledVector(dir, sp.muzzle);
-    const k = t.isPlayer || t.human ? 0.0015 : 0.004;
+    const k = t.isPlayer || t.human || B.versus ? 0.0015 : 0.004;
     dir.x += (rand() - 0.5) * k; dir.y += (rand() - 0.5) * k; dir.z += (rand() - 0.5) * k;
     const sec = { dmg: sp.dmg * t.spec.dmg / base.dmg, pen: sp.pen * t.spec.pen / base.pen, cal: sp.cal, rico: sp.rico, manual: true };      // manual: 人が狙って撃つ砲（陸上大和にも効く）
     B.shells.push({ pos: pos.clone(), vel: dir.clone().normalize().multiplyScalar(sp.shell), from: t, sec, life: 4 });
@@ -839,11 +840,13 @@ TK.combat = (function () {
   // 撃破のとき砲塔が吹き飛ぶか（約3回に1回）。見た目用なので乱数は使わない（使うと以後の展開が変わる）
   const blowsOff = (t, at) => t.id !== 'truck' && !t.spec.noBlow && !t.spec.rail && !t.spec.weak && Math.abs(Math.round(at.x * 97 + at.z * 53 + B.time * 31)) % 3 === 0;
   // 敵の履帯: 足回り（車体の下の方の、左右の端）に当てた弾の威力がたまると切れて、その場から動けなくなる（砲は撃てる）
-  //  装甲で弾かれた弾も数える。味方と人の操作する戦車、装輪車・要塞砲・列車は切れない。切れた直後の1回だけ true
+  //  装甲で弾かれた弾も数える。装輪車・要塞砲・列車は切れない（味方と人の戦車は下の canCut）。切れた直後の1回だけ true
+  // 味方と人の履帯が切れるのは、8対8の難易度300以上だけ（敵の車両はいつでも切れる）
+  const canCut = t => TK.evenMatch || t.team !== 0 && !t.human || !!(B.versus && B.mission && B.mission.gz >= 300);
   const TRACK_HP = 0.3;                                     // 切れるまでにためる威力（耐久に対する割合）
   function hitTrack(t, s, hit, point) {
     const p = t.spec;
-    if (p.fly || t.cut || t.riding || cfg.vs || cfg.even || t.crossing || !TK.evenMatch && (t.team === 0 || t.human) || p.wheels || p.fixed || p.rail || p.weak || hit.part !== 'hull' || hit.face === 'top') return false;
+    if (p.fly || t.cut || t.riding || cfg.vs || cfg.even || t.crossing || !canCut(t) || p.wheels || p.fixed || p.rail || p.weak || hit.part !== 'hull' || hit.face === 'top') return false;
     const lp = point.clone().sub(t.pos).applyQuaternion(t.quat.clone().invert());
     if (lp.y > t.p.deck * 0.7 || Math.abs(lp.x) < p.W / 2 - Math.min(0.66, p.W * 0.17) * 1.5) return false;
     t.trackDmg = (t.trackDmg || 0) + s.dmg;
@@ -885,7 +888,9 @@ TK.combat = (function () {
     }
     const weak = from.old && kind === 'bounce';         // 旧式の大群が撃って弾かれた弾は、いつもの弾かれの2割（下限は1）
     if (weak) dmg *= OLD.bounce;
-    dmg = (B.strict || s.mgOnly || shell.sec && s.rapid) && kind === 'bounce' ? 1 : Math.max(weak ? 1 : 2, Math.round(dmg));      // 下限は2（史実モードと、人の連射の弾かれた弾は1）
+    const fast = !!(shell.sec && s.rapid) && !shell.chip;      // 連射の弾（ガトリングは削り方が別）。弾かれたら0、抜けた時の下限は1
+    if (fast && s.rapid.thin && kind === 'pen' && !t.spec.fly && s.pen >= r.armor * 2) dmg *= s.rapid.thin;      // 貫徹に余裕がある薄い装甲には、威力が増す
+    dmg = fast ? kind === 'bounce' ? 0 : Math.max(kind === 'pen' && !t.riding ? 1 : 0, Math.floor(dmg + rand())) : (B.strict || s.mgOnly || shell.sec && s.rapid) && kind === 'bounce' ? 1 : Math.max(weak ? 1 : 2, Math.round(dmg));      // 下限は2。連射は1発が小さいので、端数は確率で切り上げる（威力の改造が消えないように）
     if (shell.chip && kind === 'bounce' && rand() > shell.chip) dmg = 0;      // ガトリングの弾かれた弾は、ときどきだけ削る
     if (t.spec.fly && !t.human && !t.isPlayer && !shell.sec && s.cal >= 57) { kind = 'pen'; dmg = t.hp; }      // AI のヘリは戦車砲が当たれば一撃（人が乗るヘリは耐久で受ける）
     if (t.spec.fly && isAA(from)) dmg = Math.round(dmg * aaBonus(from));      // 対空の車両と対空砲は、ヘリに特攻
@@ -1011,7 +1016,7 @@ TK.combat = (function () {
     if (!best) return;
     const d = t.pos.distanceTo(best.pos);
     // 仲間（キャンペーン）は難しさに関係なく、本人の腕前で狙う
-    const jitter = (t.skill ? DIFF.normal.err * t.skill.aim : diff.err) * (1 + d / 90) * (t.team === 0 && !t.duelAI ? 1.1 : 1);
+    const jitter = (t.skill ? DIFF.normal.err * t.skill.aim : diff.err) * (1 + d / 90) * (t.team === 0 && !t.duelAI && !B.versus ? 1.1 : 1);
     if (!(t.smart && same)) ai.err.set((rand() - 0.5) * jitter, (rand() - 0.4) * jitter * 0.45, (rand() - 0.5) * jitter);   // 強いAIは同じ相手なら撃つたびに詰めた狙いを捨てない
     // 行き先：相手から少し離れた横。見えないときは相手の方へ詰める
     const want = canSee(t, best) ? 55 + t.spec.armor[0] * 0.02 + (ai.side + 1) * 18 : 12;
@@ -1091,6 +1096,11 @@ TK.combat = (function () {
     // 照準：車体の中ほどと砲塔の間を狙う
     inp.aim.set(o.pos.x, o.pos.y + o.p.deck * 0.95, o.pos.z);
     if (t.smart) TK.smartAI.aim(t, o, inp.aim);            // 抜ける所（車体か砲塔）を狙う
+    // 8対8の「履帯を狙う」性格（AI の約3割）: 相手の側面が見えている間は、足回りを撃って止めに行く
+    if (B.versus && t.hunter === undefined) t.hunter = rand() < 0.3;
+    if (t.hunter && !cfg.vs && !cfg.even && !o.riding && !o.cut && !o.spec.fly && !o.spec.wheels && !o.spec.fixed && !o.spec.rail && o.core === undefined && canCut(o) &&
+      Math.abs(Math.sin(Math.atan2(t.pos.x - o.pos.x, t.pos.z - o.pos.z) - o.heading)) > 0.7 &&
+      W.rayWorld(eye(t), new V3(o.pos.x, o.pos.y + o.p.deck * 0.35, o.pos.z)) >= 0.96) inp.aim.set(o.pos.x, o.pos.y + o.p.deck * 0.35, o.pos.z);      // 低い壁の裏なら狙わない
     if (t.aimTurret || ai.over) inp.aim.y = o.pos.y + o.p.deck + o.p.th * 0.5;      // 車体が土のうに隠れた相手は砲塔
     TK.depress.aim(t, o, inp.aim, B);                     // 下がり切らない近くの相手は砲塔（enemy/depress.js）
     inp.aim.add(ai.err);
@@ -1201,7 +1211,7 @@ TK.combat = (function () {
       const h = hitTank(f, m.pos, end);
       if (h) return;
     }
-    if (fire(t)) { if (/^fort_x/.test(t.id)) B.nextGiant = B.time + 4; ai.err.multiplyScalar(0.65); if (t.smart) ai.think = Math.min(ai.think, 0.15); }   // 強いAIは撃ったらすぐ考え直す（陰へ下がる）
+    if (fire(t)) { if (/^fort_x/.test(t.id)) B.nextGiant = B.time + 4; ai.err.multiplyScalar(t.spec.rapid ? Math.pow(0.65, t.reloadMax / t.spec.reload) : 0.65); if (t.smart && !t.spec.rapid) ai.think = Math.min(ai.think, 0.15); }   // 強いAIは撃ったらすぐ考え直す（陰へ下がる）
   }
 
   // ------------------------------------------------ 戦いの組み立て
@@ -1385,7 +1395,9 @@ TK.combat = (function () {
         continue;
       }
       if (t.dead) continue;
-      t.reload = Math.max(0, t.reload - dt * (t.supp > B.time ? TK.special.GATLING.supK : 1));      // ガトリングに制圧されている間は装填が遅い
+      const left = t.reload - dt * (t.supp > B.time ? TK.special.GATLING.supK : 1);      // ガトリングに制圧されている間は装填が遅い
+      t.over = t.spec.rapid && t.reload > 0 && left < 0 ? -left : 0;      // 連射は、コマの余りを次の1発へ持ち越す（装填の改造が 60fps でも効くように）
+      t.reload = Math.max(0, left);
       // 弾の種類を切り替えたら、主砲を装填し直す（人の操作だけ）
       const he = t.ai ? wantCanister(t) : !!t.input.he && TK.HE.canSwitch(t);
       if (he !== !!t.ammoHe) {

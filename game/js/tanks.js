@@ -623,6 +623,8 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
   const SCAMO = [0x5c4c30, 0x38402a], USCAMO = [0x6a4a30, 0x948258];
   // 砲身が左右に離れている車両は交互に撃つ（値はモデルの砲身の位置）
   for (const [id, x] of [['gepard', 1.5], ['type87aa', 1.5], ['zsu234', 0.2]]) { const t = list.find(o => o.id === id); if (t) t.twin = x; }
+  // 対空機関砲の連射の速さ。画面の1発は、実物の1〜4発ぶん（毎秒約15発。これより速くすると、コマ数で撃てる数が変わる）
+  for (const [id, dmg] of [['gepard', 1], ['type87aa', 1], ['m163', 1], ['zsu234', 1]]) { const t = list.find(o => o.id === id); if (t) t.rapid = { reload: 0.066, dmg, thin: 3 }; }
   for (const [ids, camo] of [['t35 t35_k s2b1 s2a3 s2s4 zu23', SCAMO], ['m728 m60a2 m551 m551_k m163', USCAMO], ['gepard', NCAMO], ['type87aa', JCAMO]])
     for (const t of list) if (ids.split(' ').includes(t.id)) t.m.camo = camo;
   TK.TANKS = list.filter(t => !t.hist && !t.foe && !t.shopOnly);

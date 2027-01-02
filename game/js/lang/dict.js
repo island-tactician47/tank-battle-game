@@ -2420,4 +2420,6 @@ TK.DICT = [
 ["決着まで", "Time:", "用时"],
 ["観戦　移動: スティック（WASD）　上下: ▲▼（スペース・Shift）", "Watching  Move: stick (WASD)  Up/Down: ▲▼ (Space/Shift)", "观战　移动：摇杆（WASD）　升降：▲▼（空格・Shift）"],
 ["前の画面へ", "Previous screen", "返回上一页"],
+["履帯を切られた", "Your track is broken", "履带被打断"],
+["履帯を修復した", "Track repaired", "履带已修复"],
 ];

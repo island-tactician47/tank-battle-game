@@ -40,7 +40,7 @@ TK.special = (function () {
   // 砲の付け根（fire と同じ所。砲身が建物にめり込んでいても、そこから先を見る）
   const gunBase = t => new V3(0, t.p.deck + t.p.gunY, t.p.tz).applyQuaternion(t.quat).add(t.pos);
   function aimDir(t, A, spread) {
-    const m = A.muzzlePoint(t), sp = spread * (human(t) ? 0.4 : 1);
+    const m = A.muzzlePoint(t), sp = spread * (human(t) || TK.combat.versus ? 0.4 : 1);      // 8対8は人も AI も同じ
     m.dir.x += (A.rand() - 0.5) * sp; m.dir.y += (A.rand() - 0.5) * sp; m.dir.z += (A.rand() - 0.5) * sp;
     m.dir.normalize();
     return m;

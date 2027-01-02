@@ -189,7 +189,7 @@ TK.game = (function () {
       if (r.core) { if (from.isPlayer) say(r.core === 'shield' ? 'シールド −' + r.dmg : r.dmg ? '司令部に −' + r.dmg : '司令部はまだ撃てない', r.core === 'shield' ? 'partial' : 'pen'); return; }
       if (from.isPlayer && t.team !== from.team) { TK.juice.hit(r.kind); t.shotAt = B.time; if (r.dmg) t.myHit = B.time; say(word + ' ' + face + ' −' + r.dmg, r.kind); if (r.cut) feed('★ ' + t.spec.name + ' の履帯を切った', 'good'); }
       else if (from.isPlayer && t !== from) say('味方を爆風に巻き込んだ −' + r.dmg, 'bounce');
-      if (t.isPlayer && !r.ram) {
+      if (t.isPlayer && !r.ram && r.dmg) {      // 削れない弾を弾いても揺らさない
         const f0 = salvoHit.from, same = !!f0 && (f0 === from || !f0.nid && !from.nid && f0.spec.name === from.spec.name) && B.time - salvoHit.at < 2;               // 斉射の連続した被弾は合計で出す
         salvoHit = { from, at: B.time, dmg: (same ? salvoHit.dmg : 0) + r.dmg };
         say((t === from ? '自分の爆風に巻き込まれた −' : from.spec.name + (from.spec.boomer ? 'の爆発を受けた −' : from.spec.blast || r.own ? 'に巻き込まれた −' : (r.arty ? ' の砲撃' : ' の弾') + 'を受けた −')) + salvoHit.dmg, 'pen');   // 何にやられたかを必ず出す
@@ -888,6 +888,12 @@ TK.game = (function () {
     $('hpText').textContent = p.hp + ' / ' + p.spec.hp + (safe ? '　無敵' : '');
     squadHud(p);
     speedHud(p);
+    // 自分の履帯が切れた時と直った時の知らせ（通信の参加者にも出る）
+    if (p.dead) p.cutShown = false;      // 復活で直った時は知らせない
+    else if (!!p.cut !== !!p.cutShown) {
+      p.cutShown = !!p.cut;
+      const text = p.cut ? '履帯を切られた' : '履帯を修復した'; say(text, p.cut ? 'bounce' : 'pen'); feed(text, p.cut ? 'bad' : 'good');
+    }
     const alive = B.alive || [1, 1];
     if (!roster()) {
     $('count').innerHTML = B.rules ? B.rules.hud(B) : B.mode === 'team' ? '<b class="good">味方 ' + alive[0] + '</b>　<b class="bad">敵 ' + alive[1] + '</b>' : 'ウェーブ ' + B.wave + '/' + B.waves + '　<b class="bad">敵 ' + alive[1] + '</b>　撃破 ' + B.kills;
