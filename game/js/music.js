@@ -225,7 +225,7 @@ TK.music = (function () {
         ctx.decodeAudioData(Uint8Array.from(atob(d.b64), c => c.charCodeAt(0)).buffer, buf => {
           if (part !== out) return;
           source = ctx.createBufferSource(); source.buffer = buf; source.loop = true;
-          source.loopStart = 0.1; source.loopEnd = 0.1 + d.len;
+          source.loopStart = 0.1 + (d.intro || 0); source.loopEnd = source.loopStart + d.len;      // intro があれば、前奏は最初の1回だけ
           source.connect(out); source.start(0, 0.1);
         }, fail)?.catch(() => {});
       });

@@ -1094,7 +1094,7 @@ TK.game = (function () {
     const w = TK.world.stage;
     return !w ? null : w.snowy || w.ground === 'snow' ? 'snow' : w.ground === 'sand' ? 'desert' : w.town || w.longTown || /市街|街区|旧市街|下町|路地/.test(w.name) || /_city$/.test(w.fieldMap || '') ? 'town' : null;
   };
-  const COMMON = ['siege', '8vs8', 'odd'];
+  const COMMON = ['siege', '8vs8', 'odd', 'scope', 'blitz', 'wave', 'giant'];
   let turn = 0;       // 地形の曲が無い戦いは、出撃のたびに順番に回す
   function pickSong() {
     const stage = songOpt && songOpt.campaign ? songOpt.campaign.stage : -1, S = stage >= 0 ? TK.CAMPAIGN.STAGES[stage] : null;
@@ -1102,7 +1102,7 @@ TK.game = (function () {
     if (boss) return 'mp3:boss';
     if (S) return 'mp3:' + stageSong(stage);
     if (songOpt && songOpt.history) return 'mp3:' + ['history', ...ERA_SONGS][[...String(songOpt.history.battle)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 0) % 4];
-    // 迎撃戦・防衛線・侵攻戦・日替わり・8対8・サンドボックス・通信対戦は共通。地形の曲が無ければ、3曲を順番に
+    // 迎撃戦・防衛線・侵攻戦・日替わり・8対8・サンドボックス・通信対戦は共通。地形の曲が無ければ、COMMON を順番に
     return 'mp3:' + (landSong() || COMMON[turn++ % COMMON.length]);
   }
   function song() {
