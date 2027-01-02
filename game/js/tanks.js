@@ -38,7 +38,7 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
   const SP = (kind, o) => Object.assign(list[list.length - 1], { proto: true, stock: true, sp: kind }, o);
   T('laser', 'jp', 'modern', 2037, '試製レーザー戦車（架空）', 7.6, 3.4, 2.7, 65, 3.4, 40,
     { n: 5, wr: 0.36, rr: 2, tt: 'wedge', ts: [3.6, 3.0, 0.85], tz: -0.25, skirt: 1, color: 0x34393f });
-  SP('laser', { fixHp: 245, fixDmg: 30, fixReload: 1.2, noBlow: true });
+  SP('laser', { fixHp: 245, fixDmg: 100, fixReload: 1.2, noBlow: true });
   T('plasma', 'jp', 'modern', 2038, '試製プラズマ砲戦車（架空）', 7.7, 3.8, 3.0, 60, 5.2, 36,
     { n: 7, wr: 0.34, rr: 3, tt: 'box', ts: [3.8, 3.2, 0.9], tz: -0.1, skirt: 1, color: 0x55505e });
   SP('plasma', { fixHp: 235, fixDmg: 180, fixReload: 6, noBlow: true });

@@ -271,7 +271,7 @@ html.lang-en .sRow>em{width:44px;font-size:11px}
 #profBox .pfSum{display:flex;flex-wrap:wrap;gap:6px}#profBox .pfSum div{background:rgba(255,255,255,.07);border-radius:8px;padding:4px 10px}#profBox .pfSum small{display:block;font-size:11px;opacity:.75}
 #profBox h4{margin:12px 0 4px}#profBox table{width:100%;border-collapse:collapse;font-size:12px}#profBox th,#profBox td{text-align:left;padding:2px 6px;border-bottom:1px solid rgba(255,255,255,.12)}#profBox .pfNote{font-size:11px;opacity:.7;margin-top:8px}
 #guns{position:fixed;left:50%;top:calc(50% + 26px);transform:translateX(-50%);display:flex;gap:4px;pointer-events:none}#guns[hidden]{display:none}
-#guns i{font:700 10px/1 sans-serif;padding:2px 4px;border-radius:3px;background:rgba(0,0,0,.55);color:#e8b53a;border:1px solid #e8b53a}#guns i.on{color:#7fe06a;border-color:#7fe06a}#guns i.no{color:#8a8a8a;border-color:#666;opacity:.7}
+#guns i{font:700 10px/1 sans-serif;padding:2px 4px;border-radius:3px;background:rgba(0,0,0,.55);color:#e8b53a;border:1px solid #e8b53a}#guns i.on{color:#7fe06a;border-color:#7fe06a}#guns i.no{color:#8a8a8a;border-color:#666;opacity:.7}#guns i.danger{font-size:16px;padding:5px 10px;color:#fff;background:rgba(110,0,160,.9);border-color:#e0b0ff;animation:meltChip .25s ease-in-out infinite alternate}@keyframes meltChip{to{background:rgba(190,30,60,.95);transform:scale(1.1)}}
 .uReset{margin:8px 0 0}.uReset b{color:#ffd34d}
 .uAsk{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.7)}.uAsk>div{background:#20262e;border:2px solid #ffd34d;border-radius:10px;padding:14px 20px;text-align:center;max-width:90vw}.uAsk p{margin:5px 0}.uAsk p b{color:#ffd34d}.uAsk .row{display:flex;gap:12px;justify-content:center;margin-top:10px}.uAsk .danger{background:#a8382c}
 
@@ -361,3 +361,10 @@ body.watching #status,body.watching #fire,body.watching #scope,body.watching #am
 #cooling { position: fixed; left: 50%; top: 26%; transform: translateX(-50%); z-index: 20; pointer-events: none; padding: 10px 22px; border: 2px solid #ff6a4a; border-radius: 10px; background: rgba(70, 10, 0, 0.8); color: #fff; font-size: 24px; display: flex; gap: 14px; white-space: nowrap; animation: coolBlink 0.8s ease-in-out infinite alternate; }
 #cooling[hidden] { display: none; }
 @keyframes coolBlink { to { border-color: #ffd2c0; } }
+
+#meltdown { position: fixed; inset: 0; z-index: 20; pointer-events: none; box-shadow: inset 0 0 calc(40px + var(--k, 0) * 220px) rgba(190, 60, 255, calc(0.35 + var(--k, 0) * 0.6)); animation: meltPulse 0.35s ease-in-out infinite alternate; }
+#meltdown[hidden] { display: none; }
+@keyframes meltPulse { to { background: rgba(170, 50, 255, 0.16); } }
+#meltdown.heat { box-shadow: inset 0 0 calc(30px + var(--k, 0) * 200px) rgba(255, 70, 20, calc(0.2 + var(--k, 0) * 0.6)); animation-name: heatPulse; }
+@keyframes heatPulse { to { background: rgba(255, 60, 20, 0.1); } }
+#guns i.danger.heat { background: rgba(150, 30, 0, 0.9); border-color: #ffb090; }

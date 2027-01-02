@@ -126,7 +126,7 @@ TK.combat = (function () {
       const f = t.team === 0 && heroes()[0] || B.tanks.find(o => o !== t && !o.dead && o.team === t.team);
       [x, z] = W.freeSpot(f ? f.pos.x : x, f ? f.pos.z - 12 : z, r, free);
     }
-    Object.assign(t, { down: 0, dead: false, hp: t.spec.hp, turretOff: false, gone: false, v: 0, knock: null, wreckT: 0, reload: 1, volley: 0, charge: 0, lastHitBy: null, ownBlast: null, burn: null, burning: false, clip: t.spec.clip && t.spec.clip.n, cut: null, trackDmg: 0 });
+    Object.assign(t, { down: 0, dead: false, hp: t.spec.hp, turretOff: false, gone: false, v: 0, knock: null, wreckT: 0, reload: 1, volley: 0, charge: 0, boil: 0, spv: 0, lastHitBy: null, ownBlast: null, burn: null, burning: false, clip: t.spec.clip && t.spec.clip.n, cut: null, trackDmg: 0 });
     if (t.spec.sp === 'laser') Object.assign(t, { heat: 0, hot: false, hotAim: null, rest: false, spv: 0 });
     if (front) { t.safeUntil = B.time + TK.front.SAFE; t.fresh = B.versus; }           // 8人戦: 復活直後は少しの間ダメージを受けない（撃つと切れる）
     t.input.throttle = t.input.steer = 0; t.input.fire = false;
@@ -908,6 +908,8 @@ TK.combat = (function () {
     else if (shell.chip && kind === 'bounce' && rand() > shell.chip) dmg = 0;      // ガトリングの弾かれた弾は、ときどきだけ削る
     // 戦車砲が当たれば、ヘリは一撃（速い型の機体は、防御の改造で耐える回数が増える）
     if (t.spec.fly && !shell.sec && s.cal >= 57) { kind = 'pen'; const n = TK.heli.full(t) ? (t.spec.heliTough || 0) + (TK.byId[t.id].heliBase || 0) : 0; dmg = n ? Math.ceil(t.spec.hp / (n + 1)) : t.hp; }
+    // 最大まで溜めたプラズマ弾の直撃は、装甲に関係なく一撃（固定の砲台・列車・司令部・超重戦車は除く。そちらは普通の計算）
+    if (shell.plasma >= 0.999 && !t.spec.fly && !t.spec.fixed && !t.spec.rail && !t.spec.weak && !t.spec.crusher && !t.riding && t.core === undefined && !t.hq && t.team !== from.team) { kind = 'pen'; dmg = t.hp; }
     if (t.spec.fly && isAA(from)) dmg = Math.round(dmg * aaBonus(from));      // 対空の車両と対空砲は、ヘリに特攻
     if (from.spec.fly && isAA(t)) dmg = Math.max(1, Math.round(dmg * (TK.AA_GUARD || AA_GUARD)));
     if (t.spec.fly && from.id === 'gatling') dmg = Math.floor(dmg * 1.1 + rand());      // ガトリングはヘリに1.1倍（端数は確率で切り上げる。2027-01-02）
@@ -1401,7 +1403,18 @@ TK.combat = (function () {
 
   // 通信プレイ中は net/session.js が間に入る（ホストは入力を流し込んでから計算、ゲストは届いた写しを描くだけ）
   // 報酬の近未来戦車（js/special.js）に渡す道具
-  const SP = { B, W, emit, applyHit, sweep, muzzlePoint, damage, blast, boxDist: splashDist, reaches, canSee, aiK, unsafe, diff: () => diff, rand: () => rand() };
+  // プラズマ砲の自爆: 周りの車両を敵味方なく巻き込んで、自分は撃破
+  function meltdown(t, hi) {
+    const at = t.pos.clone(); at.y += 1.5;
+    emit('burst', t, at, hi.r);
+    for (const o of B.tanks.slice()) {
+      if (o === t || o.dead || o.gone) continue;
+      const d = splashDist(o, at);
+      if (d <= hi.r && reaches(at, o)) damage(o, t, hi.dmg * (1 - 0.5 * d / hi.r));
+    }
+    t.ownBlast = t; killed(t, t, true);
+  }
+  const SP = { meltdown, B, W, emit, applyHit, sweep, muzzlePoint, damage, blast, boxDist: splashDist, reaches, canSee, aiK, unsafe, diff: () => diff, rand: () => rand() };
   const PJ = { damage, kill: (t, from) => killed(t, from, false), orient: t => orient(t), remove: t => { t.gone = true; emit('remove', t); } };
   function update(dt) { if (B.net) B.net.update(dt, step); else step(dt); }
   function step(dt) {
@@ -1440,7 +1453,7 @@ TK.combat = (function () {
       const nuke = !t.ai && !!t.input.he && t.nukeLeft > 0;
       if (nuke !== !!t.nukeOn) { t.nukeOn = nuke; t.reload = t.reloadMax = t.spec.reload * (t.skill ? t.skill.reload : 1); }
       t.recoil = Math.max(0, t.recoil - dt * (t.spec.emg ? 10 : 3));      // 電磁砲は砲身の戻りも速い
-      if (t.riding) { if (t.spec.sp === 'laser') TK.special.tick(t, dt, SP); TK.trainAI.rider(t, dt); continue; }      // 装甲列車に乗っている間は、列車の砲を撃つ（js/train/）
+      if (t.riding) { if (t.spec.sp === 'laser') TK.special.tick(t, dt, SP); else if (t.spec.sp === 'plasma') t.charge = t.boil = t.spv = 0; TK.trainAI.rider(t, dt); continue; }      // 装甲列車に乗っている間は、列車の砲を撃つ（js/train/）
       if (t.stash) {
         t.stash.reload = Math.max(0, t.stash.reload - dt);
         setWeapon(t, t.ai ? wantMsl(t) : !!t.input.he && (t.mslLeft === undefined || t.mslLeft > 0 || !!guiding(t)));      // 最後の1発は、当たるまで持ち替えない
@@ -1464,6 +1477,7 @@ TK.combat = (function () {
       if (isMulti(t)) aimSubs(t, dt); else if (t.subs) subs(t, dt, B.state === 'fight');
       if (B.state !== 'fight') continue;
       if (t.spec.sp) TK.special.tick(t, dt, SP);
+      if (t.dead) continue;      // プラズマ砲の自爆
       if (clr && t.clearing) { if (TK.foes.launchAt(t, off, B, rand, emit)) t.clearing = null; }
       else if (t.spec.arty && t.ai) TK.foes.launch(t, off, B, rand, diff, emit);
       else if (t.ai && (t.spec.flame || t.spec.jet)) { if (t.spec.flame || jetWant(t)) fire(t); }      // 砲弾ではないので、砲の狙いを待たない

@@ -13,10 +13,10 @@ TK.special = (function () {
   //   1.2秒ごとに撃ち続けると約16発（約19秒）で過熱し、約8秒止まる
   //  レーザー: 押している間は光線が出続ける（every 秒ごとに当てる。威力は装填の秒で撃ち切る1発ぶんを割ったもの）。
   //   熱は撃つと毎秒 heat、撃っていないと毎秒 cool 下がる。100 で緊急冷却（毎秒 hotCool）になり、冷め切るまで車両は動かせない。AI は rest で休み、back で撃ち直す
-  const LASER = { every: 0.1, heat: 15, cool: 10, hotCool: 20, rest: 85, back: 40, range: 450 };
+  const LASER = { every: 0.1, heat: 25, cool: 10, hotCool: 20, rest: 85, back: 40, range: 450 };
   //  プラズマ砲: 押している間に full 秒で最大まで溜まり、離すと撃つ。溜めなし lo から最大 hi まで、溜めた割合でなめらかに上がる
   //   r: 爆発の半径(m)、blast: 爆発の中心の威力（直撃の威力に対する割合。直撃した相手には入れない）
-  const PLASMA = { full: 2.4, gap: 0.2, lo: { pen: 300, dmg: 28, r: 2.5 }, hi: { pen: 1100, dmg: 180, r: 8 }, blast: 0.5 };
+  const PLASMA = { hold: 3.5, full: 3.6, gap: 0.2, lo: { pen: 300, dmg: 28, r: 2.5 }, hi: { pen: 1100, dmg: 180, r: 8 }, blast: 0.5 };
   //  ドリル: 前（左右 arc 度）にいる相手にぶつかると削る。勢いよくぶつかった1回目は hit + perMs×速さ(m/秒)、
   //   押し当てている間は every 秒ごとに grind。装甲に関係なく効く。ドリルで倒した相手は残骸を残さない
   const DRILL = { arc: 40, hit: 24, perMs: 5, grind: 9, every: 0.5, fresh: 1.2, min: 3 };
@@ -89,7 +89,7 @@ TK.special = (function () {
     A.unsafe(t);
     B.shells.push({ pos: m.pos.clone(), vel: m.dir.clone().multiplyScalar(t.spec.shell), from: t, life: 4, alt: Object.assign({}, t.spec, { pen, dmg }), boom: { r, dmg: dmg * PLASMA.blast }, plasma: k });
     A.emit('fire', t, m.pos, m.dir);
-    t.charge = 0; t.holdAt = -9; t.want = 0.55 + A.rand() * 0.45;      // AI の次の溜め（55〜100%）
+    t.charge = 0; t.boil = 0; t.holdAt = -9; t.want = A.rand() < 0.5 ? 1 : 0.55 + A.rand() * 0.45;      // AI の次の溜め（半分は最大まで。あとは 55〜100%）
     t.reload = t.reloadMax = t.spec.reload * reloadK(t, A);
     t.recoil = 0.6 + k * 0.6;
     return true;
@@ -141,11 +141,16 @@ TK.special = (function () {
       t.rest = t.hot || t.heat > (t.rest ? LASER.back : LASER.rest);
       t.spv = Math.round(t.heat) + (t.hot ? 1000 : 0);
     } else if (k === 'plasma') {
-      if (t.reload > 0) t.charge = 0;
+      if (t.reload > 0 || t.ai && !(t.ai.target && t.ai.ready)) t.charge = 0;      // AI は撃てる相手がいる間だけ溜める
       else if (t.ai) t.charge = Math.min(1, (t.charge || 0) + dt / PLASMA.full);      // AI は装填が済めば溜め始め、決めた分で撃つ
       else if (B.time - (t.holdAt === undefined ? -9 : t.holdAt) < PLASMA.gap) t.charge = Math.min(1, (t.charge || 0) + dt / PLASMA.full);
       else if (t.charge > 0) plasmaShot(t, A);                                         // 離したら撃つ
-      t.spv = Math.round((t.charge || 0) * 100);
+      // 最大まで溜めたまま hold 秒たつと自爆する。AI はその前に撃つ
+      // 離した直後の猶予（gap）の間は臨界を進めない（ぎりぎりで離しても撃てるように）
+      t.boil = t.reload <= 0 && (t.charge || 0) >= 1 ? (t.boil || 0) + (t.ai || B.time - (t.holdAt === undefined ? -9 : t.holdAt) < 0.05 ? dt : 0) : 0;
+      if (t.ai && t.boil >= PLASMA.hold - 1) plasmaShot(t, A);
+      else if (t.boil >= PLASMA.hold) { t.boil = 0; t.charge = 0; A.meltdown(t, PLASMA.hi); return; }
+      t.spv = Math.round((t.charge || 0) * 100 + (t.boil || 0) / PLASMA.hold * 100);      // 100 を超えた分が臨界の進み
     } else if (k === 'gatling') {
       if (t.drum === undefined) t.drum = GATLING.drum;
       const firing = B.time - (t.gatAt === undefined ? -9 : t.gatAt) < GATLING.slow + 0.1;
@@ -204,15 +209,15 @@ TK.special = (function () {
   // ------------------------------------------------ 画面の表示用（自分の戦車の武器の様子。通信のゲストは写しの spv から）
   function hud(t) {
     const k = t.spec.sp, v = t.spv || 0;
-    if (k === 'laser') return v >= 1000 ? { text: '緊急冷却中 ' + (v - 1000) + '%', on: false } : { text: '熱 ' + v + '%', on: v < 70 };
-    if (k === 'plasma') return { text: 'チャージ ' + v + '%', on: v >= 100 };
+    if (k === 'laser') return v >= 1000 ? { text: '緊急冷却中 ' + (v - 1000) + '%', on: false } : { text: '熱 ' + v + '%', on: v < 50, danger: v >= 70, hot: true };
+    if (k === 'plasma') return v > 100 ? { text: '臨界！ 自爆まで ' + ((200 - v) / 100 * PLASMA.hold).toFixed(1) + '秒', on: false, danger: true } : { text: 'チャージ ' + v + '%', on: v >= 100 };
     if (k === 'gatling') return { text: '弾倉 ' + v + '/' + GATLING.drum, on: t.reload <= 0 };
     return null;
   }
 
   // ------------------------------------------------ もらえる条件
   //  8対8の共通の達人ゲージが高い戦いで勝つほど、弱い順に1両ずつ（1回の勝利で1両。どのルールでもよい）。2027-01-02
-  const LADDER = [['drill', 200], ['gatling', 300], ['laser', 400], ['plasma', 500], ['yatagarasu', 800]];
+  const LADDER = [['drill', 200], ['gatling', 300], ['laser', 600], ['plasma', 700], ['yatagarasu', 800]];
   const FRONTS = ['dm', 'zone', 'beacon', 'core'];      // 共通の達人ゲージを使う4つ（列車戦のゲージは別）
   const IDS = LADDER.map(x => x[0]);
   const HOW = Object.fromEntries(LADDER.map(([id, g]) => [id, '8人戦の8対8で、達人ゲージ' + g + '以上の戦いに勝つ（弱い順に1両ずつ）']));

@@ -86,6 +86,21 @@ TK.fx = (function () {
     for (let i = 0; i < 12; i++) puff(pos.clone(), 0xd080ff, 0.35, 0.25 + Math.random() * 0.2, V(R(12) + dir.x * 6, R(8) + 2, R(12) + dir.z * 6), { add: true, grow: 0 });
     light(pos, 6);
   }
+  // プラズマ砲の臨界: 車体のまわりに紫の火花。k（0〜1）が進むほど激しい
+  function meltdown(pos, k) {
+    const at = () => pos.clone().add(V(R(3), R(1.5) + 2, R(4)));
+    if (Math.random() < 0.3 + k * 0.7) puff(at(), 0xd080ff, 0.3 + k * 0.5, 0.2 + Math.random() * 0.2, V(R(8 + k * 16), R(6) + 3, R(8 + k * 16)), { add: true, grow: 0 });
+    if (Math.random() < k * 0.35) puff(at(), 0xb040ff, 1 + k * 3, 0.18, null, { add: true });
+    if (Math.random() < k * 0.2) puff(at(), 0x2b2723, 1.2, 1.1, V(R(1), 2.5, R(1)), { opacity: 0.6 });
+  }
+  // レーザーの熱: 砲身のあたりに赤い火花と煙。k（0〜1）が進むほど激しい。緊急冷却中は白い蒸気
+  function overheat(pos, k, cooling) {
+    const at = () => pos.clone().add(V(R(1.2), R(0.5), R(1.2)));
+    if (cooling) { if (Math.random() < 0.25 + k * 0.5) puff(at(), 0xe8eef2, 0.7 + k, 0.9, V(R(1), 2 + Math.random() * 2, R(1)), { opacity: 0.5 }); return; }
+    if (Math.random() < k) puff(at(), 0xff7030, 0.3 + k * 0.4, 0.15 + Math.random() * 0.2, V(R(4 + k * 8), R(3) + 1.5, R(4 + k * 8)), { add: true, grow: 0 });
+    if (Math.random() < k * 0.3) puff(at(), 0xff3010, 0.8 + k * 1.6, 0.15, null, { add: true });
+    if (Math.random() < k * 0.25) puff(at(), 0x4a3a34, 0.8, 1.2, V(R(0.6), 2, R(0.6)), { opacity: 0.5 });
+  }
   function impact(pos, kind) {
     if (kind === 'ground') {
       for (let i = 0; i < 10; i++) puff(pos, 0x8a7656, 1.2 + Math.random(), 0.9 + Math.random() * 0.6, V(R(7), 2 + Math.random() * 7, R(7)), { gravity: 9, opacity: 0.85 });
@@ -294,7 +309,7 @@ TK.fx = (function () {
     rings.length = chunks.length = later.length = 0;
     scars.length = 0; if (flash) flash.intensity = 0;
   }
-  return { init, flame, canister, jet, burning, muzzle, emg, beam, plasma, impact, explode, destroy, setFancy, fancy: () => fancy, burst, smoke, dust, update, clear, puff, count: () => parts.length };
+  return { init, flame, canister, jet, burning, muzzle, emg, beam, plasma, meltdown, overheat, impact, explode, destroy, setFancy, fancy: () => fancy, burst, smoke, dust, update, clear, puff, count: () => parts.length };
 })();
 
 TK.audio = (function () {

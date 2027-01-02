@@ -4,7 +4,7 @@
 window.TK = window.TK || {};
 (TK.SPECS = TK.SPECS || {})['laser'] = {
   ton: 52.0,
-  gun: { name: '試製高出力レーザー（架空）', round: '光線', cal: 40, pen: 850, v0: 19200, rof: 50 },      // v0 は光線をほぼ真っすぐ・すぐ届く弾として描く照準の計算用（弾速 3000）
+  gun: { name: '試製高出力レーザー（架空）', round: '光線', cal: 40, pen: 1300, v0: 19200, rof: 50 },      // v0 は光線をほぼ真っすぐ・すぐ届く弾として描く照準の計算用（弾速 3000）
   move: { off: 50, hp: 1500, trav: 9 },
   armor: {
     hull:   { front: [460, 0], side: [90, 0], rear: [40, 0], top: [30, 90] },
