@@ -189,6 +189,10 @@ body.playing #rotate.show{display:block;bottom:auto;top:96px}
 #spdText{position:fixed;right:calc(34px + min(104px,26vh) + env(safe-area-inset-right));bottom:calc(92px + min(108px,27vh) + env(safe-area-inset-bottom));width:min(104px,26vh);box-sizing:border-box;padding:4px 0;border-radius:6px;background:rgba(12,14,10,.72);border:1px solid #55563f;text-align:center;font:700 12px Bahnschrift,'Roboto Condensed',sans-serif;color:#c9c4b0;pointer-events:none}
 #spdText b{font-size:28px;color:#fff;margin-right:3px}#spdText[hidden]{display:none}
 body.dead #spdText{display:none}
+#trkText{position:fixed;right:calc(22px + env(safe-area-inset-right));bottom:calc(92px + min(108px,27vh) + env(safe-area-inset-bottom));width:min(106px,26.5vh);box-sizing:border-box;padding:4px 0;border-radius:6px;background:rgba(60,14,10,.86);border:1px solid #e5483a;text-align:center;font:700 12px Bahnschrift,'Roboto Condensed',sans-serif;color:#ffd9d4;pointer-events:none}
+#trkText strong{display:block;font-size:14px;color:#ff8a7c}#trkText b{font-size:22px;color:#fff;margin:0 2px}#trkText[hidden]{display:none}
+body.dead #trkText{display:none}
+@media (max-height:460px){#trkText{right:calc(42px + 2 * min(104px,26vh) + env(safe-area-inset-right))}}      /* 背の低い画面は右上のボタンに重なるので、速度計の左隣 */
 .cFoot{margin-top:16px;display:flex;flex-wrap:wrap;gap:8px}.cFoot button{white-space:nowrap}
 @media (orientation:portrait){.cCols{flex-direction:column}.cList{width:100%}}
 .card small.warn{color:#f2b36b;opacity:1}
@@ -257,7 +261,11 @@ html.lang-en .sRow>em{width:44px;font-size:11px}
 /* 編成の画面の塗装の欄 */
 .paintBox{max-width:460px}.paintBox img.camoPic{display:block;width:100%;max-width:360px;border-radius:5px}
 /* 戦歴 */
-#profBox{z-index:30}
+#profBox,#helpBox{z-index:30}
+#helpBtn{position:absolute;right:calc(14px + env(safe-area-inset-right));top:calc(14px + env(safe-area-inset-top));pointer-events:auto}
+#helpBox .xbox{width:min(720px,94vw)}#helpBox h3{margin:14px 0 6px}#helpBox ol{margin:6px 0 0 20px;font-size:12.5px;columns:2 240px}#helpBox table{width:100%;border-collapse:collapse;font-size:12.5px}#helpBox th{text-align:left;width:46%;font-weight:normal}#helpBox th,#helpBox td{padding:3px 6px;border-bottom:1px solid rgba(255,255,255,.12)}#helpBox th span{margin-right:6px}
+#helpBox kbd{display:inline-block;min-width:24px;padding:2px 7px;margin:0 4px 2px 0;border:1px solid rgba(255,255,255,.5);border-bottom-width:3px;border-radius:5px;text-align:center;font:bold 12px monospace;background:rgba(255,255,255,.08)}
+.helpShot{position:relative}.helpShot img{display:block;width:100%;border-radius:8px}.helpShot i{position:absolute;transform:translate(-50%,-50%);width:22px;height:22px;border-radius:50%;background:#e8b923;color:#111;border:2px solid #fff;font:bold 13px/19px sans-serif;text-align:center}
 #profBtn{position:absolute;right:calc(14px + env(safe-area-inset-right));top:calc(56px + env(safe-area-inset-top));pointer-events:auto}
 #xferBtn{position:absolute;right:calc(14px + env(safe-area-inset-right));top:calc(98px + env(safe-area-inset-top));pointer-events:auto}
 #profBox .pfSum{display:flex;flex-wrap:wrap;gap:6px}#profBox .pfSum div{background:rgba(255,255,255,.07);border-radius:8px;padding:4px 10px}#profBox .pfSum small{display:block;font-size:11px;opacity:.75}
@@ -345,7 +353,7 @@ body.dead #boardBtn{display:none}
 #ammo .rkLoad.ok{color:#8dff8d}
 #ammo .rkLoad i{position:absolute;left:0;bottom:0;height:3px;background:currentColor;border-radius:2px}
 /* 観戦: 自分の車両の表示は出さない */
-body.watching #status,body.watching #fire,body.watching #scope,body.watching #ammo,body.watching #cross,body.watching #gunmark,body.watching #spdText,body.watching #guns,body.watching #hurt,body.watching #boardBtn{display:none!important}
+body.watching #status,body.watching #fire,body.watching #scope,body.watching #ammo,body.watching #cross,body.watching #gunmark,body.watching #spdText,body.watching #trkText,body.watching #guns,body.watching #hurt,body.watching #boardBtn{display:none!important}
 #watchBar{position:fixed;right:14px;bottom:18px;display:flex;flex-direction:column;gap:8px;z-index:6;touch-action:none;pointer-events:auto}
 #watchBar[hidden]{display:none}
 #watchBar button{padding:12px 18px;font-size:15px}

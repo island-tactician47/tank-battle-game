@@ -12,13 +12,15 @@ TK.campaignUI = (function () {
   const inStore = () => tab === 'shop' || tab === 'medal';
   function open(t, back) {
     K.state();                                         // 保存できない環境で読み直すと進みが消えるので、読むのは最初の1回だけ
-    if (t) tab = t; else if (tab === 'zukan' || inStore()) tab = 'sortie';      // 図鑑と店は、指定されたときだけ開く
+    if (t) tab = t; else if (tab === 'zukan' || tab === 'team' || inStore()) tab = 'sortie';      // 図鑑と店と編成だけの画面は、指定されたときだけ開く
     from = back || null;
     if (inStore()) TK.siegeUI.claim();
     K.claim();                                         // 前に全部クリアした保存にも、ここで報酬を渡す
     pick = Math.min(K.state().cleared, D.STAGES.length - 1);
     $('menu').hidden = true; $('result').hidden = true; $('camp').hidden = false;
+    if (tab === 'team') { TK.teamUI.reset(); TK.teamUI.summary(null); TK.teamUI.act('team', 0, $('camp')); }      // 一番上のメニューと通信の部屋の「編成」
     draw();
+    if (tab === 'team') $('camp').scrollTop = 0;
   }
   function close() { $('camp').hidden = true; TK.siegeUI.tuneReset(); TK.teamUI.reset(); }
 
@@ -41,6 +43,7 @@ TK.campaignUI = (function () {
     const s = K.state(), r = K.rank(), n = K.nextRank();
     const bar = n ? '<em><i style="width:' + Math.min(100, (s.merit - r.merit) / (n.merit - r.merit) * 100) + '%"></i></em><small>次の ' + n.name + ' まで 戦功 ' + (n.merit - s.merit) + '</small>' : '<small>最高の階級</small>';
     if (tab === 'zukan') return '<div class="cHead"><div><b class="rank">図鑑</b></div></div>' + (note ? '<p class="cNote">' + esc(note) + '</p>' : '');
+    if (tab === 'team') return note ? '<p class="cNote">' + esc(note) + '</p>' : '';
     if (inStore()) return '<div class="cHead"><div></div><div class="money">' + yen(s.money) + '　勲章 ' + TK.siege.medals() + '</div></div>' +
       '<div class="cTabs">' + [['shop', '現金の店'], ['medal', '勲章ショップ']].filter(t => t[0] !== 'medal' || medalOpen()).map(([k, l]) => '<button data-act="tab" data-v="' + k + '"' + (tab === k ? ' class="on"' : '') + '>' + l + '</button>').join('') + '</div>' +
       (note ? '<p class="cNote">' + esc(note) + '</p>' : '');
@@ -192,7 +195,7 @@ TK.campaignUI = (function () {
 
   // 通信の部屋の参加者には、店（購入・車庫・改造）だけを出す。出撃するのは部屋主
   const guest = () => !!TK.net && TK.net.session.state.role === 'guest';
-  const GUEST_TABS = ['shop', 'medal', 'garage', 'mod'];
+  const GUEST_TABS = ['shop', 'medal', 'garage', 'mod', 'team'];
   // 勲章ショップは、迎撃戦が開いてから（通信の部屋では、開いていなくても使える）
   const medalOpen = () => K.state().cleared >= D.UNLOCK.siege || TK.netUI.inRoom();
   function draw() {
@@ -203,11 +206,11 @@ TK.campaignUI = (function () {
     keep($('camp'), () => { $('campBody').innerHTML = head() + body; });
     note = '';
     // 図鑑だけを開いている時は、見出しを図鑑にして、下は「メニューへ」だけ
-    const z = tab === 'zukan';
-    document.querySelector('#camp h1').textContent = z ? '図鑑' : inStore() ? 'ショップ' : 'キャンペーン';
-    for (const b of document.querySelectorAll('#camp .cFoot [data-act=xfer], #camp .cFoot [data-act=reset]')) b.hidden = z || inStore();
+    const z = tab === 'zukan', solo = inStore() || tab === 'team';
+    document.querySelector('#camp h1').textContent = z ? '図鑑' : inStore() ? 'ショップ' : tab === 'team' ? '編成' : 'キャンペーン';
+    for (const b of document.querySelectorAll('#camp .cFoot [data-act=xfer], #camp .cFoot [data-act=reset]')) b.hidden = z || solo;
     TK.netUI.backLabel('camp');
-    if (inStore() && from) for (const b of document.querySelectorAll('#camp [data-act=menu]')) b.textContent = '前の画面へ';
+    if (solo && from) for (const b of document.querySelectorAll('#camp [data-act=menu]')) b.textContent = '前の画面へ';
     const on = document.querySelector('#camp .stg.on'); if (on) on.scrollIntoView({ block: 'nearest' });
   }
 
@@ -226,6 +229,7 @@ TK.campaignUI = (function () {
   }
 
   function act(a, v, el) {
+    if (tab === 'team' && a === 'teamBack') a = 'menu';      // 編成だけの画面の「戻る」は、前の画面へ
     let r = true;
     let top = -1;
     if (a === 'tab') { tab = v; TK.siegeUI.tuneReset(); TK.teamUI.reset(); }
@@ -247,7 +251,7 @@ TK.campaignUI = (function () {
     else if (a === 'sell') r = sell(v);
     else if (a === 'reset') TK.ask('キャンペーンを最初からやり直しますか？ 資金・戦車・仲間はすべて消えます（ほかのモードもまた閉じます）', 'やり直す', () => { K.reset(); TK.siegeUI.tuneReset(); pick = 0; draw(); });
     else if (a === 'xfer') TK.transferUI.open(() => { TK.siegeUI.tuneReset(); pick = Math.min(K.state().cleared, D.STAGES.length - 1); draw(); });
-    else if (a === 'menu') { const back = inStore() && from; close(); if (back) back(); else if (TK.netUI.inRoom()) TK.netUI.open(); else TK.game.toMenu(); return; }
+    else if (a === 'menu') { const back = (inStore() || tab === 'team') && from; close(); if (back) back(); else if (TK.netUI.inRoom()) TK.netUI.open(); else TK.game.toMenu(); return; }
     if (typeof r === 'string') note = r;
     draw();
     if (top >= 0) $('camp').scrollTop = top;

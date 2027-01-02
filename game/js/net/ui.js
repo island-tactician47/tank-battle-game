@@ -39,6 +39,7 @@ TK.netUI = (function () {
   }
   function open(why) {
     if (typeof why === 'string') note = why;
+    TK.campaignUI.close();      // 「部屋へ戻る」の帯から抜けたときに、編成を選んでいる状態を残さない
     for (const id of ['menu', 'result', 'camp', 'hist', 'siege', 'sandbox']) $(id).hidden = true; $('net').hidden = false;
     sync();
     draw();
@@ -129,7 +130,7 @@ TK.netUI = (function () {
     if (!st) { b.innerHTML = h + (S.busy ? '' : '<p class="dim">部屋を探しています…（同じ部屋番号でホストが部屋を作っているか確かめてください）</p>') + '<div class="cRow"><button data-act="leave">部屋を出る</button></div>'; return; }
     const vs = !!st.kind;
     // お店は部屋の全員が使える（自分の資金と勲章で、自分の車庫に買う）
-    h += '<h4>お店（買った戦車は、下の「戦車を変える」で選べる）</h4><div class="netChips"><button data-act="shop">現金の店</button><button data-act="medals">勲章ショップ</button><button data-act="garage">車庫・改造</button></div>';
+    h += '<h4>お店（買った戦車は、下の「戦車を変える」で選べる）</h4><div class="netChips"><button data-act="shop">現金の店</button><button data-act="medals">勲章ショップ</button><button data-act="garage">車庫・改造</button><button data-act="formation">編成</button></div><p class="dim">「編成」で選んだ仲間の車両は、8人戦の協力で自分の隊として出撃します。</p>';
     if (host) {
       h += '<h4>みんなで遊ぶ（押すといつもの画面が開く。そこで出撃すると全員で始まる）</h4><div class="netChips">' + COOP.map(([m, l]) => {
         const need = TK.CAMPAIGN.UNLOCK[m === 'front' ? 'siege' : m], short = m === 'front' && TK.campaign.eightOwned() < 8;
@@ -179,11 +180,20 @@ TK.netUI = (function () {
     note = '';
     if (act === 'seen') { seen = seen === v ? '' : v; draw(); return; }
     if (act === 'open') { N.setSetup({ kind: '', picked: v }); close(); COOP.find(c => c[0] === v)[2]().open(); return; }
-    if (['shop', 'medals', 'garage'].includes(act) && S.role === 'guest') N.pick({ ready: false });      // 店にいる間に出撃されないように
+    if (['shop', 'medals', 'garage', 'formation'].includes(act) && S.role === 'guest') N.pick({ ready: false });      // 店にいる間に出撃されないように
     if (act === 'ready') { const p = S.players.find(x => x.peer === S.me); if (p) N.pick({ ready: !p.ready }); }
     if (act === 'shop') { close(); TK.campaignUI.open('shop', open); return; }
     if (act === 'medals') { close(); TK.campaignUI.open('medal', open); return; }
     if (act === 'garage') { close(); TK.campaignUI.open('garage'); return; }
+    if (act === 'formation') {
+      // 編成の「自分」と部屋の戦車をそろえてから開き、戻ったときに変わっていれば部屋へ知らせる
+      const mine = S.players.find(p => p.peer === S.me);
+      if (mine) usePlayer(mine.tank);
+      const was = playerId();
+      close();
+      TK.campaignUI.open('team', () => { const id = playerId(); if (id && id !== was && S.role) { TK.game.sel.tank = chosen = id; N.pick(loadout(id)); } open(); });
+      return;
+    }
     if (act === 'menu') {
       const out = () => { TK.game.cancelNet(); N.leave(); close(); TK.game.toMenu(true); };
       if (S.role && el.classList.contains('topBack')) TK.ask('部屋を出ますか？', '出る', out); else out();

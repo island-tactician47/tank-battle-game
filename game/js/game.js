@@ -59,10 +59,10 @@ TK.game = (function () {
   // ------------------------------------------------ メニュー
   // キャンペーン以外は、決まった面数をクリアすると開く
   // 8人戦は、迎撃戦と同じ面数に加えて、車両を8両持っていると開く
-  const open = mode => mode === 'daily' || mode === 'shop' || mode === 'zukan' || mode === 'settings' || (mode === 'campaign' || mode === 'front' ? mode === 'campaign' || TK.campaign.state().cleared >= TK.CAMPAIGN.UNLOCK.siege && TK.campaign.eightOwned() >= 8 : TK.campaign.state().cleared >= TK.CAMPAIGN.UNLOCK[mode]);      // 日替わりは貸し出しなので、最初から遊べる
+  const open = mode => mode === 'daily' || mode === 'shop' || mode === 'team' || mode === 'zukan' || mode === 'settings' || (mode === 'campaign' || mode === 'front' ? mode === 'campaign' || TK.campaign.state().cleared >= TK.CAMPAIGN.UNLOCK.siege && TK.campaign.eightOwned() >= 8 : TK.campaign.state().cleared >= TK.CAMPAIGN.UNLOCK[mode]);      // 日替わりは貸し出しなので、最初から遊べる
   // 各モードは別の画面（キャンペーン・迎撃戦・史実・サンドボックス・通信プレイ）。ここは選ぶだけ
   const MODES = [['campaign', 'キャンペーン', () => TK.campaignUI], ['siege', '迎撃戦', () => ({ open: () => TK.siegeUI.open('sortie') })], ['front', '8人戦', () => ({ open: () => TK.siegeUI.open('front') })], ['daily', '日替わり作戦', () => TK.dailyUI], ['history', '史実モード', () => TK.historyUI],
-    ['sandbox', 'サンドボックス', () => TK.sandboxUI], ['net', '通信プレイ', () => TK.netUI], ['shop', 'ショップ', () => ({ open: () => TK.campaignUI.open('shop') })], ['zukan', '図鑑', () => ({ open: () => TK.campaignUI.open('zukan') })], ['settings', '設定', () => ({ open: () => TK.game.volume(true) })]];
+    ['sandbox', 'サンドボックス', () => TK.sandboxUI], ['net', '通信プレイ', () => TK.netUI], ['shop', 'ショップ', () => ({ open: () => TK.campaignUI.open('shop') })], ['team', '編成', () => ({ open: () => TK.campaignUI.open('team') })], ['zukan', '図鑑', () => ({ open: () => TK.campaignUI.open('zukan') })], ['settings', '設定', () => ({ open: () => TK.game.volume(true) })]];
   function menu() {
     const el = $('mMode'); el.innerHTML = '';
     for (const [mode, label, ui] of MODES) {
@@ -882,6 +882,15 @@ TK.game = (function () {
     el.hidden = !speedOn || p.dead;
     if (!el.hidden) el.innerHTML = '<b>' + Math.round(Math.abs(T ? T.v : p.v) * 3.6) + '</b>km/h';
   }
+  // 履帯が切れている間は、速さの表示の右隣に知らせと修理までの秒数を出す。直る決まりは8人戦だけ（他では秒数を出さない）
+  function trackHud(p) {
+    const el = $('trkText'), on = !!p.cut && !p.dead && !p.riding;      // 列車に乗っている間は修理が進まないので出さない
+    const fix = on && B.mission && TK.front.KINDS[B.mission.kind] ? Math.max(0, Math.ceil(p.cutSince + TK.front.repairSec() - B.time)) : null;
+    const key = on ? 'cut' + fix : '';
+    if (el.dataset.k === key) return;
+    el.dataset.k = key; el.hidden = !on;
+    if (on) el.innerHTML = '<strong>履帯切れ</strong>' + (fix === null ? '' : '<div><span>修理まで</span> <b>' + fix + '</b><span>秒</span></div>');
+  }
   // ヘリの弾のボタン。機銃のときは、ロケット弾の装填の進み具合も出す
   function heliAmmo(am, p) {
     const left = Math.ceil(p.reload), done = p.reload <= 0, key = C.state.he ? 'rk' : 'mg' + left;
@@ -908,8 +917,10 @@ TK.game = (function () {
     if (p.dead) p.cutShown = false;      // 復活で直った時は知らせない
     else if (!!p.cut !== !!p.cutShown) {
       p.cutShown = !!p.cut;
+      p.cutSince = B.time;
       const text = p.cut ? '履帯を切られた' : '履帯を修復した'; say(text, p.cut ? 'bounce' : 'pen'); feed(text, p.cut ? 'bad' : 'good');
     }
+    trackHud(p);
     const alive = B.alive || [1, 1];
     if (!roster()) {
     $('count').innerHTML = B.rules ? B.rules.hud(B) : B.mode === 'team' ? '<b class="good">味方 ' + alive[0] + '</b>　<b class="bad">敵 ' + alive[1] + '</b>' : 'ウェーブ ' + B.wave + '/' + B.waves + '　<b class="bad">敵 ' + alive[1] + '</b>　撃破 ' + B.kills;

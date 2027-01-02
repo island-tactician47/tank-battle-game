@@ -492,7 +492,7 @@ TK.front = (function () {
     for (const t of B.tanks) {
       if (t.dead || t.core !== undefined) continue;
       if (t.riding) { t.safeUntil = t.fresh = 0; continue; }      // 列車の乗り手に保護は無い
-      if (t.cut) { if (!t.cutAt) t.cutAt = B.time; else if (B.time - t.cutAt > (B.versus ? 12 : REPAIR)) { t.cut = null; t.cutAt = 0; t.trackDmg = 0; } } else t.cutAt = 0;
+      if (t.cut) { if (!t.cutAt) t.cutAt = B.time; else if (B.time - t.cutAt > repairSec()) { t.cut = null; t.cutAt = 0; t.trackDmg = 0; } } else t.cutAt = 0;
       if (t.safeUntil <= B.time) t.safeUntil = 0;
       if (!B.versus) continue;
       if (t.spec.fly) { fence(t); continue; }      // ヘリは本拠地の境目だけ
@@ -725,5 +725,6 @@ TK.front = (function () {
     ai.free = true;
   }
 
-  return { HOLD, noRevive, hqHit, coreLeft, KINDS, POOL, SAFE, BASE, DOME, domeOf, respawn, fence, duel, coreHit, pct, carrier, halfFor, start, update, judge, status, botGoal, snap, apply };
+  const repairSec = () => B.versus ? 12 : REPAIR;      // 切れた履帯が直るまでの秒数（rules と画面の残り秒数で使う）
+  return { repairSec, HOLD, noRevive, hqHit, coreLeft, KINDS, POOL, SAFE, BASE, DOME, domeOf, respawn, fence, duel, coreHit, pct, carrier, halfFor, start, update, judge, status, botGoal, snap, apply };
 })();

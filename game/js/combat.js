@@ -802,6 +802,10 @@ TK.combat = (function () {
       const e = slabHit(_a, _b, [-s.W / 2, 0.1, -s.ends[0]], [s.W / 2, s.ends[1], s.ends[0]]);
       if (e && (!best || e.t < best.t)) { best = e; best.part = 'hull'; }
     }
+    if (p.cab) {                                               // 車体の上に立つ運転台（自走砲のトラックや前の張り出し）
+      const c = slabHit(_a, _b, pad ? p.cab[0].map(v => v - pad) : p.cab[0], pad ? p.cab[1].map(v => v + pad) : p.cab[1]);
+      if (c && (!best || c.t < best.t)) { best = c; best.part = 'hull'; }
+    }
     const off = new V3(0, p.deck, p.tz);
     const ta = _a.clone().sub(off).applyAxisAngle(_up, -t.ty), tb = _b.clone().sub(off).applyAxisAngle(_up, -t.ty);
     // 砲塔の箱: Blender 製は形から測った範囲、簡易版は寸法表から

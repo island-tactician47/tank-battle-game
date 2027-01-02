@@ -17,6 +17,7 @@
   <div id="cross"></div>
   <div id="gunmark"></div>
   <div id="spdText" hidden></div>
+  <div id="trkText" hidden></div>
   <div id="guns" hidden></div>
   <div id="hurt"><i></i></div>
   <div id="status">
@@ -52,6 +53,7 @@
     <div class="row" id="rowMode"><label>モード</label><div id="mMode"></div></div>
     <p class="how">左下のスティックで移動、画面をなぞって照準、右下の発射ボタンか画面の2回たたきで発射。照準の印は、狙いが定まって装填が済むと緑になる。PCは WASDで移動、マウスを動かして照準、左クリックかスペースで発射、Shiftかマウスホイールで照準鏡、Qで徹甲弾と榴弾の切り替え（撃ち分けられる車両だけ）、Escでカーソルを戻して一時停止。</p>
   </div>
+  <button id="helpBtn" onclick="TK.help.open()">操作説明</button>
   <button id="profBtn" onclick="TK.game.profile(true)">戦歴</button>
   <button id="xferBtn" onclick="TK.transferUI.open(() => TK.game.toMenu())">引き継ぎコード</button>
   <button id="go" onclick="TK.game.go()">キャンペーンへ</button>
@@ -123,6 +125,13 @@
     <button id="spdBtn" onclick="TK.game.speed()">速度表示 OFF</button>
     <div id="langBlock" translate="no"><h3>言語 / Language</h3><div id="langRow"><button data-v="ja">日本語</button><button data-v="en">English</button><button data-v="zh">中文</button></div></div>
     <button onclick="TK.game.volume(false)">閉じる</button>
+  </div>
+</div>
+<div id="helpBox" class="dialog" hidden>
+  <div class="xbox">
+    <h2>操作説明</h2>
+    <div id="helpBody"></div>
+    <button onclick="TK.help.close()">閉じる</button>
   </div>
 </div>
 <div id="profBox" class="dialog" hidden>
@@ -441,6 +450,8 @@
 <script src="js/net/ui.js"></script>
 <script src="js/playlog.js"></script>
 <script src="js/scoreboard.js"></script>
+<script src="js/help_img.js"></script>
+<script src="js/help.js"></script>
 <script src="js/game.js"></script>
 </body>
 </html>
