@@ -76,10 +76,11 @@ TK.heli = (function () {
   function ai(t, dt, B, rand, emit) {
     const a = t.ai, H = TK.world.HALF - 15;
     const same = full(t), H1 = armsOf(t), q = same ? FAST : 1;      // same: 人のヘリと同じ機体の性能
+    const sk = t.skill || { aim: 1, reload: 1, react: 1 };          // 仲間の階位（8対8の敵は達人ゲージ）の腕。戦車と同じで、狙いのずれ・装填・判断に掛ける
     if (!same && !t.scaled) { t.scaled = true; t.spec = Object.assign({}, t.spec, { hp: Math.round(t.spec.hp / 2), baseHp: Math.round((t.spec.baseHp || t.spec.hp) / 2) }); t.hp = Math.min(t.hp, t.spec.hp); }      // AI のヘリの耐久
     const s = a.heli || (a.heli = { side: rand() < 0.5 ? -1 : 1, mode: 'in', hover: false, t: 0, yaw: 0, think: 0, mg: 2 + rand() * 2, mgN: 0, rk: 3 + rand() * 2, rkN: 0 });
     s.think -= dt;
-    if (s.think <= 0 || (a.target && a.target.dead)) { a.target = target(t, B); s.think = 2; }
+    if (s.think <= 0 || (a.target && a.target.dead)) { a.target = target(t, B); s.think = 2 * sk.react; }
     const o = a.target, cx = o ? o.pos.x : 0, cz = o ? o.pos.z : 0, dist = Math.hypot(cx - t.pos.x, cz - t.pos.z), to = Math.atan2(cx - t.pos.x, cz - t.pos.z);
     s.t += dt;
     let want = to, speed = same ? SPEED * H1.speed * FAST * upOf(t) : SPEED, up = 0;
@@ -112,7 +113,7 @@ TK.heli = (function () {
     s.mg -= dt; s.rk -= dt;
     const off = Math.abs(wrap(to - t.heading));      // 機関砲は前寄りの範囲、ロケット弾は機首を向けた時だけ
     if (s.mg <= 0 && d < 140 && off < 1.9) {
-      const m = shot(t, o, B, rand, 220, true, same ? H1.spread : 0.035, same ? H1.mg : MG);
+      const m = shot(t, o, B, rand, 220, true, (same ? H1.spread : 0.035) * sk.aim, same ? H1.mg : MG);
       emit('subFire', t, m.pos, m.dir);
       if (same) s.mg = H1.every; else if (++s.mgN >= 12) { s.mgN = 0; s.mg = 2.5 + rand() * 1.5; } else s.mg = 0.1;
     }
@@ -120,9 +121,9 @@ TK.heli = (function () {
       // 人と同じで、ロケット弾は機首の前 ROCKET_ARC までにしか飛ばない
       const yaw = t.heading + clamp(wrap(to - t.heading), -ROCKET_ARC, ROCKET_ARC);
       const at = same && off > ROCKET_ARC ? { pos: new V3(t.pos.x + Math.sin(yaw) * dist, o.pos.y, t.pos.z + Math.cos(yaw) * dist), p: o.p, heading: 0, v: 0 } : o;
-      const m = shot(t, at, B, rand, 80, false, same ? 0.05 : 0.07, same ? H1.rocket : ROCKET);
+      const m = shot(t, at, B, rand, 80, false, (same ? 0.05 : 0.07) * sk.aim, same ? H1.rocket : ROCKET);
       emit('subFire', t, m.pos, m.dir);
-      if (++s.rkN >= (same ? H1.n : 6)) { s.rkN = 0; s.rk = same ? t.spec.reload : 8 + rand() * 4; } else s.rk = same ? 0.14 : 0.16;
+      if (++s.rkN >= (same ? H1.n : 6)) { s.rkN = 0; s.rk = (same ? t.spec.reload : 8 + rand() * 4) * sk.reload; } else s.rk = same ? 0.14 : 0.16;
     }
   }
   // 通れる左右の端（8人戦などの外側の壁の内側）
