@@ -59,13 +59,16 @@ TK.heli = (function () {
     ah1: model(1.22, 1.2, 0.1, 7, 0.025, 4, 96),          // 速くてもろい。20mm、短い斉射をすぐ撃ち直す
     ah64: model(1, 1, 0.2, 15, 0.022, 6, 96),             // 万能。30mm
     ka52: model(1.1, 1.05, 0.2, 16, 0.022, 4, 140),       // 30mm と大型のロケット弾4発
+    ec665: model(1.16, 1.35, 0.2, 15, 0.015, 4, 100),    // 小回りが利いて狙いが正確。30mm
+    mi28: model(0.95, 0.85, 0.25, 20, 0.025, 8, 70),      // 硬い。30mm を遅い連射で重く当てる
+    a129: model(1.12, 1.25, 0.1, 6, 0.025, 4, 60),        // 軽くて撃ち直しが速い。20mm
     yatagarasu: Object.assign(model(1.6, 1.3, 0.067, 16, 0.02, 8, 140), { boss: true })      // 超ヘリ: 機関砲は毎秒15発。8対8でも火力を下げない（boss）
   };
   const upOf = t => t.spec.speedRoad / TK.byId[t.id].speedRoad || 1;      // 勲章の「機動」と「防御」の改造ぶんの速さ
   const modelOf = t => MODELS[t.id.replace(/_[vk]$/, '')] || MODELS.ah64;
   // 8対8（B.heliDuel）は何回でも復活するので、控えめにする（戦車 1.5 両分が目安）。迎撃戦・キャンペーンはそのまま
   //  機関砲は対空砲と同じ式: 装甲を抜けなければ 0、貫徹に余裕がある薄い装甲には3倍。[口径, 貫徹, 抜けた1発の威力]
-  const CANNON = { mi24: [12.7, 20, 1], ah1: [20, 30, 1.5], ah64: [30, 50, 3], ka52: [30, 60, 3] };
+  const CANNON = { mi24: [12.7, 20, 1], ah1: [20, 30, 1.5], ah64: [30, 50, 3], ka52: [30, 60, 3], ec665: [30, 50, 3], mi28: [30, 60, 3.7], a129: [20, 30, 1.5] };
   const DUEL = 0.5;    // ロケット弾の威力の倍率（8対8の自走砲・ロケット砲と同じ半分。装填はどのモードも同じ）
   function armsOf(t) {
     const m = modelOf(t);
@@ -175,5 +178,5 @@ TK.heli = (function () {
   // 車両の画面の速さ。ヘリは自分が乗ると FAST 倍の速さになる
   const kmh = (t, v) => t.fly ? v * FAST : v;
   const top = t => SPEED * armsOf(t).speed * upOf(t) * fast(t);      // 最高の速さ（m/s。ナセルの傾きに使う）
-  return { ALT, orient, ai, pilot, fall, rocketAt, full, kmh, top };
+  return { ALT, orient, ai, pilot, fall, rocketAt, full, kmh, top, arms: armsOf };
 })();

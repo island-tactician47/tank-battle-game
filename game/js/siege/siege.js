@@ -73,7 +73,7 @@ TK.siege = (function () {
   // ---- 限定車両: 敵専用の装輪戦車と自走砲。勲章と交換する（資金では買えない・売れない）
   const COST = { wheeled: { ww2: 30, cold: 45, modern: 60 }, heli: { cold: 80, modern: 120 } };      // ヘリは味方の AI も乗れる（自動の穴埋めでは選ばない）      // 自走砲の勲章は戦力の順（stock.js の price）
   const limited = () => TK.FOE_TANKS.filter(t => t.foe === 'wheeled' || t.foe === 'spg' || t.foe === 'heli');
-  const price = id => { const t = TK.byId[id]; return t && COST[t.foe] ? COST[t.foe][t.era] : TK.stock ? TK.stock.price(id) : undefined; };
+  const price = id => { const t = TK.byId[id]; return t && id === 'a129' ? COST.heli.cold : t && COST[t.foe] ? COST[t.foe][t.era] : TK.stock ? TK.stock.price(id) : undefined; };
   // 勲章ショップに並ぶもの全部: 前からの限定車両と、在庫から入れた車両
   const medalShop = () => limited().concat(TK.stock ? TK.stock.medalList() : []);
 
@@ -379,7 +379,7 @@ TK.siege = (function () {
         // ヘリは難易度で2〜7機（ゲージ50で2、50ごとに1機増えて300から7機。機種はでたらめ）。残りは通常の戦車（2両以上）
         helis++;
         const air = Math.min(7, 2 + Math.max(0, Math.floor((g - 50) / 50)));
-        for (let i = air; i > 0; i--) ids.push(pick(['mi24', 'ah1', 'ah64', 'ka52']));
+        for (let i = air; i > 0; i--) ids.push(pick(['mi24', 'ah1', 'ah64', 'ka52', 'ec665', 'mi28', 'a129']));
         while (ids.length < Math.max(n, air + 2)) ids.push(tank());
       } else if (kind === 'panjan') {
         // パンジャンドラムは難易度が上がるほど多い（ゲージ50で3、400で10）。残りは通常の戦車

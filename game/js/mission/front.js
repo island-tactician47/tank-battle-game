@@ -53,7 +53,7 @@ TK.front = (function () {
   const tier = () => HOLD.tiers[M.wave - 1] || M.wave;
   const SPECIAL = ['heli', 'goliath', 'panjan', 'long', 'fort', 'naval'], GIANTS = ['oi', 'musashi_e', 'ratte'];
   // 始めに形を読んでおく車両（戦車はいつも読み込み済みのものを使う）
-  const POOL = ['mi24', 'ah1', 'ah64', 'ka52', 'goliath', 'panjan', 'zu23', 'fort_n', 'oi', 'musashi_e', 'ratte', 'hq'];
+  const POOL = ['mi24', 'ah1', 'ah64', 'ka52', 'ec665', 'mi28', 'a129', 'goliath', 'panjan', 'zu23', 'fort_n', 'oi', 'musashi_e', 'ratte', 'hq'];
 
   let B = null, api = null, M = null;
   const duel = kind => kind === 'zone' || kind === 'beacon' || kind === 'core' || kind === 'dm' || kind === 'train';          // 8対8の戦い
@@ -268,7 +268,7 @@ TK.front = (function () {
     const list = SPECIAL.slice();
     for (let k = 0; k < Math.min(kinds, list.length); k++) {
       const s = list.splice(Math.floor(api.rand() * list.length), 1)[0], era = eraOf(L), of = f => TK.FOE_TANKS.filter(t => t.foe === f && t.era === era);
-      if (s === 'heli') { for (let i = Math.min(7, 1 + Math.floor(L / 70)); i > 0; i--) ids.push(pick(['mi24', 'ah1', 'ah64', 'ka52'])); names.push('ヘリ'); }
+      if (s === 'heli') { for (let i = Math.min(7, 1 + Math.floor(L / 70)); i > 0; i--) ids.push(pick(['mi24', 'ah1', 'ah64', 'ka52', 'ec665', 'mi28', 'a129'])); names.push('ヘリ'); }
       else if (s === 'goliath') { for (let i = Math.min(10, 3 + Math.floor(L / 60)); i > 0; i--) ids.push('goliath'); names.push('ゴリアテ'); }
       else if (s === 'panjan') { for (let i = Math.min(8, 2 + Math.floor(L / 70)); i > 0; i--) ids.push('panjan'); names.push('パンジャンドラム'); }
       else if (s === 'long') { ids.push(pick(of('spg')).id, of('rocket')[0].id); if (L >= 250) ids.push(pick(of('spg')).id); names.push('遠距離砲撃'); }
@@ -367,7 +367,7 @@ TK.front = (function () {
     ids.push('fort_l' + suffix(L));
     if (k >= 1) ids.push('fort_l' + suffix(L), pick(of('spg')).id);
     if (k === 1) for (let i = Math.min(6, 2 + Math.floor(g / 80)); i > 0; i--) ids.push('goliath');
-    if (k >= 2 && g >= 50) for (let i = Math.min(4, 1 + Math.floor(g / 130)); i > 0; i--) ids.push(pick(['mi24', 'ah1', 'ah64', 'ka52']));
+    if (k >= 2 && g >= 50) for (let i = Math.min(4, 1 + Math.floor(g / 130)); i > 0; i--) ids.push(pick(['mi24', 'ah1', 'ah64', 'ka52', 'ec665', 'mi28', 'a129']));
     if (k === 2) ids.push((g >= 200 ? 'fort_h' : 'fort_l') + suffix(L), of('rocket')[0].id);
     if (k === 3) ids.push('fort_n', g >= 300 ? 'ratte' : g >= 180 ? 'musashi_e' : 'oi');
     ids.forEach((id, i) => {

@@ -196,7 +196,7 @@ TK.campaign = (function () {
   // 8人戦が開く条件: 車両を8両持っていて、仲間の AI が乗れるのが7両以上
   const eightOwned = () => Math.min(state().garage.length, state().garage.filter(g => extraCanRide(g.id)).length + 1);
   function team() { return state().crew.filter(c => c.tank && tankOf(c.tank) && aiCanRide(tankOf(c.tank).id)); }
-  const HELIS = ['mi24', 'ah1', 'ah64', 'ka52'];
+  const HELIS = ['mi24', 'ah1', 'ah64', 'ka52', 'ec665', 'mi28', 'a129'];
   // 面ごとの配置の種。天気と時刻もこの種から決まるので、同じ面はいつも同じ戦場になる（面の間ではでたらめに割り振る。1面目は晴れ）
   const mapSeed = i => { let r = 20272070; for (let k = 0; k < i + 3; k++) r = r * 48271 % 2147483647; return r % 1000000000 + 1; };
   function battleOpt(i) {

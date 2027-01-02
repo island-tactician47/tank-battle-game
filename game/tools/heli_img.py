@@ -1,11 +1,11 @@
-# 勲章ショップのヘリ4機の絵を撮って js/heli_img.js に書き出す: python tools/heli_img.py
+# 勲章ショップのヘリの絵を撮って js/heli_img.js に書き出す: python tools/heli_img.py
 #  撮り方は tools/shop_img.py と同じ（向き・背景・光・枠）。形を変えたら撮り直す
 import asyncio, json, pathlib, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from cdp import Page, ROOT
 
 JS = r"""(async () => {
-  const W = 384, H = 240, ids = ['mi24', 'ah1', 'ah64', 'ka52', 'yatagarasu'];
+  const W = 384, H = 240, ids = ['mi24', 'ah1', 'ah64', 'ka52', 'ec665', 'mi28', 'a129', 'yatagarasu'];
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
   renderer.setSize(W, H); renderer.outputEncoding = THREE.sRGBEncoding;
   const out = {};
@@ -45,7 +45,7 @@ async def main():
         await p.goto("index.html", 4)
         out = json.loads(await p.js(JS))
         assert not p.logs, p.logs[:5]
-    text = ("// ヘリ4機の絵（勲章ショップ・車庫。tools/heli_img.py が書き出す。手で直さない）\nwindow.TK = window.TK || {};\n"
+    text = ("// ヘリの絵（勲章ショップ・車庫。tools/heli_img.py が書き出す。手で直さない）\nwindow.TK = window.TK || {};\n"
             "Object.assign(TK.SHOPIMG = TK.SHOPIMG || {}, {\n" + ",\n".join(f"{k}: '{v}'" for k, v in out.items()) + "\n});\n")
     (ROOT / "js/heli_img.js").write_bytes(text.encode("utf-8"))
     print("js/heli_img.js", len(out), "枚", len(text), "bytes")
