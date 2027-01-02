@@ -45,7 +45,7 @@ TK.campaignUI = (function () {
     if (tab === 'zukan') return '<div class="cHead"><div><b class="rank">図鑑</b></div></div>' + (note ? '<p class="cNote">' + esc(note) + '</p>' : '');
     if (tab === 'team') return note ? '<p class="cNote">' + esc(note) + '</p>' : '';
     if (inStore()) return '<div class="cHead"><div></div><div class="money">' + yen(s.money) + '　勲章 ' + TK.siege.medals() + '</div></div>' +
-      '<div class="cTabs">' + [['shop', '現金の店'], ['medal', '勲章ショップ']].filter(t => t[0] !== 'medal' || medalOpen()).map(([k, l]) => '<button data-act="tab" data-v="' + k + '"' + (tab === k ? ' class="on"' : '') + '>' + l + '</button>').join('') + '</div>' +
+      '<div class="cTabs">' + [['shop', '現金の店'], ['medal', '勲章ショップ'], ['mod', '改造']].filter(t => t[0] !== 'medal' || medalOpen()).map(([k, l]) => '<button data-act="tab" data-v="' + k + '"' + (tab === k ? ' class="on"' : '') + '>' + l + '</button>').join('') + '</div>' +
       (note ? '<p class="cNote">' + esc(note) + '</p>' : '');
     return '<div class="cHead"><div><b class="rank">' + r.name + '</b> 戦車長<div class="merit">' + bar + '</div></div>' +
       '<div class="money">' + yen(s.money) + '</div></div>' +

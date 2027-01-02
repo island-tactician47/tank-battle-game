@@ -143,13 +143,14 @@
     <button onclick="TK.game.profile(false)">閉じる</button>
   </div>
 </div>
+<div id="cooling" hidden><b>緊急冷却中</b><span id="coolPct"></span></div>
 <div id="result" class="dialog" hidden>
   <div>
     <h2 id="resTitle"></h2>
     <p id="resText"></p>
     <div id="resBoard"></div>
     <button id="rematchBtn" onclick="TK.game.rematch()" hidden>もう一度出撃</button> <button id="againBtn" onclick="TK.game.again()">もう一度</button>
-    <button onclick="TK.game.toMenu(true)">メニューへ</button>
+    <button id="sbBtn" onclick="TK.game.toMenu()" hidden>サンドボックスへ</button> <button onclick="TK.game.toMenu(true)">メニューへ</button>
     <button onclick="TK.game.volume(true)">設定</button>
   </div>
 </div>

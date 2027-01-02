@@ -38,10 +38,10 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
   const SP = (kind, o) => Object.assign(list[list.length - 1], { proto: true, stock: true, sp: kind }, o);
   T('laser', 'jp', 'modern', 2037, '試製レーザー戦車（架空）', 7.6, 3.4, 2.7, 65, 3.4, 40,
     { n: 5, wr: 0.36, rr: 2, tt: 'wedge', ts: [3.6, 3.0, 0.85], tz: -0.25, skirt: 1, color: 0x34393f });
-  SP('laser', { fixHp: 245, fixDmg: 20, fixReload: 1.2, noBlow: true });
+  SP('laser', { fixHp: 245, fixDmg: 30, fixReload: 1.2, noBlow: true });
   T('plasma', 'jp', 'modern', 2038, '試製プラズマ砲戦車（架空）', 7.7, 3.8, 3.0, 60, 5.2, 36,
     { n: 7, wr: 0.34, rr: 3, tt: 'box', ts: [3.8, 3.2, 0.9], tz: -0.1, skirt: 1, color: 0x55505e });
-  SP('plasma', { fixHp: 235, fixDmg: 84, fixReload: 6, noBlow: true });
+  SP('plasma', { fixHp: 235, fixDmg: 180, fixReload: 6, noBlow: true });
   T('drill', 'jp', 'modern', 2038, '試製超電磁ドリル戦車（架空）', 9.6, 3.2, 2.6, 75, 2.0, 60,
     { n: 5, wr: 0.36, rr: 2, tt: 'round', ts: [1.9, 1.9, 0.62], tz: -1.95, skirt: 1, color: 0x5e5a46 });
   SP('drill', { fixHp: 260, fixDmg: 10, fixReload: 1.5, noBlow: true, spin: { model: 'drill_bit', axis: 'z', at: [[0, 0.88, 3.09]] } });      // 前の刃は別の形で回す
@@ -57,11 +57,11 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
   Object.assign(list[list.length - 1], { proto: true, crusher: true, down: [6, 3, 1.5], baseHp: 500, fixDmg: 1860, oldK: 260 / 1860, fixReload: 14.7,
     subs: Object.assign({ dmg: 45, pen: 260, cal: 155, reload: 4, rico: 80 }, SUBS) });
   // 自分で乗るラーテ: 史実モードの続編を全部クリアした報酬だけ（proto）。形と諸元は敵のラーテ（31面）と同じで、耐久などは報酬用の値
-  if (TK.SPECS) TK.SPECS.ratte_p = TK.SPECS.ratte;
+  if (TK.SPECS) TK.SPECS.ratte_p = Object.assign({}, TK.SPECS.ratte, { gun: Object.assign({}, TK.SPECS.ratte.gun, { pen: 600 }) });      // 主砲は史実の 28cm SK C/34 に合わせる（貫徹は近距離で約600mm）
   T('ratte_p', 'de', 'modern', 1942, 'P.1000 ラーテ', 35, 14, 11, 16, 7, 8,
     { n: 4, wr: 0.9, rr: 2, tt: 'wedge', ts: [12.5, 9.2, 3.0], tz: 5.5, color: 0xb49a62 });
   Object.assign(list[list.length - 1], { proto: true, model: 'ratte', crusher: true, down: [4, 3, 1], baseHp: 500, noBlow: true,
-    fixHp: 2000, fixDmg: 200, fixReload: 22, fixRange: 340, fixTrav: 14,
+    fixHp: 2000, fixDmg: 560, oldK: 200 / 560, fixReload: 22, fixRange: 340, fixTrav: 14,
     subs: { model: 'musashi_sec', mounts: [[0, 4.9, 16.5, 0, 60], [5.2, 8.1, -14.6, 1], [-5.2, 8.1, -14.6, -1]], range: 170, shell: 260, gun: 0, muzzle: 3.0, hidden: true, dmg: 30, pen: 200, cal: 128, reload: 8, rico: 80 } });
 
   // 多砲塔重戦車。T-35 は店で売る車両（敵の顔ぶれと抽選には入れない）。subs.manual: 撃つたびに装填の済んだ砲から1門ずつ撃つ

@@ -128,9 +128,9 @@ TK.game = (function () {
     B.on.fire = (t, pos, dir) => {
       dir = dir.clone().normalize();      // 渡ってくるのは弾の速度。向きだけにしないと、閃光や光の筋が遠くに出る
       const sp = t.spec.sp;      // 報酬の近未来戦車: レーザーの光は beam で描く。ガトリングは機関砲と同じ小さな閃光
-      if (sp === 'laser') { A.rail((t.isPlayer ? 1 : vol(pos)) * 0.45); return; }
+      if (sp === 'laser') { if (B.time - (t.lasShow === undefined ? -9 : t.lasShow) > 0.45) { t.lasShow = B.time; A.rail((t.isPlayer ? 1 : vol(pos)) * 0.3); } return; }
       if (sp === 'plasma') { FX.plasma(pos, dir); A.rail(t.isPlayer ? 1 : vol(pos)); A.cannon((t.isPlayer ? 1 : vol(pos)) * 0.5, t.spec.cal); return; }
-      if (sp === 'gatling') { t.gatShow = B.time; FX.muzzle(pos, dir, 0.3); A.gatling(t.isPlayer ? 1 : vol(pos), t.spin, t.nid); return; }
+      if (sp === 'gatling') { t.gatShow = B.time; FX.muzzle(pos, dir, 0.3); A.mg(t.isPlayer ? 1 : vol(pos)); return; }      // 対空砲と同じ発射音を、撃つ間隔のまま鳴らす
       const big = !!t.spec.crusher || t.spec.foe === 'fort' || t.spec.foe === 'train' || t.spec.foe === 'dora' || !!TK.HE.table[t.id] && t.spec.cal >= 150;
       if (t.spec.emg) {
         // 弾はすぐ着くので、当たる所まで光の筋を引く
@@ -455,6 +455,7 @@ TK.game = (function () {
     const front = camp && camp.siege && camp.siege.front;
     $('orders').hidden = !(camp && !isGuest() && camp.roster.allies.length) || TK.front.duel(front); orderLabels(front);      // 8対8は命令なし（味方は自分で人に合わせる）
     setOrder(front || B.mission && B.mission.vsf ? 'auto' : 'follow', true);      // 対戦の8対8も、味方の AI は指揮役に任せる
+    $('sbBtn').hidden = !(!net && !camp && sel.sandbox);      // サンドボックスは、組み直しに戻るボタンも出す
     $('againBtn').textContent = net ? (net.role === 'host' && net.from ? { campaign: 'キャンペーンへ', siege: camp && camp.siege && camp.siege.front ? '8人戦の画面へ' : '迎撃戦の画面へ', history: '史実モードへ', sandbox: 'サンドボックスへ' }[net.from] : '部屋へ戻る') : camp ? (camp.history ? '史実モードへ' : camp.siege ? (camp.siege.daily ? '日替わりの画面へ' : camp.siege.front ? '8人戦の画面へ' : '迎撃戦の画面へ') : 'キャンペーンへ') : 'もう一度';
     C.lock();
   }
@@ -485,7 +486,7 @@ TK.game = (function () {
   }
   // 履帯の音を鳴らさない車両のうち、諸元に装輪の目印が無いもの（トラック・牽引砲など）
   const NO_TRACK = new Set(['bm13', 'bm21', 'mgtruck', 'zu23', 'at3in', 'm42at', 'pak40', 'm57', 'panjan', 'truck']);
-  function stop() { profileEnd(); eye = null; document.body.classList.remove('watching'); $('watchBar').hidden = true; if (scene) TK.dora.view(scene, { dora: null }); TK.landship.view(scene, { yamato: null });
+  function stop() { profileEnd(); $('cooling').hidden = true; eye = null; document.body.classList.remove('watching'); $('watchBar').hidden = true; if (scene) TK.dora.view(scene, { dora: null }); TK.landship.view(scene, { yamato: null });
     C.unlock(); TK.foeView.clear();
     running = false; paused = false; B.state = 'idle'; A.engine(-1); TK.missionView.detach(); $('mission').hidden = true; aimRing();
     document.body.classList.remove('playing');
@@ -499,6 +500,7 @@ TK.game = (function () {
   }
   function result() {
     profileEnd();
+    $('cooling').hidden = true;
     $('pauseBox').hidden = true; $('volBox').hidden = true;      // 通信では一時停止中に決着することがある
     const win = B.state === 'win';
     const held = B.mission && B.mission.kind === 'hold';
@@ -748,7 +750,7 @@ TK.game = (function () {
       const d = C.drive();
       p.input.throttle = d.y; p.input.steer = d.x;
       p.input.aim.copy(aimPoint(p));
-      if ((C.state.fire || C.state.mouseFire || C.state.tap) && (p.reload <= 0 || p.spec.rapid || p.spec.flame || p.spec.fly && !C.state.he)) p.input.fire = true;      // ヘリの機銃は、ロケットの装填中も撃てる
+      if ((C.state.fire || C.state.mouseFire || C.state.tap) && (p.reload <= 0 || p.spec.rapid || p.spec.flame || p.spec.sp === 'laser' || p.spec.fly && !C.state.he)) p.input.fire = true;      // ヘリの機銃は、ロケットの装填中も撃てる
       C.state.tap = false;
       if (p.stash && p.mslLeft !== undefined && !(p.mslLeft > 0) && !B.shells.some(s => s.from === p && s.guide)) C.state.he = false;      // ミサイルを撃ち切ったら、最後の1発が当たった後に機関砲に戻る
       if (p.nukeLeft === 0 || p.nukeLeft < nukeSeen) C.state.he = false;      // 1発撃つたびに、ふつうの弾へ戻る
@@ -959,9 +961,12 @@ TK.game = (function () {
     // 報酬の近未来戦車: レーザーの熱・プラズマ砲の溜め・ガトリングの弾倉
     const spx = !guns && !p.dead && p.spec.sp && TK.special.hud(p);
     if (spx) { gd.hidden = false; gd.innerHTML = '<i class="' + (spx.on ? 'on' : '') + '">' + spx.text + '</i>'; }
+    const cooling = !p.dead && !p.riding && p.spec.sp === 'laser' && (p.spv || 0) >= 1000;
+    $('cooling').hidden = !cooling;
+    if (cooling) $('coolPct').textContent = (p.spv - 1000) + '%';
     const msl = p.spec.atgm, flying = (msl || p.stash) && B.shells.some(s => s.from === p && s.guide), moving = (msl || flying) && Math.abs(p.v) > 0.5;      // 持ち替えても、誘導中は知らせる
     const act = flying ? 'guide' : p.reload > 0 ? 'load' : moving ? 'stop' : 'shot';      // ボタンは絵で知らせる（装填中だけ残り秒数）
-    const mg = p.spec.fly && !C.state.he;      // 機銃は装填を待たない
+    const mg = p.spec.fly && !C.state.he || p.spec.sp === 'laser' && !p.riding && (p.spv || 0) < 1000;      // 機銃は装填を待たない
     if (mg) { $('fire').style.setProperty('--load', '360deg'); $('fire').classList.add('ready'); }
     $('fire').dataset.s = mg ? 'shot' : act; $('fireText').textContent = !mg && act === 'load' ? p.reload.toFixed(1) : '';
     // 砲が今向いている先

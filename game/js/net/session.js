@@ -170,7 +170,7 @@ TK.net.session = (function () {
         r.ride = 0;
       }
       if (t.dead) r.fire = false;
-      if (r.fire && (t.reload <= 0 || t.spec.fly && !t.input.he)) { t.input.fire = true; r.fire = false; } else if (t.reload > (t.spec.subs && t.spec.subs.manual ? 0 : 0.2)) r.fire = false;      // 多砲塔は次の砲がすぐ撃てるので、残すと1回の押下で2門出る
+      if (r.fire && (t.reload <= 0 || t.spec.sp === 'laser' && t.reload <= 0.02 || t.spec.fly && !t.input.he)) { t.input.fire = true; r.fire = false; } else if (t.reload > (t.spec.subs && t.spec.subs.manual ? 0 : 0.2)) r.fire = false;      // 多砲塔は次の砲がすぐ撃てるので、残すと1回の押下で2門出る
       if (B.state === 'fight' && (r.at ? clock - r.at > LOST_SEC : clock > 15)) lost(peer);      // 始めは読み込みを待つ
     }
     step(dt);
@@ -244,7 +244,8 @@ TK.net.session = (function () {
   function stepWith(t, tag, dt) {
     const f = sent.get(tag); if (!f) return;
     const thr = t.input.throttle, str = t.input.steer;
-    t.input.throttle = f[0]; t.input.steer = f[1];
+    const cold = t.spec.sp === 'laser' && t.hot;      // レーザーの緊急冷却の間は動かない
+    t.input.throttle = cold ? 0 : f[0]; t.input.steer = cold ? 0 : f[1];
     B.move(t, dt);                      // ホストと同じに、固定戦闘室の車両は照準へ車体が回る
     if (B.versus && B.mission && TK.front.KINDS[B.mission.kind]) TK.front.fence(t);
     t.input.throttle = thr; t.input.steer = str;
@@ -264,6 +265,7 @@ TK.net.session = (function () {
       corr.add(before.sub(pred.pos));
       if (corr.length() > 8) corr.set(0, 0, 0);           // 大きくずれたら（ぶつかったなど）すぐ合わせる
     }
+    if (p.spec.sp === 'laser') { p.hot = (p.spv || 0) >= 1000; TK.special.lock(p); }      // 部屋主と同じに、走行と照準を固める
     load(p, pred);
     stepWith(p, seq, dt);
     pred = save(p);

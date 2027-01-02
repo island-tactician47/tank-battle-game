@@ -162,6 +162,14 @@ TK.heli = (function () {
     s.mgOn -= dt;
     if (s.mgOn > 0 && s.mg <= 0) { const m = shot(t, at, B, rand, 220, true, H1.spread, H1.mg); emit('subFire', t, m.pos, m.dir); s.mg = H1.every; }
   }
+  // 決着の後: 地上の車両と同じように、その場で速さを落として浮かぶ
+  function hover(t, dt) {
+    const k = Math.exp(-dt * 2.5);
+    t.v *= k; t.bank = (t.bank || 0) * k; t.nose = (t.nose || 0) * k; t.climb = 0;
+    t.pos.x += Math.sin(t.heading) * t.v * dt; t.pos.z += Math.cos(t.heading) * t.v * dt;
+    t.moved = t.v * dt; t.input.fire = false;
+    orient(t);
+  }
   // やられたヘリは回りながら落ちて、地面に残る
   function fall(t, dt) {
     if (t.grounded) return;
@@ -178,5 +186,5 @@ TK.heli = (function () {
   // 車両の画面の速さ。ヘリは自分が乗ると FAST 倍の速さになる
   const kmh = (t, v) => t.fly ? v * FAST : v;
   const top = t => SPEED * armsOf(t).speed * upOf(t) * fast(t);      // 最高の速さ（m/s。ナセルの傾きに使う）
-  return { ALT, orient, ai, pilot, fall, rocketAt, full, kmh, top, arms: armsOf };
+  return { ALT, orient, ai, pilot, hover, fall, rocketAt, full, kmh, top, arms: armsOf };
 })();

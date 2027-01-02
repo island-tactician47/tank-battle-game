@@ -2427,6 +2427,7 @@ TK.DICT = [
 ["撃破の演出: 派手", "Kill effects: flashy", "击毁特效: 华丽"],
 ["撃破の演出: 以前", "Kill effects: classic", "击毁特效: 经典"],
 ["自分の撃破", "Your kills", "自己击毁"],
+["緊急冷却中", "Emergency cooling", "紧急冷却中"],
 ["速度表示 OFF", "Speed display OFF", "速度显示 OFF"],
 ["ショップ", "Shop", "商店"],
 ["戻る", "Back", "返回"],

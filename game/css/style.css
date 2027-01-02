@@ -357,3 +357,7 @@ body.watching #status,body.watching #fire,body.watching #scope,body.watching #am
 #watchBar{position:fixed;right:14px;bottom:18px;display:flex;flex-direction:column;gap:8px;z-index:6;touch-action:none;pointer-events:auto}
 #watchBar[hidden]{display:none}
 #watchBar button{padding:12px 18px;font-size:15px}
+
+#cooling { position: fixed; left: 50%; top: 26%; transform: translateX(-50%); z-index: 20; pointer-events: none; padding: 10px 22px; border: 2px solid #ff6a4a; border-radius: 10px; background: rgba(70, 10, 0, 0.8); color: #fff; font-size: 24px; display: flex; gap: 14px; white-space: nowrap; animation: coolBlink 0.8s ease-in-out infinite alternate; }
+#cooling[hidden] { display: none; }
+@keyframes coolBlink { to { border-color: #ffd2c0; } }

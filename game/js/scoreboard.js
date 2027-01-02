@@ -14,7 +14,8 @@ TK.scoreboard = (function () {
       if (r.core) { st(from).core += r.dmg || 0; return; }
       if (t.core !== undefined || t.hq) return;
       const s = st(t);
-      s.hits++; s.taken += Math.min(r.dmg || 0, t.spec.hp) / t.spec.hp;
+      if (!(from.spec && from.spec.sp === 'laser')) s.hits++;      // 光線は当て続けるので、発数には数えない
+      s.taken += Math.min(r.dmg || 0, t.spec.hp) / t.spec.hp;
     } else if (name === 'kill') {
       const t = a, from = b;
       if (!t || t.core !== undefined) return;

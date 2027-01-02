@@ -123,7 +123,7 @@ TK.fx = (function () {
     const W = TK.world, ground = W ? W.height(pos.x, pos.z) : pos.y;
     light(pos.clone().setY(pos.y + 4), 22);
     // 衝撃波: 地面を走る光の輪
-    ringGeo = ringGeo || new THREE.RingGeometry(0.82, 1, 48).rotateX(-Math.PI / 2);
+    ringGeo = ringGeo || new THREE.RingGeometry(0.92, 1, 48).rotateX(-Math.PI / 2);
     const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
     ring.position.set(pos.x, ground + 0.6, pos.z); scene.add(ring); rings.push({ m: ring, age: 0 });
     // 閃光と、ひと回り大きい火の玉
@@ -149,7 +149,7 @@ TK.fx = (function () {
     for (let i = rings.length - 1; i >= 0; i--) {
       const r = rings[i]; r.age += dt; const k = r.age / 0.55;
       if (k >= 1) { scene.remove(r.m); r.m.material.dispose(); rings.splice(i, 1); continue; }
-      r.m.scale.setScalar(2 + 22 * (1 - (1 - k) * (1 - k))); r.m.material.opacity = 0.85 * (1 - k);
+      r.m.scale.setScalar(2 + 11 * (1 - (1 - k) * (1 - k))); r.m.material.opacity = 0.35 * (1 - k);
     }
     for (let i = chunks.length - 1; i >= 0; i--) {
       const c = chunks[i]; c.age += dt;
@@ -344,7 +344,7 @@ TK.audio = (function () {
     wake();
   }
   // 砲声・着弾・爆発（js/sfx.js）。最初の操作の後で1つずつ作る。出来る前は今までの雑音の音で代える
-  const SAMPLE_GAIN = { cannon_s: 0.28, cannon_m: 0.32, cannon_l: 0.38, pen: 0.45, ric: 0.38, ground: 0.28, explode: 0.45, auto: 0.3, gatling: 0.3, tink: 0.3, shell: 0.45 }, VOICES = 20, PER_SOUND = 4;
+  const SAMPLE_GAIN = { cannon_s: 0.28, cannon_m: 0.32, cannon_l: 0.38, pen: 0.45, ric: 0.38, ground: 0.28, explode: 0.45, auto: 0.3, tink: 0.3, shell: 0.45 }, VOICES = 20, PER_SOUND = 4;
   const samples = {};
   let building = false, dropped = 0, motion = null;
   const lastAt = {};
@@ -394,15 +394,6 @@ TK.audio = (function () {
   // 画面を一度さわるまで音は出せないので、最初の操作でメニューの曲を始める
   for (const e of ['pointerdown', 'touchend', 'keydown']) window.addEventListener(e, () => { blurred = false; unlock(); }, true);      // 操作があれば、戻ってきている（focus が来ない環境もある）
   let mgAt = 0;
-  // ガトリング: 1発ごとではなく、一定の間隔でまとまった音を鳴らす（ばらばらに聞こえないように）。spin は回転の上がり具合
-  const gatAt = new Map();
-  function gatling(vol, spin, who) {
-    if (!ctx || vol < 0.02) return;
-    const t = ctx.currentTime, rate = 0.75 + 0.25 * (spin === undefined ? 1 : spin);
-    if (t - (gatAt.has(who) ? gatAt.get(who) : -1) < 0.2 / rate) return;
-    gatAt.set(who, t);
-    if (!sample('gatling', vol, rate, 'gatling')) burst(0.28 * vol, 1500, 0.06, 'bandpass');
-  }
   function flame(vol) { if (!ctx || ctx.currentTime - flameAt < 0.2) return; flameAt = ctx.currentTime; burst(0.3 * vol, 500, 0.3, 'lowpass'); }
   let flameAt = 0;
   function mg(vol) { if (!ctx || vol < 0.02) return; if (vol < 1) { if (ctx.currentTime - mgAt < 0.07) return; mgAt = ctx.currentTime; } if (!sample('auto', vol)) burst(0.28 * vol, 1500, 0.06, 'bandpass'); }
@@ -438,7 +429,7 @@ TK.audio = (function () {
   }
   return {
     chime, dropped: () => dropped,
-    unlock, mg, gatling, flame, rotor, diesel, clack, horn,
+    unlock, mg, flame, rotor, diesel, clack, horn,
     // cal: 口径（mm）。音の大きさ・高さが変わる
     cannon: (v, cal) => { if (!sample(cal && cal < 60 ? 'cannon_s' : cal >= 110 ? 'cannon_l' : 'cannon_m', v)) { burst(v * 0.9, 700, 0.55); burst(v * 0.6, 160, 1.3); } },
     boom: v => { if (!sample('explode', v)) { burst(v, 420, 1.6); burst(v * 0.7, 90, 2.0); } },

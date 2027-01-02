@@ -11,10 +11,12 @@ TK.special = (function () {
   // ------------------------------------------------ 数値（すべてゲーム用に決めた値）
   //  レーザー: 1発ごとに熱 heat がたまり、毎秒 cool ずつ冷める。100 で過熱し、0 まで冷めるまで（毎秒 hotCool）撃てない
   //   1.2秒ごとに撃ち続けると約16発（約19秒）で過熱し、約8秒止まる
-  const LASER = { heat: 12, cool: 5, hotCool: 12, range: 450 };
+  //  レーザー: 押している間は光線が出続ける（every 秒ごとに当てる。威力は装填の秒で撃ち切る1発ぶんを割ったもの）。
+  //   熱は撃つと毎秒 heat、撃っていないと毎秒 cool 下がる。100 で緊急冷却（毎秒 hotCool）になり、冷め切るまで車両は動かせない。AI は rest で休み、back で撃ち直す
+  const LASER = { every: 0.1, heat: 15, cool: 10, hotCool: 20, rest: 85, back: 40, range: 450 };
   //  プラズマ砲: 押している間に full 秒で最大まで溜まり、離すと撃つ。溜めなし lo から最大 hi まで、溜めた割合でなめらかに上がる
   //   r: 爆発の半径(m)、blast: 爆発の中心の威力（直撃の威力に対する割合。直撃した相手には入れない）
-  const PLASMA = { full: 2.4, gap: 0.2, lo: { pen: 300, dmg: 28, r: 2.5 }, hi: { pen: 1100, dmg: 84, r: 8 }, blast: 0.5 };
+  const PLASMA = { full: 2.4, gap: 0.2, lo: { pen: 300, dmg: 28, r: 2.5 }, hi: { pen: 1100, dmg: 180, r: 8 }, blast: 0.5 };
   //  ドリル: 前（左右 arc 度）にいる相手にぶつかると削る。勢いよくぶつかった1回目は hit + perMs×速さ(m/秒)、
   //   押し当てている間は every 秒ごとに grind。装甲に関係なく効く。ドリルで倒した相手は残骸を残さない
   const DRILL = { arc: 40, hit: 24, perMs: 5, grind: 9, every: 0.5, fresh: 1.2, min: 3 };
@@ -52,11 +54,11 @@ TK.special = (function () {
   function laser(t, A) {
     const B = A.B;
     if (t.hot) { if (t.isPlayer && !(t.hotSaid > B.time)) { t.hotSaid = B.time + 1.5; A.emit('special', t, 'hot'); } return false; }
-    if (t.ai && t.heat > 100 - LASER.heat * 1.5) return false;      // AI は過熱しないように少し待つ
+    if (t.reload > 0 || t.ai && t.rest) return false;      // AI は過熱しないように休む
     const m = aimDir(t, A, 0.003), a = gunBase(t), b = a.clone().addScaledVector(m.dir, LASER.range + a.distanceTo(m.pos));
     A.unsafe(t);                         // 撃ったら復活直後の保護は切れる（どの武器でも）
     const tr = A.sweep(t, a, b, true), point = a.clone().lerp(b, Math.min(1, tr.best));
-    const sh = { from: t, pos: point.clone(), vel: m.dir.clone().multiplyScalar(t.spec.shell), beam: true };
+    const sh = { from: t, pos: point.clone(), vel: m.dir.clone().multiplyScalar(t.spec.shell), beam: true, part: LASER.every / (t.spec.reload * reloadK(t, A)) };      // part: 1発ぶんのうち、この回に当てる割合
     A.emit('fire', t, m.pos, m.dir);
     A.emit('beam', t, m.pos, point);
     if (tr.best <= 1) {
@@ -65,10 +67,11 @@ TK.special = (function () {
       else A.emit('impact', point, tr.tank ? 'armor' : 'ground', t);
       if (B.ambush && !tr.tank && !tr.onShip) TK.ambush.clear(point.x, point.z, 1.5);
     }
-    t.heat = (t.heat || 0) + LASER.heat;
+    t.lasAt = B.time;
+    t.heat = (t.heat || 0) + LASER.heat * LASER.every;
     if (t.heat >= 100) { t.heat = 100; t.hot = true; if (t.isPlayer) { t.hotSaid = B.time + 1.5; A.emit('special', t, 'hot'); } }
-    t.reload = t.reloadMax = t.spec.reload * reloadK(t, A);
-    t.recoil = 0.2;
+    t.reload = t.reloadMax = LASER.every - 1e-3;
+    t.recoil = 0.08;
     return true;
   }
 
@@ -122,12 +125,20 @@ TK.special = (function () {
     return true;
   }
 
+  // 緊急冷却の間は、人も AI も車両を動かせない（走る・向ける・撃つ。combat.js の step が、動かす前に呼ぶ）
+  function lock(t) {
+    if (!t.hot || t.spec.sp !== 'laser') { t.hotAim = null; return; }
+    if (!t.hotAim) t.hotAim = t.input.aim.clone();
+    t.input.aim.copy(t.hotAim); t.input.throttle = t.input.steer = 0; t.input.fire = false;
+  }
   // ------------------------------------------------ 毎コマ（戦っている間だけ。ホストと1人遊びで呼ぶ）
   function tick(t, dt, A) {
     const k = t.spec.sp, B = A.B;
     if (k === 'laser') {
-      t.heat = Math.max(0, (t.heat || 0) - dt * (t.hot ? LASER.hotCool : LASER.cool));
+      const firing = B.time - (t.lasAt === undefined ? -9 : t.lasAt) < LASER.every + 0.05;
+      if (t.hot || !firing) t.heat = Math.max(0, (t.heat || 0) - dt * (t.hot ? LASER.hotCool : LASER.cool));
       if (t.hot && t.heat <= 0) t.hot = false;
+      t.rest = t.hot || t.heat > (t.rest ? LASER.back : LASER.rest);
       t.spv = Math.round(t.heat) + (t.hot ? 1000 : 0);
     } else if (k === 'plasma') {
       if (t.reload > 0) t.charge = 0;
@@ -193,7 +204,7 @@ TK.special = (function () {
   // ------------------------------------------------ 画面の表示用（自分の戦車の武器の様子。通信のゲストは写しの spv から）
   function hud(t) {
     const k = t.spec.sp, v = t.spv || 0;
-    if (k === 'laser') return v >= 1000 ? { text: '過熱 冷却中 ' + (v - 1000) + '%', on: false } : { text: '熱 ' + v + '%', on: v < 70 };
+    if (k === 'laser') return v >= 1000 ? { text: '緊急冷却中 ' + (v - 1000) + '%', on: false } : { text: '熱 ' + v + '%', on: v < 70 };
     if (k === 'plasma') return { text: 'チャージ ' + v + '%', on: v >= 100 };
     if (k === 'gatling') return { text: '弾倉 ' + v + '/' + GATLING.drum, on: t.reload <= 0 };
     return null;
@@ -213,5 +224,5 @@ TK.special = (function () {
     st.garage.push({ uid: 'g' + st.next++, id: next[0] }); TK.campaign.save(); return next[0];
   }
 
-  return { fire, tick, boom, ram, bore, drillAI, hud, reloadRate, claimWin, IDS, HOW, LADDER, LASER, PLASMA, DRILL, GATLING };
+  return { fire, lock, tick, boom, ram, bore, drillAI, hud, reloadRate, claimWin, IDS, HOW, LADDER, LASER, PLASMA, DRILL, GATLING };
 })();

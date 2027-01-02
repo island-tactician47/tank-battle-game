@@ -127,6 +127,7 @@ TK.combat = (function () {
       [x, z] = W.freeSpot(f ? f.pos.x : x, f ? f.pos.z - 12 : z, r, free);
     }
     Object.assign(t, { down: 0, dead: false, hp: t.spec.hp, turretOff: false, gone: false, v: 0, knock: null, wreckT: 0, reload: 1, volley: 0, charge: 0, lastHitBy: null, ownBlast: null, burn: null, burning: false, clip: t.spec.clip && t.spec.clip.n, cut: null, trackDmg: 0 });
+    if (t.spec.sp === 'laser') Object.assign(t, { heat: 0, hot: false, hotAim: null, rest: false, spv: 0 });
     if (front) { t.safeUntil = B.time + TK.front.SAFE; t.fresh = B.versus; }           // 8人戦: 復活直後は少しの間ダメージを受けない（撃つと切れる）
     t.input.throttle = t.input.steer = 0; t.input.fire = false;
     t.pos.set(x, W.height(x, z), z); t.heading = t.home0.h; orient(t);
@@ -903,6 +904,7 @@ TK.combat = (function () {
     const raw = dmg;
     dmg = fast ? kind === 'bounce' ? 0 : Math.max(kind === 'pen' && !t.riding ? 1 : 0, Math.floor(dmg + rand())) : (B.strict || s.mgOnly || shell.sec && s.rapid) && kind === 'bounce' ? 1 : Math.max(weak ? 1 : 2, Math.round(dmg));      // 下限は2。連射は1発が小さいので、端数は確率で切り上げる（威力の改造が消えないように）
     if (G) dmg = Math.floor(raw * G.atK * shell.ival / G.ref.reload + rand());      // 端数は確率で切り上げる
+    else if (shell.part) dmg = Math.floor(raw * shell.part + rand());      // 出し続ける光線
     else if (shell.chip && kind === 'bounce' && rand() > shell.chip) dmg = 0;      // ガトリングの弾かれた弾は、ときどきだけ削る
     // 戦車砲が当たれば、ヘリは一撃（速い型の機体は、防御の改造で耐える回数が増える）
     if (t.spec.fly && !shell.sec && s.cal >= 57) { kind = 'pen'; const n = TK.heli.full(t) ? (t.spec.heliTough || 0) + (TK.byId[t.id].heliBase || 0) : 0; dmg = n ? Math.ceil(t.spec.hp / (n + 1)) : t.hp; }
@@ -913,7 +915,7 @@ TK.combat = (function () {
     credit(t, from, dmg);
     t.hp -= dmg;
     if (shell.supp) t.supp = B.time + shell.supp;      // ガトリングの制圧
-    const cut = t.hp > 0 && hitTrack(t, s, hit, point);
+    const cut = t.hp > 0 && hitTrack(t, shell.part ? Object.assign({}, s, { dmg: s.dmg * shell.part }) : s, hit, point);
     if (t.ai && !t.dead) { t.ai.hitBy = from; t.ai.think = Math.min(t.ai.think, 0.3); }
     t.lastHitBy = from; t.lastHitAt = B.time;                             // 仲間が隊長を守るのに使う
     emit('impact', point, kind, from);
@@ -1411,6 +1413,7 @@ TK.combat = (function () {
     for (const t of B.tanks) {
       if (t.spec.fly) {                                       // ヘリは飛ぶ動きと撃ち方が別（enemy/heli.js）
         if (t.dead) TK.heli.fall(t, dt);
+        else if (B.state !== 'fight') TK.heli.hover(t, dt);
         else if (t.isPlayer || t.human) TK.heli.pilot(t, dt, B, rand, emit);
         else if (!t.dorm) TK.heli.ai(t, dt, B, rand, emit);
         continue;
@@ -1437,7 +1440,7 @@ TK.combat = (function () {
       const nuke = !t.ai && !!t.input.he && t.nukeLeft > 0;
       if (nuke !== !!t.nukeOn) { t.nukeOn = nuke; t.reload = t.reloadMax = t.spec.reload * (t.skill ? t.skill.reload : 1); }
       t.recoil = Math.max(0, t.recoil - dt * (t.spec.emg ? 10 : 3));      // 電磁砲は砲身の戻りも速い
-      if (t.riding) { TK.trainAI.rider(t, dt); continue; }      // 装甲列車に乗っている間は、列車の砲を撃つ（js/train/）
+      if (t.riding) { if (t.spec.sp === 'laser') TK.special.tick(t, dt, SP); TK.trainAI.rider(t, dt); continue; }      // 装甲列車に乗っている間は、列車の砲を撃つ（js/train/）
       if (t.stash) {
         t.stash.reload = Math.max(0, t.stash.reload - dt);
         setWeapon(t, t.ai ? wantMsl(t) : !!t.input.he && (t.mslLeft === undefined || t.mslLeft > 0 || !!guiding(t)));      // 最後の1発は、当たるまで持ち替えない
@@ -1451,6 +1454,7 @@ TK.combat = (function () {
       if (t.ai && t.spec.sp === 'drill' && B.state === 'fight' && !t.dorm) TK.special.drillAI(t, SP);
       const clr = t.clearing && t.ai && !t.dead ? t.clearing : null;      // 地雷原を撃って開ける自走砲（enemy/ambush.js）
       if (clr) { if (B.time > clr.until) t.clearing = null; else { t.input.aim.set(clr.x, W.height(clr.x, clr.z), clr.z); t.input.throttle = t.input.steer = 0; } }
+      if (t.spec.sp) TK.special.lock(t);
       if (t.spec.fixed) { t.v = 0; t.moved = 0; t.input.throttle = t.input.steer = 0; orient(t); }
       else if (t.spec.rail) t.input.throttle = t.input.steer = 0;       // 列車の位置は trainUpdate が決める
       else move(t, dt);

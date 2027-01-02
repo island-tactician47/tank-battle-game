@@ -333,7 +333,7 @@ TK.landship = (function () {
     const far = !reachOk(from);
     if (far) kind = 'bounce';
     const raw = kind === 'bounce' ? 0 : s.dmg * (s === from.spec && from.spec.oldK || 1) * (kind === 'pen' ? 1 : 0.4) * (0.85 + api.rand() * 0.3);
-    const dmg = raw && shell.sec && s.rapid ? Math.max(kind === 'pen' ? 1 : 0, Math.floor(raw + api.rand())) : Math.round(raw);      // 連射の弾の端数は combat.js と同じ
+    const dmg = shell.part ? Math.floor(raw * shell.part + api.rand()) : raw && shell.sec && s.rapid ? Math.max(kind === 'pen' ? 1 : 0, Math.floor(raw + api.rand())) : Math.round(raw);      // 連射の弾の端数は combat.js と同じ
     api.emit('impact', point, kind === 'bounce' ? 'bounce' : 'pen', from);
     const broke = damagePart(q, dmg);
     damageShip(from, Math.round(dmg * q.mult), q, kind, broke, far);

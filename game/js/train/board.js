@@ -17,7 +17,7 @@ TK.trainRide = (function () {
   // 乗れないわけ（乗れるなら null）。wait はあと何秒で乗れるか
   function refuse(t) {
     const T = train(), B = TK.trainMode.S.B;
-    if (!T || !canRide(t)) return { why: 'no' };
+    if (!T || !canRide(t) || t.spec.sp === 'laser' && t.hot) return { why: 'no' };      // 緊急冷却中は乗れない
     if (reachDist(t) > cfg().radius) return { why: 'far' };
     if (T.rider >= 0) return { why: 'taken' };
     const wait = Math.max(T.cool[t.team], t.boardAt || 0) - B.time;
