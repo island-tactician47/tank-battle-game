@@ -38,10 +38,13 @@ TK.ERAS = { ww2: '第二次大戦', cold: '冷戦', modern: '現代' };
   const SP = (kind, o) => Object.assign(list[list.length - 1], { proto: true, stock: true, sp: kind }, o);
   T('laser', 'jp', 'modern', 2037, '試製レーザー戦車（架空）', 7.6, 3.4, 2.7, 65, 3.4, 40,
     { n: 5, wr: 0.36, rr: 2, tt: 'wedge', ts: [3.6, 3.0, 0.85], tz: -0.25, skirt: 1, color: 0x34393f });
-  SP('laser', { fixHp: 245, fixDmg: 100, fixReload: 1.2, noBlow: true });
+  SP('laser', { hitscan: true, fixHp: 245, fixDmg: 100, fixReload: 1.2, noBlow: true });
   T('plasma', 'jp', 'modern', 2038, '試製プラズマ砲戦車（架空）', 7.7, 3.8, 3.0, 60, 5.2, 36,
     { n: 7, wr: 0.34, rr: 3, tt: 'box', ts: [3.8, 3.2, 0.9], tz: -0.1, skirt: 1, color: 0x55505e });
   SP('plasma', { fixHp: 235, fixDmg: 180, fixReload: 6, noBlow: true });
+  T('betelgeuse', 'jp', 'modern', 2039, '試製超兵器戦車ベテルギウス（架空）', 13.5, 7.5, 4.9, 35, 7.0, 18,
+    { n: 7, wr: 0.5, rr: 3, tt: 'box', ts: [6.2, 6.6, 2.0], tz: -0.9, skirt: 1, color: 0x4c1c1b });
+  SP('betelgeuse', { hitscan: true, crusher: true, fixHp: 2500, fixDmg: 1860, oldK: 260 / 1860, fixReload: 3, noBlow: true });      // 46cm超重戦車の主砲を1発耐える耐久。司令部などには元の威力（260）
   T('drill', 'jp', 'modern', 2038, '試製超電磁ドリル戦車（架空）', 9.6, 3.2, 2.6, 75, 2.0, 60,
     { n: 5, wr: 0.36, rr: 2, tt: 'round', ts: [1.9, 1.9, 0.62], tz: -1.95, skirt: 1, color: 0x5e5a46 });
   SP('drill', { fixHp: 260, fixDmg: 10, fixReload: 1.5, noBlow: true, spin: { model: 'drill_bit', axis: 'z', at: [[0, 0.88, 3.09]] } });      // 前の刃は別の形で回す

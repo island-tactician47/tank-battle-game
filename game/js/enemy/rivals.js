@@ -46,7 +46,7 @@ TK.rivals = (function () {
   //  まだ倒していない相手を出やすくし、直前の相手は続けて出さない。gauge はこの戦いの強さ（腕前を決める）
   //  AI を比べる試験（ai-loop）と調整の試合では出さない
   function plan(ids, rand, gauge) {
-    if (TK.noRivals || TK.evenMatch || TK.abX || TK.unitAB || rand() >= CHANCE) return null;
+    if (TK.noRivals || TK.evenMatch && !TK.combat.evenByMatch || TK.abX || TK.unitAB || rand() >= CHANCE) return null;
     const plain = id => { const s = TK.byId[id]; return s && !s.fly && !s.fixed && !s.arty && !s.boomer && !s.rail && !s.proto && !s.jet && !s.clip && !s.charge && !s.barrage && !s.rapid; };      // 連射・弾倉の車両とは入れ替えない（性能の引き上げが合わない）
     const slots = ids.map((id, i) => plain(id) && !/^(oi|musashi|ratte|maus)/.test(id) ? i : -1).filter(i => i >= 0);
     if (!slots.length) return null;

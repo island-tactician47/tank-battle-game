@@ -26,10 +26,14 @@ TK.fx = (function () {
     mslMat = new THREE.MeshBasicMaterial({ color: 0x4a4f42 });
     flameMat = new THREE.SpriteMaterial({ map: puffTex, color: 0xffb050, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
   }
+  // 撃破の演出を大きくする倍率。BIG と中心 AT があると、その間に出す火や煙は中心から広がって大きくなる
+  let BIG = 1, AT = null;
+  function scaled(at, k, f) { BIG = k; AT = at; try { f(); } finally { BIG = 1; AT = null; } }
   function puff(pos, color, size, life, vel, opt) {
     if (parts.length > (fancy ? 800 : 420)) return;
     const m = new THREE.SpriteMaterial({ map: opt && opt.add || size < 0.6 ? puffTex : smokeTex, color, rotation: Math.random() * 6.28, transparent: true, depthWrite: false, opacity: opt && opt.opacity || 0.9, blending: opt && opt.add ? THREE.AdditiveBlending : THREE.NormalBlending });
     const s = new THREE.Sprite(m);
+    if (AT) { pos = pos.clone().sub(AT).multiplyScalar(BIG).add(AT); size *= BIG; if (vel) vel = vel.clone().multiplyScalar(Math.sqrt(BIG)); }
     s.position.copy(pos); s.scale.setScalar(size);
     scene.add(s);
     parts.push({ s, age: 0, life, size, grow: opt && opt.grow !== undefined ? opt.grow : 1.6, v: vel || new THREE.Vector3(), o: m.opacity, g: opt && opt.gravity || 0 });
@@ -68,10 +72,15 @@ TK.fx = (function () {
   function beam(from, to, rail) {      // rail: 電磁砲の青白い光の筋
     if (!beamGeo) beamGeo = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.5);
     const len = from.distanceTo(to);
-    for (const [w, color, op] of rail ? [[0.11, 0xf0fbff, 1], [0.42, 0x3fa8ff, 0.6]] : [[0.09, 0xfff0f0, 1], [0.32, 0xff3030, 0.55]]) {
+    const nova = rail === 'nova';
+    for (const [w, color, op] of nova ? [[0.7, 0xffffff, 1], [1.6, 0xffb060, 0.7], [3.0, 0xff5020, 0.35]] : rail ? [[0.11, 0xf0fbff, 1], [0.42, 0x3fa8ff, 0.6]] : [[0.09, 0xfff0f0, 1], [0.32, 0xff3030, 0.55]]) {
       const m = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
       m.position.copy(from); m.lookAt(to); m.scale.set(w, w, len); scene.add(m);
-      beams.push({ m, age: 0, life: 0.16, op });
+      beams.push({ m, age: 0, life: nova ? 0.6 : 0.16, op });
+    }
+    if (nova) {
+      for (let d = 2; d < len; d += 5) puff(from.clone().lerp(to, d / len).add(V(R(2), R(2), R(2))), 0xff9040, 1.6, 0.35 + Math.random() * 0.4, null, { add: true, opacity: 0.6 });
+      puff(from.clone(), 0xffe0c0, 9, 0.3, null, { add: true }); puff(to.clone(), 0xffa060, 11, 0.5, null, { add: true }); light(from, 7); light(to, 7); return;
     }
     if (rail) { for (let d = 3; d < len; d += 6) puff(from.clone().lerp(to, d / len), 0x66ccff, 0.8, 0.12 + Math.random() * 0.1, null, { add: true, opacity: 0.7 }); light(to, 3); return; }
     puff(from.clone(), 0xff6060, 1.6, 0.12, null, { add: true });
@@ -101,6 +110,11 @@ TK.fx = (function () {
     if (Math.random() < k * 0.3) puff(at(), 0xff3010, 0.8 + k * 1.6, 0.15, null, { add: true });
     if (Math.random() < k * 0.25) puff(at(), 0x4a3a34, 0.8, 1.2, V(R(0.6), 2, R(0.6)), { opacity: 0.5 });
   }
+  // ノヴァキャノンの溜め: 砲口に集まる光。k（0〜1）が進むほど大きい
+  function nova(pos, k) {
+    puff(pos.clone(), k > 0.8 ? 0xfff0e0 : 0xff8040, 0.4 + k * 2.4, 0.08, null, { add: true });
+    if (Math.random() < 0.3 + k * 0.7) { const o = V(R(5), R(5), R(5)); puff(pos.clone().add(o), 0xffb060, 0.25, 0.22, o.multiplyScalar(-4), { add: true, grow: 0 }); }
+  }
   function impact(pos, kind) {
     if (kind === 'ground') {
       for (let i = 0; i < 10; i++) puff(pos, 0x8a7656, 1.2 + Math.random(), 0.9 + Math.random() * 0.6, V(R(7), 2 + Math.random() * 7, R(7)), { gravity: 9, opacity: 0.85 });
@@ -117,7 +131,7 @@ TK.fx = (function () {
     }
   }
   function explode(pos) {
-    light(pos.clone().setY(pos.y + 3), 9); scar(pos, 4.2);
+    light(pos.clone().setY(pos.y + 3), 9 * BIG); scar(pos, 4.2 * BIG);
     for (let i = 0; i < 14; i++) { const a = i / 14 * 6.28; puff(pos.clone().setY(pos.y + 0.5), 0x9a8a6c, 2.2, 1.4, V(Math.cos(a) * 14, 0.4, Math.sin(a) * 14), { opacity: 0.45, grow: 2 }); }   // 地を這う爆風の輪
     for (let i = 0; i < 6; i++) puff(pos.clone().add(V(0, 2, 0)), 0x1c1915, 3, 6 + Math.random() * 3, V(R(2), 4 + Math.random() * 2, R(2)), { opacity: 0.7, grow: 3 });           // 高く上る黒煙
     // 火の玉: 光る芯は少なめにして白く飛ばないようにし、まわりは濃い橙の炎で形を見せる
@@ -132,7 +146,13 @@ TK.fx = (function () {
   const rings = [], chunks = [], later = [];
   let chunkGeo = null, chunkMat = null, ringGeo = null;
   function setFancy(on) { fancy = !!on; try { localStorage.setItem('tk-boom', fancy ? '1' : '0'); } catch (e) {} }
-  function destroy(pos) {
+  function destroy(pos, spec) {
+    // 大きさに比例（普通の戦車の長さ7mで1倍。ラーテは5倍）。大きい車体に埋もれないように、中心も上げる
+    const k = Math.max(0.8, Math.min(5, (spec && spec.L || 7) / 7));
+    if (k > 1) pos = pos.clone().setY(pos.y + ((spec.H || 3) - 3) * 0.6);
+    scaled(pos, k, () => boom(pos, k));
+  }
+  function boom(pos, k) {
     explode(pos);
     if (!fancy) return;
     const W = TK.world, ground = W ? W.height(pos.x, pos.z) : pos.y;
@@ -140,7 +160,7 @@ TK.fx = (function () {
     // 衝撃波: 地面を走る光の輪
     ringGeo = ringGeo || new THREE.RingGeometry(0.92, 1, 48).rotateX(-Math.PI / 2);
     const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
-    ring.position.set(pos.x, ground + 0.6, pos.z); scene.add(ring); rings.push({ m: ring, age: 0 });
+    ring.position.set(pos.x, ground + 0.6, pos.z); scene.add(ring); rings.push({ m: ring, age: 0, big: k });
     // 閃光と、ひと回り大きい火の玉
     puff(pos.clone().add(V(0, 2, 0)), 0xfff2c8, 14, 0.14, null, { add: true, opacity: 0.95, grow: 1 });
     for (let i = 0; i < 12; i++) puff(pos.clone().add(V(R(3), 2 + R(2), R(3))), i % 3 ? 0xff7a18 : 0xffc040, 4 + Math.random() * 3, 0.5 + Math.random() * 0.5, V(R(12), 4 + R(6), R(12)), { add: i % 2 === 0, opacity: 0.85, grow: 1.4 });
@@ -153,18 +173,18 @@ TK.fx = (function () {
     chunkMat = chunkMat || new THREE.MeshStandardMaterial({ color: 0x2a2622, roughness: 0.9, emissive: 0x401400 });
     for (let i = 0; i < 14 && chunks.length < 90; i++) {
       const m = new THREE.Mesh(chunkGeo, chunkMat);
-      m.position.copy(pos).add(V(R(2), 1.6, R(2))); m.scale.set(0.15 + Math.random() * 0.55, 0.1 + Math.random() * 0.25, 0.15 + Math.random() * 0.7); scene.add(m);
-      chunks.push({ m, v: V(R(24), 7 + Math.random() * 13, R(24)), w: V(R(14), R(14), R(14)), age: 0, life: 2.4 + Math.random(), trail: i % 3 === 0 });
+      m.position.copy(pos).add(V(R(2), 1.6, R(2)).multiplyScalar(k)); m.scale.set(0.15 + Math.random() * 0.55, 0.1 + Math.random() * 0.25, 0.15 + Math.random() * 0.7).multiplyScalar(k); scene.add(m);
+      chunks.push({ m, v: V(R(24), 7 + Math.random() * 13, R(24)).multiplyScalar(Math.sqrt(k)), w: V(R(14), R(14), R(14)), age: 0, life: 2.4 + Math.random(), trail: i % 3 === 0 });
     }
     // 弾薬の誘爆: 少し遅れて3回
-    for (const t of [0.35, 0.75, 1.3]) later.push({ t, pos: pos.clone().add(V(R(3), 1 + Math.random() * 1.5, R(3))) });
+    for (const t of [0.35, 0.75, 1.3]) later.push({ t, big: k, pos: pos.clone().add(V(R(3), 1 + Math.random() * 1.5, R(3)).multiplyScalar(k)) });
   }
   function fancyUpdate(dt) {
     const W = TK.world;
     for (let i = rings.length - 1; i >= 0; i--) {
       const r = rings[i]; r.age += dt; const k = r.age / 0.55;
       if (k >= 1) { scene.remove(r.m); r.m.material.dispose(); rings.splice(i, 1); continue; }
-      r.m.scale.setScalar(2 + 11 * (1 - (1 - k) * (1 - k))); r.m.material.opacity = 0.35 * (1 - k);
+      r.m.scale.setScalar((2 + 11 * (1 - (1 - k) * (1 - k))) * r.big); r.m.material.opacity = 0.35 * (1 - k);
     }
     for (let i = chunks.length - 1; i >= 0; i--) {
       const c = chunks[i]; c.age += dt;
@@ -179,9 +199,10 @@ TK.fx = (function () {
       const l = later[i]; l.t -= dt;
       if (l.t > 0) continue;
       later.splice(i, 1);
-      light(l.pos.clone(), 10);
+      light(l.pos.clone(), 10 * l.big); BIG = l.big; AT = l.pos;
       for (let k = 0; k < 7; k++) puff(l.pos.clone().add(V(R(1.5), R(1), R(1.5))), k % 2 ? 0xff9a30 : 0xe04a0c, 2 + Math.random() * 2, 0.35 + Math.random() * 0.3, V(R(8), 2 + R(5), R(8)), { add: k % 2 === 1, opacity: 0.9 });
       for (let k = 0; k < 14; k++) puff(l.pos.clone(), 0xffc060, 0.3, 0.6 + Math.random() * 0.6, V(R(22), 4 + Math.random() * 12, R(22)), { add: true, grow: 0, gravity: 20 });
+      BIG = 1; AT = null;
     }
   }
   // 直射の榴弾の炸裂。r は爆風の半径(m)
@@ -309,7 +330,7 @@ TK.fx = (function () {
     rings.length = chunks.length = later.length = 0;
     scars.length = 0; if (flash) flash.intensity = 0;
   }
-  return { init, flame, canister, jet, burning, muzzle, emg, beam, plasma, meltdown, overheat, impact, explode, destroy, setFancy, fancy: () => fancy, burst, smoke, dust, update, clear, puff, count: () => parts.length };
+  return { init, flame, canister, jet, burning, muzzle, emg, beam, plasma, meltdown, overheat, nova, impact, explode, destroy, setFancy, fancy: () => fancy, burst, smoke, dust, update, clear, puff, count: () => parts.length };
 })();
 
 TK.audio = (function () {

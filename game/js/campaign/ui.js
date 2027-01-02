@@ -90,7 +90,7 @@ TK.campaignUI = (function () {
     const rider = uid => K.holder(uid) ? who(uid) : '', levels = g => TK.siegeUI.parts.levels(g);
     const pay = g => K.holder(g.uid) === 'player' ? null : S.sellPay(g);
     const list = shelf(cards, {
-      sel: gsel, rest: '特別', vid: uid => of(uid).id, camo: uid => of(uid).camo, order: uid => S.power(TK.byId[of(uid).id]), tag: (c, uid) => rider(uid) || '空き', dim: () => false,
+      sel: gsel, rest: '特別', vid: uid => of(uid).id, camo: uid => of(uid).camo, order: uid => S.order(of(uid).id), tag: (c, uid) => rider(uid) || '空き', dim: () => false,
       foot: uid => { const g = of(uid), v = S.sellPay(g); return (v === null ? '限定車両（売れません）' : '売値 ' + yen(v)) + '<br>' + levels(g); }
     });
     const g = of(gsel), t = TK.byId[g.id], v = pay(g);

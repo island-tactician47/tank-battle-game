@@ -167,7 +167,7 @@ TK.campaign = (function () {
 
   // ---- 出撃: 戦闘の設定を作る。乗る車両のない仲間は留守番
   // 癖の強い車両（ミサイル・火炎・爆風）は AI に乗せない。前の保存で乗っている仲間は留守番
-  const aiCanRide = id => { const t = TK.byId[id]; return !!t && !(t.atgm || t.msl || t.flameAlt || t.jet || t.foe === 'super'); };      // ヘリは味方の AI も乗れる（八咫烏だけはプレイヤー専用）
+  const aiCanRide = id => { const t = TK.byId[id]; return !!t && !(t.atgm || t.msl || t.flameAlt || t.jet); };      // ヘリは八咫烏も含めて味方の AI も乗れる
   // 8人戦の追加の枠も、仲間の AI と同じ条件
   const extraCanRide = aiCanRide;
   // 8人戦の8両: 自分・仲間3人・追加の4枠。売った車両や重なった車両の枠は空にする

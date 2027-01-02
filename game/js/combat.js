@@ -477,7 +477,7 @@ TK.combat = (function () {
     const d = aim.clone().sub(pivot);
     const tm = d.length() / t.spec.shell;
     if (t.spec.fixShell) { const h = Math.hypot(d.x, d.z); d.y = h * Math.tan(lobAngle(h, d.y, t.spec.shell)); }      // 臼砲は弾が遅いので、近似ではなく弾道の式で（車体の傾きを掛ける前の向き）
-    else if (!t.spec.atgm) d.y += 0.5 * G * tm * tm;      // 誘導弾は落ちないので、砲を上げない
+    else if (!t.spec.atgm && !t.spec.hitscan) d.y += 0.5 * G * tm * tm;      // 誘導弾は落ちないので、砲を上げない
     d.applyQuaternion(_qa.copy(t.quat).invert());
     const wantY = Math.atan2(d.x, d.z);
     // 上下に向けられる角度は車両ごと（gun_angles.js。車体に対する角度なので、坂では車体の傾きも効く）。表に無い車両は、上20度・下は制限なし
@@ -909,7 +909,9 @@ TK.combat = (function () {
     // 戦車砲が当たれば、ヘリは一撃（速い型の機体は、防御の改造で耐える回数が増える）
     if (t.spec.fly && !shell.sec && s.cal >= 57) { kind = 'pen'; const n = TK.heli.full(t) ? (t.spec.heliTough || 0) + (TK.byId[t.id].heliBase || 0) : 0; dmg = n ? Math.ceil(t.spec.hp / (n + 1)) : t.hp; }
     // 最大まで溜めたプラズマ弾の直撃は、装甲に関係なく一撃（固定の砲台・列車・司令部・超重戦車は除く。そちらは普通の計算）
-    if (shell.plasma >= 0.999 && !t.spec.fly && !t.spec.fixed && !t.spec.rail && !t.spec.weak && !t.spec.crusher && !t.riding && t.core === undefined && !t.hq && t.team !== from.team) { kind = 'pen'; dmg = t.hp; }
+    if (shell.plasma >= 0.999 && !t.spec.fly && !t.spec.fixed && !t.spec.rail && !t.spec.weak && (!t.spec.crusher || t.id === 'betelgeuse') && !t.riding && t.core === undefined && !t.hq && t.team !== from.team) { kind = 'pen'; dmg = t.hp; }
+    // ノヴァキャノンは装甲に関係なく一撃（固定の砲台・列車とその乗り手・司令部・ドーラは除く。そちらは普通の計算で、司令部とドーラには元の威力）
+    if (shell.nova && !t.spec.fixed && !t.spec.rail && !t.spec.weak && !t.riding && t.core === undefined && !t.hq) { kind = 'pen'; dmg = t.hp; }
     if (t.spec.fly && isAA(from)) dmg = Math.round(dmg * aaBonus(from));      // 対空の車両と対空砲は、ヘリに特攻
     if (from.spec.fly && isAA(t)) dmg = Math.max(1, Math.round(dmg * (TK.AA_GUARD || AA_GUARD)));
     if (t.spec.fly && from.id === 'gatling') dmg = Math.floor(dmg * 1.1 + rand());      // ガトリングはヘリに1.1倍（端数は確率で切り上げる。2027-01-02）
@@ -1125,10 +1127,10 @@ TK.combat = (function () {
     TK.depress.aim(t, o, inp.aim, B);                     // 下がり切らない近くの相手は砲塔（enemy/depress.js）
     inp.aim.add(ai.err);
     const d = t.pos.distanceTo(o.pos);
-    const lead = t.spec.atgm ? 0 : o.v * (d / t.spec.shell) * (t.smart && (t.level && t.team === 0 && TK.smartAI.has(t, 'lead') || t.team === 1 && B.versus && !cfg.even && B.mission.g >= 300) ? 1 : 0.8);     // 誘導弾は見越し射撃をしない
+    const lead = t.spec.atgm || t.spec.hitscan ? 0 : o.v * (d / t.spec.shell) * (t.smart && (t.level && t.team === 0 && TK.smartAI.has(t, 'lead') || t.team === 1 && B.versus && !cfg.even && B.mission.g >= 300) ? 1 : 0.8);     // 誘導弾は見越し射撃をしない
     inp.aim.x += Math.sin(o.heading) * lead; inp.aim.z += Math.cos(o.heading) * lead;
     // 戦車砲で速い型のヘリを狙うと、横切る速さに応じて先読みがずれる（止まっているヘリ・まっすぐ来るヘリには当たる）。ずれは1発ごとに引き直す
-    if (TK.heli.full(o) && !t.spec.rapid && !t.spec.atgm) {
+    if (TK.heli.full(o) && !t.spec.rapid && !t.spec.atgm && !t.spec.hitscan) {
       if (ai.flyFor !== o || ai.flyE === undefined) { ai.flyFor = o; ai.flyE = rand() * 2 - 1; }
       const cross = Math.abs(o.v * Math.sin(o.heading - Math.atan2(o.pos.x - t.pos.x, o.pos.z - t.pos.z))), off = cross * (d / t.spec.shell) * (TK.HELI_ERR ?? HELI_ERR) * ai.flyE;
       inp.aim.x += Math.sin(o.heading) * off; inp.aim.z += Math.cos(o.heading) * off;
@@ -1415,7 +1417,7 @@ TK.combat = (function () {
     }
     t.ownBlast = t; killed(t, t, true);
   }
-  const SP = { meltdown, B, W, emit, applyHit, sweep, muzzlePoint, damage, blast, boxDist: splashDist, reaches, canSee, aiK, unsafe, diff: () => diff, rand: () => rand() };
+  const SP = { meltdown, hit: hitTank, B, W, emit, applyHit, sweep, muzzlePoint, damage, blast, boxDist: splashDist, reaches, canSee, aiK, unsafe, diff: () => diff, rand: () => rand() };
   const PJ = { damage, kill: (t, from) => killed(t, from, false), orient: t => orient(t), remove: t => { t.gone = true; emit('remove', t); } };
   function update(dt) { if (B.net) B.net.update(dt, step); else step(dt); }
   function step(dt) {
@@ -1454,7 +1456,7 @@ TK.combat = (function () {
       const nuke = !t.ai && !!t.input.he && t.nukeLeft > 0;
       if (nuke !== !!t.nukeOn) { t.nukeOn = nuke; t.reload = t.reloadMax = t.spec.reload * (t.skill ? t.skill.reload : 1); }
       t.recoil = Math.max(0, t.recoil - dt * (t.spec.emg ? 10 : 3));      // 電磁砲は砲身の戻りも速い
-      if (t.riding) { if (t.spec.sp === 'laser') TK.special.tick(t, dt, SP); else if (t.spec.sp === 'plasma') t.charge = t.boil = t.spv = 0; TK.trainAI.rider(t, dt); continue; }      // 装甲列車に乗っている間は、列車の砲を撃つ（js/train/）
+      if (t.riding) { if (t.spec.sp === 'laser') TK.special.tick(t, dt, SP); else if (t.spec.sp === 'plasma' || t.spec.sp === 'betelgeuse') t.charge = t.boil = t.spv = 0; TK.trainAI.rider(t, dt); continue; }      // 装甲列車に乗っている間は、列車の砲を撃つ（js/train/）
       if (t.stash) {
         t.stash.reload = Math.max(0, t.stash.reload - dt);
         setWeapon(t, t.ai ? wantMsl(t) : !!t.input.he && (t.mslLeft === undefined || t.mslLeft > 0 || !!guiding(t)));      // 最後の1発は、当たるまで持ち替えない

@@ -76,8 +76,8 @@ TK.siegeUI = (function () {
       '<p id="siegeWait" class="cNote" hidden></p>';
     const gauge = (m, note) => {
       const g = S.front(m), run = S.streak(m);
-      return '<div class="fGauge">達人ゲージ ' + g + '／' + S.FRONT_MAX + note + (Math.abs(run) >= 2 ? '　' + Math.abs(run) + (run > 0 ? '連勝中' : '連敗中') : '') +
-        '<div class="merit"><em><i style="width:' + g / S.FRONT_MAX * 100 + '%"></i></em></div></div>';
+      return '<div class="fGauge">達人ゲージ ' + g + (g > S.FRONT_MAX ? '' : '／' + S.FRONT_MAX) + note + (Math.abs(run) >= 2 ? '　' + Math.abs(run) + (run > 0 ? '連勝中' : '連敗中') : '') +
+        '<div class="merit"><em><i style="width:' + Math.min(100, g / S.FRONT_MAX * 100) + '%"></i></em></div></div>';
     };
     const go = (m, name) => '<button class="cGo" data-act="front" data-v="' + m + '">' + name + 'に出撃</button>' +
       '<div class="sNat"><span class="dim">難易度を選んで出撃</span>' + S.FRONT_LEVELS.map(l => '<button data-act="front" data-v="' + m + '" data-l="' + l + '">' + (S.frontWon(m) >= l ? l : '🔒' + l) + '</button>').join('') + '</div>';
@@ -286,6 +286,7 @@ TK.siegeUI = (function () {
   }
   function result(r) {
     if (r.daily) return TK.dailyUI.result(r);
+    if (r.special === 'betelgeuse') TK.credits.play();      // 架空兵器群を初めて倒した（js/credits.js）
     if (r.front) {
       const F = [r.front === 'hold' ? '耐えた波 ' + r.waves : r.front === 'train' ? '突破した関門 味方 ' + r.score[0] + '　敵 ' + r.score[2] + '　進んだ距離 味方 ' + r.score[1] + '%　敵 ' + r.score[3] + '%' : r.front === 'dm' ? '撃破数 味方 ' + r.score[0] + '　敵 ' + r.score[1] : r.front === 'core' ? '司令部へのダメージ 味方 ' + r.score[0] + '　敵 ' + r.score[1] : r.front === 'beacon' ? '運んだ深さ 味方 ' + r.score[0] + '%　敵 ' + r.score[1] + '%' : r.front === 'zone' ? '得点 ' + r.score[0] + ' 対 ' + r.score[1] : '落とした司令部 ' + r.done + '/4', '自分: 撃破 ' + r.myKills + '両　与ダメージ 敵' + r.myDealt.toFixed(1) + '両分　／　味方全体の撃破 ' + r.kills + '両', '勲章 +' + r.gain + '（持っている数 ' + r.medals + '）', r.fixed ? '難易度 ' + r.level + '（達人ゲージは変わりません）' : { hold: '防衛線', assault: '侵攻戦', zone: '8対8', beacon: '8対8', core: '8対8', dm: '8対8', train: '8対8' }[r.front] + 'の達人ゲージ ' + r.before + ' → ' + r.gauge];
       if (r.bonus) F.push('功績値 ' + r.merit + '（占領・防衛・運搬などの働き。勲章に +' + r.bonus + '）');

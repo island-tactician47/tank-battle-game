@@ -242,6 +242,9 @@ TK.siege = (function () {
     return list[lo + Math.floor(rand() * (hi - lo + 1))].id;
   }
   const FRONT_MAX = 1000, TEAM = 8;               // 防衛線・侵攻戦・陣取り戦: ゲージの上限と味方の両数
+  // 8対8のゲージは 1000 より先も上がる。敵の強さは、架空兵器群（js/special.js の PARTY）に勝つまで 1000 で止める
+  const GAUGE_TOP = 9999, DUELS = ['dm', 'zone', 'beacon', 'core'];
+  const topOf = mode => gaugeKey(mode) === 'zone' ? GAUGE_TOP : FRONT_MAX;      // 列車戦も8対8の共通ゲージ
   const gaugeKey = mode => TK.front.duel(mode) ? 'zone' : mode;      // 8対8の3つ（陣取り・ビーコン・司令部）はゲージと連勝が共通
   const front = mode => (K.state().fronts || {})[gaugeKey(mode)] || 0;      // モードごとに別の達人ゲージ（迎撃戦とも別）
   const fillLevel = () => D.levelOf(K.state().fillXp || 0);       // 追加の AI は、全員で1つの経験値を育てる
@@ -280,12 +283,19 @@ TK.siege = (function () {
   function frontOpt(mode, level, pure) {
     const st = K.state(), team = K.team(), me = K.tankOf(st.player), fixed = level != null, gauge = fixed ? level : front(mode), seed = Math.floor(Math.random() * 1e9) + 1;
     let s = seed % 2147483646 + 1; const rand = () => (s = s * 48271 % 2147483647) / 2147483647; rand(); rand();
-    const power = fixed ? level : Math.max(0, Math.min(FRONT_MAX, gauge + swingOf(streak(mode)) + Math.round(rand() * 80 - 40)));      // この戦いの敵の強さ
+    const power = fixed ? level : Math.max(0, Math.min(st.novaBeaten ? topOf(mode) : FRONT_MAX, gauge + swingOf(streak(mode)) + Math.round(rand() * 80 - 40)));      // この戦いの敵の強さ
     const all = mode === 'train' ? TK.TRAIN_MAPS : mode === 'zone' || mode === 'dm' ? TK.ZONE_MAPS : mode === 'beacon' ? TK.BEACON_MAPS : mode === 'core' ? TK.CORE_MAPS : null, maps = all && all.filter(m => m.wide), map = maps ? maps[Math.floor(rand() * maps.length)].id : null;      // 8対8の戦場は毎回でたらめ
     const lineup = TK.front.duel(mode) ? TK.tactics.lineup(power, rand, mode) : null;
-    if (lineup) capArty(lineup, power, rand);
+    // 架空兵器群: ゲージ1000以上で3連勝以上のとき、2回に1回。8両は固定
+    const party = !!lineup && !fixed && DUELS.includes(mode) && gauge >= FRONT_MAX && streak(mode) >= 3 && (TK.forceParty || Math.random() < 0.5);
+    if (party) Object.assign(lineup, { name: '架空兵器群', ids: TK.special.PARTY.slice(), persona: null });
+    else if (lineup) capArty(lineup, power, rand);
+    // 勝つと報酬の近未来戦車がもらえる戦いには、その車両を敵に1両混ぜる
+    const prize = lineup && !party ? TK.special.nextReward(mode, gauge, st) : null;
+    let prizeAt = -1;
+    if (prize) { const plain = lineup.ids.map((id, i) => TK.byId[id].fly || TK.byId[id].arty || TK.byId[id].scale ? -1 : i).filter(i => i >= 0); prizeAt = plain.length ? plain[Math.floor(rand() * plain.length)] : 0; lineup.ids = lineup.ids.slice(); lineup.ids[prizeAt] = prize; }
     let rival = null;      // ライバル敵（enemy/rivals.js）: 8対8の敵の1両を置き換える
-    if (lineup) { const pick = TK.rivals.plan(lineup.ids, rand, power); if (pick) { lineup.ids = lineup.ids.slice(); lineup.ids[pick.i] = pick.id; rival = { key: pick.key, id: pick.id, as: pick.as, rank: pick.rank }; } }
+    if (lineup && !party) { const pick = TK.rivals.plan(lineup.ids, rand, power); if (pick && pick.i !== prizeAt) { lineup.ids = lineup.ids.slice(); lineup.ids[pick.i] = pick.id; rival = { key: pick.key, id: pick.id, as: pick.as, rank: pick.rank }; } }
     const allies = team.map(c => { const g = K.tankOf(c.tank); return { id: g.id, mod: totalMod(g), camo: g.camo, crew: c.uid, level: K.level(c), skill: D.skill(K.level(c)) }; });
     // 追加の AI は、8人戦の画面で選んだ車両。足りない分（選んでいない）は今までどおり車庫から
     const picked = K.eight().slice(3).filter(x => x.g).map(x => x.g), fill = fillers(st, team, me, TEAM - 1 - allies.length, mode);
@@ -293,7 +303,7 @@ TK.siege = (function () {
     if (pure) for (const a of allies) a.mod = null;
     return {
       mode: 'team', stage: map || (TK.FIELD_VARIANTS[mode] ? TK.FIELD_VARIANTS[mode][Math.floor(rand() * TK.FIELD_VARIANTS[mode].length)] : mode + '_field'), difficulty: 'easy', tank: me.id, size: 1 + allies.length, mission: mode, seed,
-      rival, siege: { gauge, front: mode, fixed, pure: !!pure }, front: { mode, gauge: power, map, lineup, pure: !!pure }, pool: TK.front.POOL.concat(lineup ? lineup.ids : [], mode === 'train' ? ['train_gun'] : []),
+      rival, siege: { gauge, front: mode, fixed, pure: !!pure, party }, front: { mode, gauge: power, map, lineup, pure: !!pure }, pool: TK.front.POOL.concat(lineup ? lineup.ids : [], mode === 'train' ? ['train_gun'] : []),
       roster: { playerMod: pure ? null : totalMod(me), playerCamo: me.camo, foes: [], allies }
     };
   }
@@ -315,8 +325,8 @@ TK.siege = (function () {
     if (fought && beat) st.frontWon = Object.assign({}, st.frontWon, { [gaugeKey(info.front)]: Math.max((st.frontWon || {})[gaugeKey(info.front)] || 0, level) });
     let up = fixed ? 0 : hold ? Math.max(-GAUGE.lose, Math.min(24, (worth - HOLD_PAR) * 4)) : win ? GAUGE.win : -GAUGE.lose, lower;
     if (guest && up > 0 && before > level) { up = Math.max(1, Math.round(up * (1 - (before - level) / 100))); lower = level; }
-    st.fronts = Object.assign({}, st.fronts, { [gaugeKey(info.front)]: Math.max(0, Math.min(FRONT_MAX, before + up)) }); st.medals += gain;
-    const special = TK.special.claimWin(info.front, level, win && fought);      // 8対8で勝つと報酬の近未来戦車（js/special.js）
+    st.fronts = Object.assign({}, st.fronts, { [gaugeKey(info.front)]: Math.max(0, Math.min(topOf(info.front), before + up)) }); st.medals += gain;
+    const special = info.party && win && fought && TK.special.claimParty() || TK.special.claimWin(info.front, level, win && fought);      // 8対8で勝つと報酬の近未来戦車（js/special.js）
     // 連勝・連敗（防衛線は、ゲージが上がる波数まで耐えたら勝ち。戦っていない戦いは数えない）
     let run = streak(info.front);
     if (fought && !fixed) {
@@ -535,6 +545,6 @@ TK.siege = (function () {
     if (!g || !spent(g)) return 'リセットする強化がありません';
     st.medals += resetBack(g); delete g.mod; K.save(); return true;
   }
-  return { totalMod, TUNE, WAVE_SEC, veteran, VET, NATION, FRONT_LEVELS, frontWon, streak, FRONT_MAX, fillLevel, bossStats, tankFor, front, frontOpt, DOWN, downGain, lower, frontDownGain, lowerFront, RATE, exchange, exchangeOpen, BOSS, bossStats, claim, catchBase, LEVELS, won, ammoMax, spent, refund, resetBack, resetMods, needs, released, GAUGE, UPGRADES, BREAK_AT, pct, LEVEL_LIMIT, maxOf, move, costOf, priceOf, STAGES, COMPS, TIER_NAME, limited, medalShop, price, gauge, medals, tier, tierCap, trade, level, upgrade, makeWaves, mixAt, settle, battleOpt, begin, finish };
+  return { totalMod, TUNE, WAVE_SEC, veteran, VET, NATION, FRONT_LEVELS, frontWon, streak, FRONT_MAX, GAUGE_TOP, fillLevel, bossStats, tankFor, front, frontOpt, DOWN, downGain, lower, frontDownGain, lowerFront, RATE, exchange, exchangeOpen, BOSS, bossStats, claim, catchBase, LEVELS, won, ammoMax, spent, refund, resetBack, resetMods, needs, released, GAUGE, UPGRADES, BREAK_AT, pct, LEVEL_LIMIT, maxOf, move, costOf, priceOf, STAGES, COMPS, TIER_NAME, limited, medalShop, price, gauge, medals, tier, tierCap, trade, level, upgrade, makeWaves, mixAt, settle, battleOpt, begin, finish };
 })();
 

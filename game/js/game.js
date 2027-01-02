@@ -144,7 +144,7 @@ TK.game = (function () {
       FX.muzzle(pos, dir, (0.6 + t.spec.cal / 160) * (big ? 1.6 : 1));
       if (big) A.heavy(t.isPlayer ? 1 : Math.max(0.3, vol(pos))); else A.cannon(t.isPlayer ? 1 : vol(pos) * 0.8, t.spec.cal);
     };
-    B.on.beam = (t, from, to) => FX.beam(from, to);
+    B.on.beam = (t, from, to) => FX.beam(from, to, t.spec.sp === 'betelgeuse' ? 'nova' : false);
     // 報酬の近未来戦車の知らせ（自分だけ）: レーザーの過熱、ガトリングの弾倉の交換
     B.on.special = (t, what) => { if (t.isPlayer) say(what === 'hot' ? '過熱！冷めるまで撃てない' : '弾倉を交換中', 'bounce'); };
     // ドリルの体当たり: 火花と衝突音。自分がぶつけた・ぶつけられたときは数字も出す
@@ -230,7 +230,7 @@ TK.game = (function () {
           killedBy = from === t ? '自分の爆風で' : (n ? n + '（' + from.spec.name + '）' : from.spec.name) + (note.length ? '［' + note.join('・') + '］' : '') + ' に';
         }
       }
-      FX.destroy(t.pos.clone()); A.boom(t.isPlayer ? 1 : vol(t.pos));
+      FX.destroy(t.pos.clone(), t.spec); A.boom(t.isPlayer ? 1 : vol(t.pos));
       if (FX.fancy()) shake = Math.max(shake, 0.8 * Math.max(0, 1 - camera.position.distanceTo(t.pos) / 90));
       if (t.isPlayer) TK.juice.died();
       else if (from.isPlayer && t.team !== from.team) { if (TK.juice.kill(t.spec.name, B.time)) shake = Math.max(shake, 0.35); }
@@ -406,7 +406,7 @@ TK.game = (function () {
   }
   function watchHud(dt) {
     const alive = B.alive || [1, 1];
-    $('count').innerHTML = '<b class="good">味方 ' + alive[0] + '</b>　<b class="bad">敵 ' + alive[1] + '</b>';
+    if (!roster()) $('count').innerHTML = '<b class="good">味方 ' + alive[0] + '</b>　<b class="bad">敵 ' + alive[1] + '</b>';      // 8対8のルールは、戦う時と同じアイコン
     msgTimer -= dt; if (msgTimer <= 0) $('msg').className = '';
     bannerT -= dt; if (bannerT <= 0) $('banner').classList.remove('show');
     drawMini({ pos: { x: eye.x, z: eye.z } });
@@ -417,7 +417,7 @@ TK.game = (function () {
     squadShown = null;
     net = opt && opt.net || null;
     if (net) camp = net.reward ? opt : null;              // 通信プレイ: 報酬はホストだけ（net/ui.js が決める）
-    else if (opt && (opt.campaign || opt.history || opt.siege)) camp = opt; else if (opt) { camp = null; sel.allies = sel.foes = sel.weather = sel.bots = sel.watch = sel.sandbox = null; Object.assign(sel, opt); }
+    else if (opt && (opt.campaign || opt.history || opt.siege)) camp = opt; else if (opt) { camp = null; sel.allies = sel.foes = sel.weather = sel.bots = sel.watch = sel.sandbox = sel.mission = sel.roster = sel.front = sel.pool = sel.even = null; Object.assign(sel, opt); }
     songOpt = net ? opt : camp;
     campDone = false;
     A.unlock(); C.reset(); camera.clearViewOffset(); C.state.scope = false; $('scope').classList.remove('on'); C.state.he = false;
@@ -425,6 +425,7 @@ TK.game = (function () {
     if (net) { B.start(opt); TK.net.session.began(opt); if (camp && camp.siege && !isGuest()) TK.siege.begin(camp.siege); }   // 種は全員で同じ
     else if (camp && camp.siege) { B.start(camp); TK.siege.begin(camp.siege); }
     else if (camp) B.start(Object.assign({}, camp, { seed: Math.floor(Math.random() * 1e9) + 1 }));
+    else if (sel.sandbox && sel.front) B.start(Object.assign({}, sel));      // サンドボックスの8対8のルール
     else B.start({ mode: sel.mode, stage: sel.stage, size: +sel.size, difficulty: sel.difficulty, tank: sel.tank, enemyNation: sel.enemyNation, seed: sel.seed, allies: sel.allies, foes: sel.foes, bots: sel.bots, weather: sel.weather, sandbox: sel.sandbox });
     B.alliesOnly = !!(opt && (opt.campaign || opt.siege && !(opt.siege.front && TK.front.duel(opt.siege.front))));      // キャンペーンと迎撃戦の結果表は味方だけ（通信の参加者も同じ）
     eye = !net && !camp && sel.watch ? { x: 0, z: -110, h: 70 } : null; eyeUp = 0;
@@ -492,6 +493,9 @@ TK.game = (function () {
   function meltdownView(B, p) {
     if (B.state !== 'fight' || paused) { meltOff(); return; }      // 決着した後は消す
     for (const t of B.tanks) if (!t.dead && !t.hidden && !t.gone && !t.riding && t.spec.sp === 'plasma' && melt(t.spv) > 0) FX.meltdown(t.pos, melt(t.spv));
+    // ノヴァキャノンの溜め: 砲口が光る（見えている全員に）。音は自分だけ
+    for (const t of B.tanks) if (!t.dead && !t.hidden && !t.gone && t.spec.sp === 'betelgeuse' && t.spv > 0) FX.nova(TK.combat.muzzlePoint(t).pos, t.spv / 100);
+    if (!p.dead && p.spec.sp === 'betelgeuse' && p.spv > 0 && performance.now() / 1000 - meltBeep > 0.5 - p.spv * 0.004) { meltBeep = performance.now() / 1000; A.rail(0.15 + p.spv * 0.004); }
     // レーザーの熱（50% から。緊急冷却中は、冷めるにつれて薄くなる）
     for (const t of B.tanks) {
       if (t.dead || t.hidden || t.gone || t.riding || t.spec.sp !== 'laser' || !t.spv) continue;
@@ -499,7 +503,7 @@ TK.game = (function () {
       if (cold || h > 0.5) FX.overheat(new V3(0, t.p.deck + t.p.gunY, t.p.tz + 2.5).applyQuaternion(t.quat).add(t.pos), cold ? h : (h - 0.5) * 2, cold);
     }
     const mine = !p.dead && !p.riding && p.spv > 0 ? p.spec.sp : null, cold = mine === 'laser' && p.spv >= 1000;
-    const k = mine === 'plasma' ? melt(p.spv) : mine === 'laser' ? cold ? (p.spv - 1000) / 100 : Math.min(1, (p.spv / 100 - 0.5) * 2) : 0;
+    const k = mine === 'betelgeuse' ? 0 : mine === 'plasma' ? melt(p.spv) : mine === 'laser' ? cold ? (p.spv - 1000) / 100 : Math.min(1, (p.spv / 100 - 0.5) * 2) : 0;
     if (!(k > 0)) { meltOff(); return; }
     const box = $('meltdown'), now = performance.now() / 1000;
     box.hidden = false; box.className = mine === 'laser' ? 'heat' : ''; box.style.setProperty('--k', k.toFixed(2));

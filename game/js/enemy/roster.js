@@ -160,7 +160,7 @@ TK.FOE_ROSTER = (function () {
       m: { n: 4, wr: 0.3, rr: 0, tt: 'square', ts: [4, 2, 1], tz: 0, color },
       spec: { ton: 9, gun: { name: HELI_BODY[id].arms, cal: 12, pen: 20, v0: 800, rof: 600 }, move: { off: 200, hp: 2000, trav: 4 }, armor: thinSkin(10), est: [] },
       fix: { dmg: 1, hp: HELI_BODY[id].hp, reload: HELI_BODY[id].reload } });      // 耐久と装填は人が乗るときの値。AI が飛ばすヘリの耐久は半分（heli.js）。速さと武器の差も heli.js
-    // 八咫烏: プレイヤー専用の架空の超ヘリ（AI は乗らない・店に並ばない）。形は render/scripts/stock/t_yatagarasu.py。改造なしで戦車砲を heliBase 回耐える
+    // 八咫烏: 架空の超ヘリ（店に並ばない。味方の AI と架空兵器群の敵も乗る）。形は render/scripts/stock/t_yatagarasu.py。改造なしで戦車砲を heliBase 回耐える
     if (id === 'yatagarasu') Object.assign(list[list.length - 1], { foe: 'super', heliBase: 2 });
     if (id === 'yatagarasu') list[list.length - 1].m.wear = 0.1;      // 黒の機体はほこりが目立つので、汚れを薄くする
   }

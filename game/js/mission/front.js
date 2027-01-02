@@ -510,6 +510,7 @@ TK.front = (function () {
   function dps(t) {
     const s = t.spec, r = s.rapid;
     if (s.arty) return (s.arty.dmg || s.dmg) * (s.arty.n || 1) * CORE.arty / Math.max(1, t.reloadMax || s.reload);
+    if (s.sp === 'betelgeuse') return s.dmg * s.oldK / (TK.special.NOVA.charge + s.reload);      // 溜めの時間も数える
     return r ? r.dmg / r.reload : s.dmg * (s.oldK || 1) / Math.max(0.2, t.reloadMax || s.reload);
   }
   // 司令部に当たった分。シールドがある間はシールドだけ削る（割った1発の余りは捨てる）

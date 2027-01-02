@@ -130,7 +130,7 @@ TK.trainRide = (function () {
   function gun(t) {
     const s = t.gspec || t.spec, rapid = s.rapid, skill = t.skill ? t.skill.reload : 1;
     const dmg = s.arty ? (s.arty.dmg || s.dmg) * (s.arty.n || 1) : rapid ? rapid.dmg * s.dmg / TK.byId[t.id].dmg : s.dmg * (s.oldK || 1);
-    const clip = s.clip, reload = (rapid ? rapid.reload : clip ? ((clip.n - 1) * clip.gap + s.reload) / clip.n : s.reload) * skill;      // 弾倉式は1発あたりの平均
+    const clip = s.clip, reload = (rapid ? rapid.reload : clip ? ((clip.n - 1) * clip.gap + s.reload) / clip.n : s.reload + (s.sp === 'betelgeuse' ? TK.special.NOVA.charge : 0)) * skill;      // 弾倉式は1発あたりの平均。ノヴァは溜めも数える
     const dps = Math.max(8, dmg / Math.max(rapid ? 0.05 : 0.2, reload)) * cfg().power;
     const every = Math.max(2, Math.min(7, reload));
     return { dmg: dps * every, every, pen: Math.max(100, s.pen || 0), cal: Math.max(75, Math.min(152, s.cal || 105)), shell: Math.max(300, s.shell || 300) };
